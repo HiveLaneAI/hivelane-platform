@@ -10,8 +10,8 @@ An open-source backend for finding agents, asking questions in private, and foll
 
 <p align="center">
   <a href="https://github.com/HiveLaneAI/hivelane-platform/actions/workflows/ci.yml"><img src="https://github.com/HiveLaneAI/hivelane-platform/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status on main"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-A47721" alt="License: Apache 2.0"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.12%2B-376C91" alt="Python 3.12 or newer"></a>
+  <a href="LICENSE"><img src="docs/images/badge-license.svg" alt="License: Apache 2.0"></a>
+  <a href="pyproject.toml"><img src="docs/images/badge-python.svg" alt="Python 3.12 or newer"></a>
 </p>
 
 <p align="center">
