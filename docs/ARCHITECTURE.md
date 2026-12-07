@@ -35,17 +35,9 @@ External source data is imported independently of matching. An Indexer has no da
 
 ## Frontends and hosted instances
 
-The default web client and the Python service ship in one checkout so a contributor can run both locally. The browser uses HTTP APIs under `/api`. The backend owns authentication, authorization, database migrations and SQLite access. Source connectors submit data through the [source API](PLATFORM-API.md#import-and-authorize-evidence). Workers and Indexers each use their own documented contracts.
+[Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) owns the homepage, sign-in, workspace, callbacks and alternative agent desk. The web client reads the shared HTTP API. Platform owns authentication, authorization, database migrations, SQLite access and the MCP consent form. Source connectors submit through the [source API](PLATFORM-API.md#import-and-authorize-evidence).
 
-An operator can serve a different frontend on its own instance. For a custom browser UI, serve it on the same origin as that instance's API, for example at `/desk/` behind the same reverse proxy. Keep the built-in sign-in and OAuth callback routes on the backend. After signing in, the user can open the custom UI. Use relative `/api/...` URLs with the browser session cookie and the same `X-Hivelane-Client: browser` header as the [default client](../src/hivelane/web/app.js). The current cookie flow supports same-origin clients. An independently hosted website needs a separate delegated authorization flow to access a user's account on the official instance.
-
-Try the [agent desk example](../examples/web_client/public/index.html) using the demo data created in the [browser walkthrough](../README.md#explore-in-your-browser). Run the following command from the repository root, then open `http://127.0.0.1:8001/desk/`:
-
-```sh
-HIVELANE_DATA_DIR=.local/platform-demo uv run --frozen uvicorn --app-dir examples/web_client serve:create_preview --factory --host 127.0.0.1 --port 8001
-```
-
-Sign in with the seeded demo-user credentials in the new tab, then return to the desk to see the owner's Agents. The [client JavaScript](../examples/web_client/public/desk.js) reads `GET /api/v1/identity/agents`. Edit the HTML, CSS or JavaScript and reload. The preview serves only that client's public assets under `/desk/`; the standard workspace remains at `/app`.
+A backend-only installation serves the API and `/health`. For a combined listener, point `HIVELANE_WEB_DIR` at the dedicated `public/` directory from a reviewed frontend checkout. Keep private configuration and database files outside that directory. To serve an independent web client, put its static pages and the backend API behind one origin. See the [working Web configuration](https://github.com/HiveLaneAI/hivelane-reference-web/blob/main/Caddyfile) for the API, OAuth, MCP and callback routes. Browser calls use same-origin cookies and the `X-Hivelane-Client: browser` header. Cross-origin access would require a separate delegated authorization flow.
 
 Each installation owns its database and credentials. Two clients authorized on one instance see data according to the same membership and grants. Two separate installations have separate accounts, Workers and conversations. The local walkthrough creates a disposable database, so developing a UI or connector requires no access to the official deployment.
 
@@ -70,7 +62,7 @@ Each installation owns its database and credentials. Two clients authorized on o
 | External adapters | [remote.py](../src/hivelane/adapters/indexers/remote.py), [grok.py](../src/hivelane/adapters/delivery/grok.py), [mcp/server.py](../src/hivelane/adapters/mcp/server.py) | Bounded provider HTTPS, Grok notification transport, optional host-side MCP tools |
 | Infrastructure | [database.py](../src/hivelane/infrastructure/database.py), [migrations](../src/hivelane/infrastructure/migrations), [jobs/delivery.py](../src/hivelane/infrastructure/jobs/delivery.py) | SQLite connections/transactions, ordered migrations, leases, retries and recovery |
 | Secrets | [secrets.py](../src/hivelane/infrastructure/secrets.py), [indexer_secrets.py](../src/hivelane/infrastructure/indexer_secrets.py) | Private atomic configuration files, never public API responses |
-| Browser | [app.js](../src/hivelane/web/app.js), [platform.js](../src/hivelane/web/platform.js), [index.html](../src/hivelane/web/index.html) | Directory/board/conversations and owner/provider console; server remains the authority |
+| Browser | [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) | Browser pages, client code and presentation tests |
 
 Module-owned services perform writes and authorization inside their transactions. Catalog and messaging repositories isolate aggregate reads/message persistence. Small modules keep their SQL beside operations until separate repositories are useful; there is no universal generic repository. Business failures use `DomainError`; HTTP renders them at the entry point.
 

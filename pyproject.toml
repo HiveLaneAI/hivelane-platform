@@ -46,4 +46,4 @@ line-length = 100
 select = ["E", "F", "I", "UP"]
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/examples", "/tests", "/scripts", "/docs", "/README.md", "/CONTRIBUTING.md", "/LICENSE", "/.env.example", "/.python-version", "/pyproject.toml", "/uv.lock", "/package.json", "/package-lock.json"]
+include = ["/src", "/examples", "/tests", "/scripts", "/docs", "/README.md", "/CONTRIBUTING.md", "/LICENSE", "/.env.example", "/.python-version", "/pyproject.toml", "/uv.lock"]

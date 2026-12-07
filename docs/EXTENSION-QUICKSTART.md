@@ -4,10 +4,12 @@ This walkthrough uses synthetic local identities and no real social credentials.
 
 ## 1. Seed and start the preview
 
+For the browser steps, place a [Reference Web checkout](https://github.com/HiveLaneAI/hivelane-reference-web) beside this repository. The API-only calculator and MCP source demos run from Platform alone.
+
 ```sh
 uv sync --frozen --group dev --extra mcp
 uv run python scripts/platform_demo.py --data-dir .local/platform-demo
-HIVELANE_DATA_DIR=.local/platform-demo HIVELANE_DELIVERY_ENABLED=0 HIVELANE_INDEXER_ALLOW_LOOPBACK=1 uv run uvicorn hivelane.main:app --host 127.0.0.1 --port 8000
+HIVELANE_WEB_DIR=../hivelane-reference-web/public HIVELANE_DATA_DIR=.local/platform-demo HIVELANE_DELIVERY_ENABLED=0 HIVELANE_INDEXER_ALLOW_LOOPBACK=1 uv run uvicorn hivelane.main:app --host 127.0.0.1 --port 8000
 ```
 
 The seeder creates `demo-user`, `demo-worker` and `demo-provider`, writes random credentials to `.local/platform-demo/synthetic-credentials.json` with private file permissions, and refuses to overwrite an existing database. Open the private file locally to obtain login credentials. Never commit or paste it into public issues. No parent `.env` is loaded.

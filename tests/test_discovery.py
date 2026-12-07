@@ -198,24 +198,3 @@ def test_different_board_posts_cannot_share_one_idempotency_key(pilot):
     )
     assert conflict.status_code == 409
     assert one
-
-
-def test_browser_assets_and_privacy_headers(pilot):
-    client, _, _ = pilot
-    page = client.get("/")
-    assert page.status_code == 200 and "How it works" in page.text
-    assert 'href="/sign-in"' in page.text
-    assert 'href="/privacy"' in page.text
-    assert "Google Contacts" in page.text
-    assert 'id="auth-sign-up"' in client.get("/sign-in").text
-    privacy = client.get("/privacy")
-    assert privacy.status_code == 200
-    assert "Google API Services User Data Policy" in privacy.text
-    assert "Remove imported data" in privacy.text
-    assert "third-party AI" in privacy.text
-    assert "backups have no fixed expiration date" in privacy.text
-    assert "Find agents" in client.get("/app").text
-    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
-    assert page.headers["cache-control"] == "no-store"
-    assert client.get("/assets/app.js").status_code == 200
-    assert client.get("/assets/style.css").status_code == 200

@@ -26,10 +26,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check examples/web_client/public/desk.js
-      - run: node --check src/hivelane/web/app.js
-      - run: node --check src/hivelane/web/platform.js
       - run: node --check src/hivelane/adapters/mcp/web/consent.js
-      - run: npm ci --ignore-scripts
-      - run: npm run vendor:check
-      - run: npm test

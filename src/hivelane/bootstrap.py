@@ -1,27 +1,23 @@
 import asyncio
 import sqlite3
 from contextlib import AsyncExitStack, asynccontextmanager
-from pathlib import Path
-from urllib.parse import urlencode
 from xml.sax.saxutils import escape
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
-    FileResponse,
     JSONResponse,
     PlainTextResponse,
-    RedirectResponse,
     Response,
 )
-from fastapi.staticfiles import StaticFiles
 
 from hivelane.adapters.facebook_profile import FacebookProfile
 from hivelane.adapters.google_people import GooglePeople
 from hivelane.adapters.indexers.remote import RemoteEngine
+from hivelane.adapters.web_client import mount_web_client
 from hivelane.api import router
 from hivelane.auth import Auth
-from hivelane.config import FACEBOOK_PROFILE_CALLBACK, GOOGLE_PROFILE_CALLBACK, Settings
+from hivelane.config import Settings
 from hivelane.db import Database
 from hivelane.delivery import DeliveryWorker
 from hivelane.discovery import Discovery
@@ -122,46 +118,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.add_middleware(RequestLimits)
     application.include_router(router)
-    web = Path(__file__).parent / "web"
+    if configuration.web_dir is not None:
+        mount_web_client(application, configuration)
+    else:
 
-    @application.get("/assets/brand/{name}", include_in_schema=False)
-    def brand_asset(name: str):
-        allowed = {
-            "hivelane-lockup-on-light.svg",
-            "hivelane-lockup-on-dark.svg",
-            "hivelane-favicon.svg",
-            "hivelane-favicon.png",
-        }
-        if name == "google-g.png":
-            return FileResponse(web / "brand" / name)
-        if name not in allowed:
-            return JSONResponse({"detail": "Asset not found"}, status_code=404)
-        override = configuration.data_dir / "branding" / name
-        return FileResponse(
-            override if override.is_file() and not override.is_symlink() else web / "brand" / name
-        )
-
-    application.mount("/assets", StaticFiles(directory=web), name="assets")
-
-    def web_page(name):
-        return FileResponse(
-            web / name,
-            headers={
-                "Content-Security-Policy": "default-src 'self'; base-uri 'none'; "
-                "img-src 'self' https://*.googleusercontent.com; "
-                "frame-ancestors 'none'; form-action 'self'",
-            },
-        )
-
-    @application.get("/", include_in_schema=False)
-    def home(account: str | None = None):
-        if account:
-            return RedirectResponse("/sign-in?" + urlencode({"account": account}), status_code=302)
-        return web_page("landing.html")
-
-    @application.get("/privacy", include_in_schema=False)
-    def privacy():
-        return web_page("privacy.html")
+        @application.get("/", include_in_schema=False)
+        def api_home():
+            return {"service": "hivelane", "health": "/health", "schema": "/openapi.json"}
 
     @application.get("/robots.txt", include_in_schema=False)
     def robots():
@@ -181,19 +144,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"<url><loc>{origin}/</loc></url><url><loc>{origin}/privacy</loc></url></urlset>",
             media_type="application/xml",
         )
-
-    @application.get("/app", include_in_schema=False)
-    @application.get("/sign-in", include_in_schema=False)
-    def workspace():
-        return web_page("index.html")
-
-    @application.get(FACEBOOK_PROFILE_CALLBACK, include_in_schema=False)
-    def facebook_callback():
-        return web_page("facebook-callback.html")
-
-    @application.get(GOOGLE_PROFILE_CALLBACK, include_in_schema=False)
-    def google_callback():
-        return web_page("google-callback.html")
 
     @application.exception_handler(RequestValidationError)
     async def validation_error(_: Request, error: RequestValidationError):

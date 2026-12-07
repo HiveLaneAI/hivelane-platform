@@ -1,4 +1,3 @@
-from struct import unpack
 from xml.etree import ElementTree
 
 from fastapi.testclient import TestClient
@@ -13,9 +12,10 @@ def test_unconfigured_site_does_not_advertise_a_sitemap(pilot):
     assert client.get("/sitemap.xml").status_code == 404
 
 
-def test_public_pages_can_be_indexed_without_exposing_workspace(tmp_path, monkeypatch):
+def test_public_pages_can_be_indexed_without_exposing_workspace(tmp_path, monkeypatch, web_dir):
     origin = "https://agents.example.org"
     monkeypatch.setenv("HIVELANE_SITE_ORIGIN", origin + "/")
+    monkeypatch.setenv("HIVELANE_WEB_DIR", str(web_dir))
     monkeypatch.setenv("HIVELANE_DATA_DIR", str(tmp_path))
     with TestClient(create_app(Settings.from_environment())) as client:
         check_public_pages(client, origin)
@@ -36,36 +36,43 @@ def check_public_pages(client, origin):
     for path in ("/", "/privacy"):
         public = client.get(path)
         assert public.status_code == 200
-        assert f'rel="canonical" href="{path}"' in public.text
+        assert "frame-ancestors 'none'" in public.headers["content-security-policy"]
+        assert public.headers["cache-control"] == "no-store"
         assert "x-robots-tag" not in public.headers
     for path in ("/app", "/sign-in", "/account/google/callback", "/api/account/contacts"):
         assert client.get(path).headers["x-robots-tag"] == "noindex"
 
 
-def test_search_favicon_is_a_public_square_png(pilot):
+def test_api_without_web_assets(pilot):
     client, _, _ = pilot
-    icon_path = "/assets/brand/hivelane-favicon.png"
-    for page in ("/", "/privacy", "/sign-in"):
-        assert (
-            f'rel="icon" href="{icon_path}" type="image/png" sizes="96x96"' in client.get(page).text
-        )
-    icon = client.get(icon_path)
-    assert icon.status_code == 200
-    assert icon.headers["content-type"] == "image/png"
-    assert "x-robots-tag" not in icon.headers
-    assert icon.content.startswith(b"\x89PNG\r\n\x1a\n")
-    assert unpack(">II", icon.content[16:24]) == (96, 96)
-    assert "x-robots-tag" not in client.get("/assets/brand/hivelane-favicon.svg").headers
-    assert client.get("/assets/app.js").headers["x-robots-tag"] == "noindex"
+    assert client.get("/").json()["health"] == "/health"
+    assert client.get("/health").status_code == 200
+    assert client.get("/assets/app.js").status_code == 404
+    assert client.get("/sign-in").status_code == 404
 
 
-def test_instance_brand_assets_override_only_the_public_allowlist(pilot):
-    client, _, _ = pilot
+def test_supplied_browser_pages_and_private_branding(tmp_path, web_dir):
+    with TestClient(create_app(Settings(data_dir=tmp_path / "data", web_dir=web_dir))) as client:
+        for route, page in {
+            "/": "landing",
+            "/app": "index",
+            "/sign-in": "index",
+            "/privacy": "privacy",
+            "/account/google/callback": "google-callback",
+            "/account/facebook/callback": "facebook-callback",
+        }.items():
+            assert client.get(route).text == f"<title>{page}</title>"
+        assert client.get("/assets/app.js").headers["x-robots-tag"] == "noindex"
+        assert client.get("/assets/style.css").status_code == 200
+        check_brand_assets(client)
+
+
+def check_brand_assets(client):
     directory = client.app.state.settings.data_dir / "branding"
     directory.mkdir()
     name = "hivelane-lockup-on-light.svg"
     default = client.get("/assets/brand/" + name)
-    assert default.is_success and "<text" in default.text
+    assert default.is_success and "<svg" in default.text
     sample = '<svg xmlns="http://www.w3.org/2000/svg"><title>Example deployment</title></svg>'
     (directory / name).write_text(sample)
     (directory / "operator-notes.txt").write_text("fixture")

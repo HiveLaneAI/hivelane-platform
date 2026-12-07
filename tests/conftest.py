@@ -10,6 +10,19 @@ CHANGED_PASSWORD = "changed-test-password"
 
 
 @pytest.fixture
+def web_dir(tmp_path):
+    public = tmp_path / "reference-web"
+    public.mkdir()
+    for page in ("index", "landing", "privacy", "google-callback", "facebook-callback"):
+        (public / f"{page}.html").write_text(f"<title>{page}</title>")
+    (public / "app.js").write_text("// fixture")
+    (public / "style.css").write_text("/* fixture */")
+    (public / "brand").mkdir()
+    (public / "brand" / "hivelane-lockup-on-light.svg").write_text("<svg/>")
+    return public
+
+
+@pytest.fixture
 def pilot(tmp_path):
     settings = Settings(data_dir=tmp_path / "data")
     application = create_app(settings)

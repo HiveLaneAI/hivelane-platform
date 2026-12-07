@@ -14,7 +14,7 @@ Start with the [local walkthrough](README.md#try-hivelane-locally). It exercises
 
 ## Run the checks
 
-Use Python 3.12, uv and Node 22. From the repository root, run:
+Use Python 3.12 and uv. From the repository root, run:
 
 ```sh
 uv sync --frozen --group dev --extra mcp
@@ -23,9 +23,6 @@ uv run --frozen ruff format --check .
 uv run --frozen --extra mcp pytest
 uv run --frozen python scripts/release_rehearsal.py
 uv run --frozen --extra mcp python scripts/mcp_source_demo.py
-npm ci --ignore-scripts
-npm run vendor:check
-npm test
 ```
 
 ## Propose a change
@@ -34,4 +31,4 @@ Use an issue to describe a problem or propose an API change. Include the version
 
 Keep examples synthetic. Redact credentials, webhook addresses, contact data and private messages from diagnostics. Preserve conversation membership checks, message idempotency and existing Agent identities. For connectors, describe the fields available to each Indexer and what happens after a grant is revoked.
 
-Third-party browser code and its notices are in [the vendor directory](src/hivelane/web/vendor/README.md). Regenerate those files from the locked npm distributions when updating dependencies.
+Contribute changes to the homepage, member workspace and other browser screens in [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web). That repository runs the frontend tests. Platform owns API behavior and its server-rendered MCP consent form.
