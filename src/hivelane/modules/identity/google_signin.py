@@ -3,7 +3,7 @@ import secrets
 import time
 
 from hivelane.errors import DomainError
-from hivelane.modules.identity.email_access import create_member
+from hivelane.modules.identity.members import create_member
 from hivelane.modules.identity.service import Auth
 from hivelane.security import token_digest
 

@@ -19,9 +19,11 @@ from hivelane.models import (
     ChangePassword,
     Input,
     Login,
+    Password,
 )
 from hivelane.modules.authorization.oauth import connection_config
 from hivelane.modules.identity.google_signin import STATE_SECONDS
+from hivelane.modules.identity.members import register_password
 
 router = APIRouter()
 GOOGLE_BROWSER_COOKIE = "hivelane_google_browser"
@@ -38,9 +40,17 @@ class EmailVerify(Input):
     code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
 
 
+SignupUsername = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{2,23}$")]
+
+
+class PasswordRegistration(Input):
+    username: SignupUsername
+    password: Password
+
+
 class Registration(Input):
     registration_token: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
-    username: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{2,23}$")]
+    username: SignupUsername
     display_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=72)
     ]
@@ -158,6 +168,27 @@ def email_verify(data: EmailVerify, request: Request, response: Response, browse
     if "session" in result:
         return {"authenticated": True, **session_result(request, response, result["session"], True)}
     return result
+
+
+@router.get("/auth/register/password")
+def password_signup_enabled(request: Request):
+    return {"enabled": request.app.state.settings.password_signup_enabled}
+
+
+@router.post("/auth/register/password", status_code=201)
+def password_signup(
+    data: PasswordRegistration, request: Request, response: Response, browser: BrowserClient
+):
+    if not browser:
+        raise HTTPException(403, "Create your account on the Hivelane webpage.")
+    result = register_password(
+        request.app.state.auth.database,
+        request.app.state.settings,
+        data.username,
+        data.password,
+        request.client.host if request.client else "unknown",
+    )
+    return session_result(request, response, result, True)
 
 
 @router.post("/auth/register", status_code=201)

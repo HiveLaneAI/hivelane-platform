@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 from hivelane.errors import DomainError
+from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.security import token_digest
 
 SCOPES = {
@@ -61,25 +62,7 @@ class OAuthStore:
         self.resource = public_url + "/mcp"
 
     def rate_limit(self, key, limit, seconds):
-        now = int(time.time())
-        window = now // seconds * seconds
-        bucket = token_digest(key + ":" + str(seconds))
-        exceeded = False
-        with self.database.connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            c.execute("DELETE FROM oauth_limits WHERE window<?", (now - 86400,))
-            c.execute(
-                "INSERT INTO oauth_limits VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET "
-                "window=excluded.window,count=CASE WHEN window=excluded.window "
-                "THEN count+1 ELSE 1 END",
-                (bucket, window),
-            )
-            exceeded = (
-                c.execute("SELECT count FROM oauth_limits WHERE bucket=?", (bucket,)).fetchone()[0]
-                > limit
-            )
-        if exceeded:
-            raise DomainError(429, "Too many requests; try again later")
+        rate_limit(self.database, key, limit, seconds)
 
     def register(self, metadata):
         stored = dict(metadata)
