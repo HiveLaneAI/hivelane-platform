@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 160" width="610" height="160" role="img" aria-label="Hivelane">
+<title>Hivelane</title>
+<svg x="0" y="0" width="160" height="160" viewBox="10 20 160 160"><defs><mask id="hole-lon-dark" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect x="0" y="0" width="200" height="200" fill="#fff"/><circle cx="60" cy="100" r="12" fill="#000"/></mask></defs>
+<g mask="url(#hole-lon-dark)">
+<polygon points="96.50,100.00 78.25,131.61 41.75,131.61 23.50,100.00 41.75,68.39 78.25,68.39" fill="#F5B31B" stroke="#F5B31B" stroke-width="7" stroke-linejoin="round"/>
+<polyline points="60,100 120,65.36 120,134.64" fill="none" stroke="#F3EFE6" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+</g>
+<polygon points="160.00,65.36 140.00,100.00 100.00,100.00 80.00,65.36 100.00,30.72 140.00,30.72" fill="none" stroke="#F5B31B" stroke-width="7" stroke-linejoin="round"/><polygon points="160.00,134.64 140.00,169.28 100.00,169.28 80.00,134.64 100.00,100.00 140.00,100.00" fill="none" stroke="#F5B31B" stroke-width="7" stroke-linejoin="round"/>
+<circle cx="60" cy="100" r="6" fill="#F3EFE6"/>
+<circle cx="120" cy="65.36" r="10" fill="#F3EFE6"/><circle cx="120" cy="134.64" r="10" fill="#F3EFE6"/></svg>
+<text x="178" y="113" font-family="'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" font-size="94" font-weight="600" letter-spacing="-1"><tspan fill="#F3EFE6">hive</tspan><tspan fill="#F5B31B">lane</tspan></text>
+</svg>
