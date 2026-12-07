@@ -13,11 +13,13 @@ def fingerprint(value):
     ).hexdigest()
 
 
-def describe_source(source):
+def describe_source(source, connectors):
     provider = source["provider"]
-    connector = ENABLED_CONNECTORS.get(provider)
+    connector = connectors.get(provider)
     if connector is not None:
         return {**source, "connector": connector.connector_id}
+    if provider in ENABLED_CONNECTORS:
+        return {**source, "connector": None}
     return {
         **source,
         "connector": "github-contributions-v1" if provider == "github" else "manual-v1",
@@ -25,8 +27,9 @@ def describe_source(source):
 
 
 class Evidence:
-    def __init__(self, database):
+    def __init__(self, database, connectors):
         self.database = database
+        self.connectors = connectors
 
     @staticmethod
     def owned(c, account_id, identifier):
@@ -40,7 +43,7 @@ class Evidence:
     def connections(self, account_id):
         with self.database.connect() as c:
             return [
-                describe_source(dict(row))
+                describe_source(dict(row), self.connectors)
                 for row in c.execute(
                     "SELECT s.*,p.enabled AS automatic_sync_enabled FROM source_connections s "
                     "LEFT JOIN connector_sync_settings p ON p.connection_id=s.id "
@@ -72,7 +75,9 @@ class Evidence:
                 "(?,?,?,?,?)",
                 (identifier, account_id, data.agent_id, data.provider, data.namespace),
             )
-        return describe_source({"id": identifier, **data.model_dump(), "active": True})
+        return describe_source(
+            {"id": identifier, **data.model_dump(), "active": True}, self.connectors
+        )
 
     def sync_github(self, account_id, identifier, upstream):
         with self.database.connect() as c:
@@ -87,6 +92,11 @@ class Evidence:
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             connection = self.owned(c, account_id, identifier)
+            if (
+                connection["provider"] in ENABLED_CONNECTORS
+                and connection["provider"] not in self.connectors
+            ):
+                raise DomainError(409, "Connector is disabled on this instance")
             if not connection["active"]:
                 raise DomainError(409, "Source connection revoked")
             if c.execute(

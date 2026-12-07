@@ -3,7 +3,7 @@
 import os
 
 from hivelane.adapters.client import AgentClient
-from hivelane.connectors.registry import ENABLED_CONNECTORS
+from hivelane.connectors.registry import selected_connectors
 
 
 def sync_page(platform, connection_id: str, *, expected_provider: str | None = None) -> str:
@@ -16,7 +16,7 @@ def sync_page(platform, connection_id: str, *, expected_provider: str | None = N
     provider = source["provider"]
     if expected_provider and expected_provider != provider:
         raise ValueError(f"This command requires a {expected_provider} connection")
-    connector = ENABLED_CONNECTORS.get(provider)
+    connector = selected_connectors(os.environ.get("HIVELANE_SOURCE_CONNECTORS")).get(provider)
     if connector is None:
         raise ValueError(f"No MCP source module is enabled for {provider}")
     if source.get("connector") != connector.connector_id:
