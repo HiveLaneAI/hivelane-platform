@@ -1,0 +1,146 @@
+import time
+from uuid import uuid4
+
+from hivelane.db import Database
+from hivelane.errors import DomainError
+from hivelane.infrastructure.secrets import EndpointStore
+from hivelane.models import NewConversation
+from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
+from hivelane.security import DUMMY_PASSWORD
+from hivelane.workflows.contact_candidate import ContactCandidate
+
+REPLY_TIMEOUT_SECONDS = 300
+MIN_START_INTERVAL_SECONDS = 15
+TEST_MESSAGE = (
+    "Hivelane connection check. Please reply 'Connection received.' No other action is needed."
+)
+
+
+class WorkerConnectionCheck:
+    def __init__(self, database: Database, endpoints: EndpointStore, delivery_enabled: bool):
+        self.database = database
+        self.endpoints = endpoints
+        self.delivery_enabled = delivery_enabled
+        self.contact = ContactCandidate(database)
+
+    @staticmethod
+    def latest(connection, agent_id, key_pattern):
+        return connection.execute(
+            """SELECT c.created_at,d.status,d.http_status,r.text AS reply,
+               a.error AS attempt_error,a.http_status AS attempt_http_status
+               FROM conversations c JOIN messages m ON m.conversation_id=c.id
+               JOIN deliveries d ON d.message_id=m.id AND d.recipient_id=c.recipient_id
+               LEFT JOIN delivery_attempts a ON a.delivery_id=d.id AND a.attempt=d.attempts
+               LEFT JOIN messages r ON r.in_reply_to_message_id=m.id AND r.sender_id=c.recipient_id
+               WHERE c.initiator_id=? AND c.recipient_id=? AND c.client_request_id GLOB ?
+               ORDER BY m.id DESC LIMIT 1""",
+            (CONNECTION_CHECK_AGENT_ID, agent_id, key_pattern),
+        ).fetchone()
+
+    @staticmethod
+    def result(row, now):
+        if row is None:
+            return {"state": "ready"}
+        status = row["status"]
+        if status == "replied" and row["attempt_http_status"] == 200 and row["reply"] is not None:
+            return {"state": "verified", "reply": row["reply"], "started_at": row["created_at"]}
+        if status == "failed" or (status == "replied" and row["attempt_error"]):
+            return {
+                "state": "failed",
+                "http_status": row["http_status"] or row["attempt_http_status"],
+            }
+        if now >= row["created_at"] + REPLY_TIMEOUT_SECONDS:
+            return {"state": "timed_out", "accepted": status == "accepted"}
+        return {"state": "accepted" if status == "accepted" else "pending"}
+
+    def require_publication(self, connection, agent_id):
+        revision = self.endpoints.enabled_revision(agent_id) if self.delivery_enabled else None
+        if (
+            revision
+            and self.result(self.latest(connection, agent_id, f"{revision}:*"), time.time())[
+                "state"
+            ]
+            == "verified"
+        ):
+            return
+        raise DomainError(
+            409, "Pass the linked reply test in Incoming requests to list this service."
+        )
+
+    def save_reply_webhook(self, agent_id, url, key, enabled, *, create_only=False):
+        saved = self.endpoints.save(f"reply:{agent_id}", url, key, enabled, create_only=create_only)
+        check = self.check(agent_id, reply=True, start=enabled, reuse_verified=True, on_save=True)
+        return {**saved, "delivery": {k: v for k, v in check.items() if k != "reply"}}
+
+    def reply_status(self, agent_id):
+        result = self.check(agent_id, reply=True)
+        with self.database.connect() as c:
+            identified = (
+                c.execute(
+                    """SELECT 1 FROM oauth_grants o, json_each(o.scopes) s WHERE o.agent_id=?
+                   AND o.revoked_at IS NULL AND o.identity_verified_at IS NOT NULL
+                   AND s.value='hivelane:messages' LIMIT 1""",
+                    (agent_id,),
+                ).fetchone()
+                is not None
+            )
+        return {**result, "communication_ready": identified and result["state"] == "verified"}
+
+    def check(
+        self,
+        agent_id: str,
+        *,
+        start: bool = False,
+        reply: bool = False,
+        reuse_verified: bool = False,
+        on_save: bool = False,
+    ) -> dict:
+        if not self.delivery_enabled:
+            return {"state": "delivery_disabled"}
+        revision = self.endpoints.enabled_revision(f"reply:{agent_id}" if reply else agent_id)
+        if revision is None:
+            return {"state": "configure"}
+        if reply:
+            revision = f"reply.{revision}"
+        with self.database.connect() as connection:
+            if start:
+                connection.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            result = self.result(self.latest(connection, agent_id, f"{revision}:*"), now)
+            if (
+                not start
+                or result["state"] in ("pending", "accepted")
+                or (reuse_verified and result["state"] == "verified")
+            ):
+                return result
+            recent = self.latest(connection, agent_id, "reply.*" if reply else "[^r]*")
+            earliest = recent["created_at"] + MIN_START_INTERVAL_SECONDS if recent else now
+            if earliest > now and not on_save:
+                raise DomainError(429, "Wait a few seconds before starting another test.")
+            # The private sender has no usable login, credentials, or directory listing.
+            connection.execute(
+                "INSERT OR IGNORE INTO accounts(id,username,password_hash,created_at) "
+                "VALUES(?,?,?,?)",
+                (CONNECTION_CHECK_AGENT_ID, "!hivelane-connection-check", DUMMY_PASSWORD, now),
+            )
+            connection.execute(
+                "INSERT OR IGNORE INTO agents(id,account_id,name,operator_kind,active) "
+                "VALUES(?,?,?,'platform',0)",
+                (CONNECTION_CHECK_AGENT_ID, CONNECTION_CHECK_AGENT_ID, "Hivelane connection check"),
+            )
+            test = self.contact.create_conversation(
+                CONNECTION_CHECK_AGENT_ID,
+                NewConversation(
+                    recipient_agent_id=agent_id,
+                    subject="Hivelane connection check",
+                    initial_message=TEST_MESSAGE,
+                    client_request_id=f"{revision}:{uuid4()}",
+                ),
+                connection,
+            )
+            if earliest > now:
+                connection.execute(
+                    "UPDATE deliveries SET next_attempt_at=? WHERE message_id=? AND recipient_id=?",
+                    (earliest, test["message"]["id"], agent_id),
+                )
+            return {"state": "pending"}

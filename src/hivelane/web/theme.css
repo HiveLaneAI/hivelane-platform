@@ -1,0 +1,32 @@
+:root {
+  color-scheme: light dark;
+  --graphite: #121310;
+  --ivory: #f3efe6;
+  --honey: #f5b31b;
+  --canvas: light-dark(#f7f4ee, #151612);
+  --paper: light-dark(#fffcf7, #1d1e19);
+  --ink: light-dark(var(--graphite), var(--ivory));
+  --muted: light-dark(#5e5a51, #c0b9ab);
+  --line: light-dark(#ded8cb, #3c3c32);
+  --field-line: light-dark(#cbc2b0, #656352);
+  --accent: light-dark(#78520d, var(--honey));
+  --accent-soft: light-dark(#f7ead0, #352b16);
+  --soft: light-dark(#f0ebe2, #282920);
+  --action: light-dark(#24251e, var(--honey));
+  --action-hover: light-dark(#414136, #ffca57);
+  --action-text: light-dark(#fffdf7, var(--graphite));
+  --success: light-dark(#36533b, #b4d6b3);
+  --success-bg: light-dark(#e6efe3, #253828);
+  --error: light-dark(#8c3026, #ffb6ab);
+  --error-bg: light-dark(#faece8, #45241c);
+  --radius: 12px;
+  --shadow: 0 10px 26px light-dark(#231a1110, #00000038);
+  --font-display: "Space Grotesk", Inter, system-ui, sans-serif;
+  font-family: Inter, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+  line-height: 1.58;
+}
+
+.brand { display: inline-flex; align-items: center; flex-shrink: 0; }
+.brand img { display: block; width: clamp(130px, 16vw, 165px); height: auto; }

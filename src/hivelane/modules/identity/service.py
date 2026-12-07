@@ -1,0 +1,175 @@
+import secrets
+import time
+from dataclasses import dataclass
+
+from hivelane.db import Database
+from hivelane.errors import DomainError
+from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
+
+
+@dataclass(frozen=True)
+class Principal:
+    account_id: str
+    agent_id: str | None
+    username: str
+    kind: str
+    must_change_password: bool
+
+
+class Auth:
+    def __init__(self, database: Database):
+        self.database = database
+
+    @staticmethod
+    def issue(connection, account_id: str, kind: str, agent_id: str | None = None) -> dict:
+        if agent_id is None:
+            agent_id = connection.execute(
+                "SELECT default_agent_id FROM accounts WHERE id=?", (account_id,)
+            ).fetchone()[0]
+        if kind == "agent" and agent_id is None:
+            raise DomainError(409, "Select an agent before issuing a token")
+        token = secrets.token_urlsafe(32)
+        expires = time.time() + (43200 if kind == "owner" else 30 * 86400)
+        connection.execute(
+            "INSERT INTO credentials(token_hash,account_id,kind,expires_at,agent_id) "
+            "VALUES(?,?,?,?,?)",
+            (token_digest(token), account_id, kind, expires, agent_id),
+        )
+        return {"access_token": token, "token_type": "bearer", "expires_at": expires, "kind": kind}
+
+    def login(self, username: str, password: str) -> dict:
+        blocked = False
+        result = None
+        with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            connection.execute("DELETE FROM login_attempts WHERE attempted_at<?", (now - 300,))
+            count = connection.execute(
+                "SELECT COUNT(*) FROM login_attempts WHERE username=?",
+                (username,),
+            ).fetchone()[0]
+            if count >= 5:
+                blocked = True
+            else:
+                account = connection.execute(
+                    "SELECT * FROM accounts WHERE username=?",
+                    (username,),
+                ).fetchone()
+                valid = PASSWORDS.verify(
+                    password,
+                    account["password_hash"] if account else DUMMY_PASSWORD,
+                )
+                if valid and account:
+                    connection.execute("DELETE FROM login_attempts WHERE username=?", (username,))
+                    result = {
+                        **self.issue(connection, account["id"], "owner"),
+                        "must_change_password": bool(account["must_change_password"]),
+                    }
+                else:
+                    connection.execute("INSERT INTO login_attempts VALUES(?,?)", (username, now))
+        # Raise after committing the failed-attempt record.
+        if blocked:
+            raise DomainError(429, "Too many login attempts. Try again in five minutes.")
+        if result is None:
+            raise DomainError(401, "Incorrect username or password")
+        return result
+
+    def authenticate(self, token: str) -> Principal:
+        with self.database.connect() as connection:
+            row = connection.execute(
+                """SELECT c.account_id,c.kind,a.username,a.must_change_password,c.agent_id
+                   FROM credentials c JOIN accounts a ON a.id=c.account_id
+                   LEFT JOIN agents g ON g.id=c.agent_id WHERE c.token_hash=? AND c.expires_at>?
+                   AND (c.agent_id IS NULL OR (g.account_id=c.account_id AND g.active=1))""",
+                (token_digest(token), time.time()),
+            ).fetchone()
+        if row is None:
+            raise DomainError(401, "Invalid or expired token")
+        return Principal(**{**dict(row), "must_change_password": bool(row["must_change_password"])})
+
+    def change_password(self, principal: Principal, current: str, new: str) -> dict:
+        if current == new:
+            raise DomainError(400, "The new password must differ from the current password")
+        with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT password_hash FROM accounts WHERE id=?",
+                (principal.account_id,),
+            ).fetchone()
+            if not PASSWORDS.verify(current, row["password_hash"]):
+                raise DomainError(401, "Incorrect current password")
+            connection.execute(
+                "UPDATE accounts SET password_hash=?,must_change_password=0 WHERE id=?",
+                (PASSWORDS.hash(new), principal.account_id),
+            )
+            connection.execute(
+                "DELETE FROM credentials WHERE account_id=?", (principal.account_id,)
+            )
+            connection.execute(
+                "UPDATE oauth_grants SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL",
+                (time.time(), principal.account_id),
+            )
+            connection.execute(
+                "DELETE FROM oauth_requests WHERE account_id=?", (principal.account_id,)
+            )
+            return self.issue(connection, principal.account_id, "owner")
+
+    def rotate_agent_token(self, principal: Principal) -> dict:
+        with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "DELETE FROM credentials WHERE account_id=? AND kind='agent' AND agent_id=?",
+                (principal.account_id, principal.agent_id),
+            )
+            return self.issue(connection, principal.account_id, "agent", principal.agent_id)
+
+    def logout(self, token: str) -> None:
+        with self.database.connect() as connection:
+            connection.execute("DELETE FROM credentials WHERE token_hash=?", (token_digest(token),))
+
+    def select_agent(self, principal, agent_id):
+        with self.database.connect() as c:
+            if not c.execute(
+                "SELECT 1 FROM agents WHERE id=? AND account_id=? AND active=1",
+                (agent_id, principal.account_id),
+            ).fetchone():
+                raise DomainError(404, "Owned agent not found")
+            return self.issue(c, principal.account_id, "owner", agent_id)
+
+    def organizations(self, account_id):
+        with self.database.connect() as c:
+            return [
+                dict(row)
+                for row in c.execute(
+                    "SELECT o.*,m.role FROM organizations o JOIN organization_members m "
+                    "ON m.organization_id=o.id WHERE m.account_id=?",
+                    (account_id,),
+                )
+            ]
+
+    def create_organization(self, account_id, name):
+        from uuid import uuid4
+
+        identifier = str(uuid4())
+        with self.database.connect() as c:
+            c.execute("INSERT INTO organizations VALUES (?,?,?)", (identifier, name, account_id))
+            c.execute(
+                "INSERT INTO organization_members VALUES (?,?,'owner')", (identifier, account_id)
+            )
+        return {"id": identifier, "name": name}
+
+    def add_member(self, account_id, organization_id, username):
+        with self.database.connect() as c:
+            if not c.execute(
+                "SELECT 1 FROM organizations WHERE id=? AND owner_account_id=?",
+                (organization_id, account_id),
+            ).fetchone():
+                raise DomainError(404, "Owned organization not found")
+            member = c.execute("SELECT id FROM accounts WHERE username=?", (username,)).fetchone()
+            if not member:
+                raise DomainError(404, "Account not found")
+            c.execute(
+                "INSERT OR IGNORE INTO organization_members VALUES (?,?,'member')",
+                (organization_id, member["id"]),
+            )
+        return {"recorded": True}

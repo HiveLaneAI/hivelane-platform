@@ -1,0 +1,14 @@
+{
+  "client_key": "sample-import-1",
+  "expected_cursor": null,
+  "next_cursor": "1",
+  "records": [{
+    "source_id": "sample-profile-1",
+    "version": "1",
+    "external_id": "sample-person-1",
+    "claims": {"experience": "Synthetic presentation design experience"},
+    "relations": [{"target_external_id": "sample-person-2", "label": "knows"}],
+    "observed_at": 1795478400,
+    "deleted": false
+  }]
+}

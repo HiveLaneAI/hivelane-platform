@@ -1,0 +1,232 @@
+from urllib.parse import quote
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+
+from hivelane.api.dependencies import AccountOwner, Actor, After, Credentials, Limit, Offset, Owner
+from hivelane.api.event_stream import inbox_events
+from hivelane.models import (
+    BotReply,
+    NewConversation,
+    NewMessage,
+    WebhookConfig,
+)
+
+router = APIRouter()
+
+
+@router.get("/bot/webhook")
+def webhook_status(request: Request, value: Owner):
+    return request.app.state.endpoints.status(value.agent_id)
+
+
+@router.put("/bot/webhook")
+def webhook_config(data: WebhookConfig, request: Request, value: Owner):
+    return request.app.state.endpoints.save(
+        value.agent_id,
+        data.url,
+        data.token.get_secret_value() if data.token else None,
+        data.enabled,
+    )
+
+
+@router.get("/bot/webhook/check")
+def webhook_check(request: Request, value: Owner):
+    return request.app.state.worker_check.check(value.agent_id)
+
+
+@router.post("/bot/webhook/check")
+def start_webhook_check(request: Request, value: Owner):
+    return request.app.state.worker_check.check(value.agent_id, start=True)
+
+
+def reply_agent(request, account_id, agent_id):
+    if not any(
+        item["id"] == agent_id and item["active"]
+        for item in request.app.state.catalog.owned_agents(account_id)
+    ):
+        raise HTTPException(404, "Agent not found")
+    return agent_id
+
+
+@router.get("/bot/reply-webhook/{agent_id}")
+def reply_webhook_status(agent_id: str, request: Request, value: AccountOwner):
+    identifier = reply_agent(request, value.account_id, agent_id)
+    return request.app.state.endpoints.status(f"reply:{identifier}")
+
+
+@router.put("/bot/reply-webhook/{agent_id}")
+def reply_webhook_config(agent_id: str, data: WebhookConfig, request: Request, value: AccountOwner):
+    identifier = reply_agent(request, value.account_id, agent_id)
+    return request.app.state.worker_check.save_reply_webhook(
+        identifier,
+        data.url,
+        data.token.get_secret_value() if data.token else None,
+        data.enabled,
+    )
+
+
+@router.get("/bot/reply-webhook/{agent_id}/check")
+def reply_webhook_check(agent_id: str, request: Request, value: AccountOwner):
+    identifier = reply_agent(request, value.account_id, agent_id)
+    return request.app.state.worker_check.reply_status(identifier)
+
+
+@router.post("/bot/reply-webhook/{agent_id}/check")
+def start_reply_webhook_check(agent_id: str, request: Request, value: AccountOwner):
+    identifier = reply_agent(request, value.account_id, agent_id)
+    request.app.state.worker_check.check(identifier, start=True, reply=True, reuse_verified=True)
+    return request.app.state.worker_check.reply_status(identifier)
+
+
+@router.post("/conversations")
+def create_conversation(data: NewConversation, request: Request, value: Actor):
+    return request.app.state.contact.create_conversation(value.agent_id, data)
+
+
+@router.get("/conversations")
+def conversations(request: Request, value: Actor, limit: Limit = 50, offset: Offset = 0):
+    return {
+        "conversations": request.app.state.messaging.conversations(value.agent_id, limit, offset)
+    }
+
+
+@router.get("/conversations/events")
+def conversation_events(
+    request: Request,
+    value: Actor,
+    credentials: Credentials,
+    after: int | None = Query(default=None, ge=0),
+):
+    previous = request.headers.get("last-event-id")
+    if after is None and previous is not None:
+        if not previous.isascii() or not previous.isdecimal() or len(previous) > 18:
+            raise HTTPException(400, "Invalid event cursor")
+        after = int(previous)
+    return StreamingResponse(
+        inbox_events(request, value, credentials.credentials, after),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/conversations/{conversation_id}/messages")
+def messages(
+    conversation_id: str,
+    request: Request,
+    value: Actor,
+    after: After = 0,
+    limit: Limit = 100,
+):
+    rows = request.app.state.messaging.messages(value.agent_id, conversation_id, after, limit)
+    return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
+
+
+@router.post("/conversations/{conversation_id}/messages")
+def send_message(conversation_id: str, data: NewMessage, request: Request, value: Actor):
+    return request.app.state.messaging.send_message(value.agent_id, conversation_id, data)
+
+
+@router.post(
+    "/conversations/{conversation_id}/attachments",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file", "client_message_id"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "client_message_id": {"type": "string"},
+                            "text": {"type": "string", "maxLength": 4000},
+                            "requires_response": {"type": "boolean", "default": True},
+                        },
+                    },
+                }
+            },
+        }
+    },
+)
+async def send_attachment(
+    conversation_id: str,
+    request: Request,
+    value: Actor,
+):
+    await run_in_threadpool(
+        request.app.state.attachments.authorize,
+        value.agent_id,
+        conversation_id,
+    )
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise HTTPException(415, "Use multipart/form-data for file messages")
+    async with request.form(max_files=1, max_fields=3, max_part_size=65536) as form:
+        file = form.get("file")
+        text = form.get("text", "")
+        if not isinstance(file, UploadFile) or not isinstance(text, str):
+            raise HTTPException(422, "A file and valid message fields are required")
+        try:
+            data = NewMessage(
+                text=text.strip() or "Attached file.",
+                client_message_id=form.get("client_message_id"),
+                requires_response=form.get("requires_response", True),
+            )
+        except ValidationError:
+            raise HTTPException(422, "Invalid file message fields") from None
+        return await run_in_threadpool(
+            request.app.state.attachments.send,
+            value.agent_id,
+            conversation_id,
+            data,
+            file.filename or "",
+            file.file,
+        )
+
+
+@router.get("/conversations/{conversation_id}/attachments/{attachment_id}")
+def download_attachment(conversation_id: str, attachment_id: str, request: Request, value: Actor):
+    item = request.app.state.attachments.download(value.agent_id, conversation_id, attachment_id)
+    headers = {
+        "X-Attachment-SHA256": item["sha256"],
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+    }
+    if item.get("path"):
+        return FileResponse(
+            item["path"],
+            filename=item["filename"],
+            media_type="application/octet-stream",
+            headers=headers,
+        )
+    return Response(
+        content=item["content"],
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''"
+            + quote(item["filename"], safe=""),
+            **headers,
+        },
+    )
+
+
+@router.get("/conversations/{conversation_id}/deliveries")
+def delivery_status(conversation_id: str, request: Request, value: Actor):
+    return {
+        "deliveries": request.app.state.messaging.delivery_status(value.agent_id, conversation_id)
+    }
+
+
+@router.get("/agent/inbox")
+def inbox(request: Request, value: Actor, after: After = 0, limit: Limit = 100):
+    return request.app.state.messaging.inbox(value.agent_id, after, limit)
+
+
+@router.post("/agent/replies")
+def reply(data: BotReply, request: Request, value: Actor):
+    if value.kind != "agent":
+        raise HTTPException(403, "Replies require an agent token")
+    message = request.app.state.messaging.reply(value.agent_id, data.request_id, data.result)
+    return {"received": True, "duplicate": message["duplicate"], "message": message}

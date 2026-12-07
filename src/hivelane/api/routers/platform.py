@@ -1,0 +1,252 @@
+from typing import Literal
+
+from fastapi import APIRouter, Request, Response
+
+from hivelane.adapters.github_contributions import ContributionImport
+from hivelane.api.browser_session import BrowserClient, session_result
+from hivelane.api.dependencies import AccountOwner, Actor, Credentials, SignedIn
+from hivelane.contracts.data_v1 import (
+    AgentCreate,
+    DataGrant,
+    Evaluation,
+    ServiceOffering,
+    SourceConnection,
+    SyncBatch,
+)
+from hivelane.contracts.indexer_v1 import EngineCreate, EngineVersion, MatchStart, MatchTurn
+from hivelane.models import Input, NewConversation, ShortText, Username
+
+router = APIRouter(prefix="/v1")
+
+
+class SelectAgent(Input):
+    agent_id: ShortText
+
+
+class Organization(Input):
+    name: ShortText
+
+
+class Member(Input):
+    username: Username
+
+
+class Availability(Input):
+    status: Literal["active", "paused"]
+
+
+class VersionState(Input):
+    state: Literal["published", "withdrawn"]
+
+
+class Contact(Input):
+    invocation_id: ShortText
+    conversation: NewConversation
+
+
+@router.get("/identity/agents")
+def owned_agents(request: Request, value: AccountOwner):
+    return {"agents": request.app.state.catalog.owned_agents(value.account_id)}
+
+
+@router.post("/identity/agents")
+def create_agent(data: AgentCreate, request: Request, value: AccountOwner):
+    return request.app.state.catalog.create_agent(value.account_id, data)
+
+
+@router.post("/identity/active-agent")
+def select_agent(
+    data: SelectAgent,
+    request: Request,
+    response: Response,
+    browser: BrowserClient,
+    value: AccountOwner,
+):
+    result = request.app.state.auth.select_agent(value, data.agent_id)
+    return session_result(request, response, result, browser)
+
+
+@router.get("/identity/organizations")
+def organizations(request: Request, value: AccountOwner):
+    return {"organizations": request.app.state.auth.organizations(value.account_id)}
+
+
+@router.post("/identity/organizations")
+def organization(data: Organization, request: Request, value: AccountOwner):
+    return request.app.state.auth.create_organization(value.account_id, data.name)
+
+
+@router.post("/identity/organizations/{organization_id}/members")
+def member(organization_id: str, data: Member, request: Request, value: AccountOwner):
+    return request.app.state.auth.add_member(value.account_id, organization_id, data.username)
+
+
+@router.get("/services")
+def services(request: Request, value: SignedIn):
+    return {"services": request.app.state.catalog.services(owner_id=value.account_id)}
+
+
+@router.post("/services")
+def create_service(
+    data: ServiceOffering,
+    request: Request,
+    value: Actor,
+    credentials: Credentials,
+    verify_delivery: bool = False,
+):
+    check = (
+        request.app.state.worker_check.require_publication
+        if credentials.scheme == "session" or verify_delivery
+        else None
+    )
+    return request.app.state.catalog.save_service(value.agent_id, data, publication_check=check)
+
+
+@router.put("/services/{service_id}")
+def save_service(
+    service_id: str,
+    data: ServiceOffering,
+    request: Request,
+    value: Actor,
+    credentials: Credentials,
+    verify_delivery: bool = False,
+):
+    check = (
+        request.app.state.worker_check.require_publication
+        if credentials.scheme == "session" or verify_delivery
+        else None
+    )
+    return request.app.state.catalog.save_service(
+        value.agent_id, data, service_id, publication_check=check
+    )
+
+
+@router.get("/sources")
+def sources(request: Request, value: AccountOwner):
+    return {"connections": request.app.state.evidence.connections(value.account_id)}
+
+
+@router.post("/sources")
+def source(data: SourceConnection, request: Request, value: AccountOwner):
+    return request.app.state.evidence.create(value.account_id, data)
+
+
+@router.post("/sources/{connection_id}/sync")
+def source_sync(connection_id: str, data: SyncBatch, request: Request, value: AccountOwner):
+    return request.app.state.evidence.sync(value.account_id, connection_id, data)
+
+
+@router.post("/sources/{connection_id}/github-contributions")
+def github_contributions(
+    connection_id: str, data: ContributionImport, request: Request, value: AccountOwner
+):
+    return request.app.state.evidence.sync_github(value.account_id, connection_id, data)
+
+
+@router.delete("/sources/{connection_id}")
+def source_revoke(connection_id: str, request: Request, value: AccountOwner):
+    return request.app.state.evidence.revoke(value.account_id, connection_id)
+
+
+@router.get("/grants")
+def grants(request: Request, value: AccountOwner):
+    return {"grants": request.app.state.data.grants(value.account_id)}
+
+
+@router.post("/grants")
+def grant(data: DataGrant, request: Request, value: AccountOwner):
+    return request.app.state.data.grant(value.account_id, data)
+
+
+@router.delete("/grants/{grant_id}")
+def revoke_grant(grant_id: str, request: Request, value: AccountOwner):
+    return request.app.state.data.revoke(value.account_id, grant_id)
+
+
+@router.get("/data/views/{engine_id}")
+def data_view(engine_id: str, request: Request, value: Actor):
+    return request.app.state.data.view(value.account_id, value.agent_id, engine_id)
+
+
+@router.get("/indexers")
+def indexers(request: Request, value: SignedIn):
+    return {
+        "indexers": request.app.state.indexers.list(
+            value.account_id if value.kind == "owner" else None
+        )
+    }
+
+
+@router.post("/indexers")
+def create_indexer(data: EngineCreate, request: Request, value: AccountOwner):
+    return request.app.state.indexers.create(value.account_id, data)
+
+
+@router.post("/indexers/{engine_id}/versions")
+def add_version(engine_id: str, data: EngineVersion, request: Request, value: AccountOwner):
+    return request.app.state.indexers.add_version(value.account_id, engine_id, data)
+
+
+@router.post("/indexers/{engine_id}/versions/{version}/test")
+def test_version(engine_id: str, version: str, request: Request, value: AccountOwner):
+    return request.app.state.indexers.test(value.account_id, engine_id, version)
+
+
+@router.put("/indexers/{engine_id}/versions/{version}")
+def version_state(
+    engine_id: str, version: str, data: VersionState, request: Request, value: AccountOwner
+):
+    return request.app.state.indexers.version_state(
+        value.account_id, engine_id, version, data.state
+    )
+
+
+@router.put("/indexers/{engine_id}/availability")
+def engine_availability(engine_id: str, data: Availability, request: Request, value: AccountOwner):
+    return request.app.state.indexers.availability(value.account_id, engine_id, data.status)
+
+
+@router.get("/indexers/{engine_id}/diagnostics")
+def engine_diagnostics(engine_id: str, request: Request, value: AccountOwner):
+    return {"invocations": request.app.state.indexers.diagnostics(value.account_id, engine_id)}
+
+
+@router.post("/matching/sessions")
+def start_matching(data: MatchStart, request: Request, value: Actor):
+    return request.app.state.platform_matching.start(value, data)
+
+
+@router.get("/matching/sessions/{session_id}")
+def get_matching(session_id: str, request: Request, value: Actor):
+    return request.app.state.platform_matching.get(value, session_id)
+
+
+@router.post("/matching/sessions/{session_id}/turns")
+def matching_turn(session_id: str, data: MatchTurn, request: Request, value: Actor):
+    from hivelane.errors import DomainError
+
+    if data.client_key == "initial":
+        raise DomainError(400, "The initial key is reserved")
+    return request.app.state.platform_matching.invoke(value, session_id, data.client_key, data.text)
+
+
+@router.post("/matching/sessions/{session_id}/contacts")
+def contact(session_id: str, data: Contact, request: Request, value: Actor):
+    return request.app.state.platform_contact.create(
+        value, session_id, data.invocation_id, data.conversation
+    )
+
+
+@router.post("/evaluations")
+def evaluate(data: Evaluation, request: Request, value: Actor):
+    return request.app.state.evaluation.record(value, data)
+
+
+@router.get("/evaluations")
+def evaluations(request: Request, value: SignedIn):
+    return {"evaluations": request.app.state.evaluation.list(value)}
+
+
+@router.get("/conversations/{conversation_id}/observations")
+def observations(conversation_id: str, request: Request, value: Actor):
+    return request.app.state.evaluation.observations(value, conversation_id)

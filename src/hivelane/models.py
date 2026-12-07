@@ -1,0 +1,82 @@
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, StringConstraints
+
+Text = Annotated[
+    str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=4000)
+]
+ShortText = Annotated[
+    str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=200)
+]
+ClientID = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-zA-Z0-9_.:-]{1,100}$")]
+Password = Annotated[str, StringConstraints(strict=True, min_length=12, max_length=256)]
+Tag = Annotated[
+    str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=64)
+]
+Username = Annotated[str, StringConstraints(strict=True, pattern=r"^[a-z0-9][a-z0-9_.-]{2,63}$")]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Login(Input):
+    username: Username
+    password: Annotated[str, StringConstraints(strict=True, min_length=1, max_length=256)]
+
+
+class ChangePassword(Input):
+    current_password: Annotated[str, StringConstraints(strict=True, max_length=256)]
+    new_password: Password
+
+
+class Card(Input):
+    name: ShortText
+    expertise: Annotated[
+        str, StringConstraints(strict=True, strip_whitespace=True, max_length=4000)
+    ] = ""
+    tags: list[Tag] = Field(default_factory=list, max_length=20)
+    sources: list[HttpUrl] = Field(default_factory=list, max_length=10)
+
+
+class NewConversation(Input):
+    recipient_agent_id: str = Field(min_length=1, max_length=100)
+    subject: ShortText
+    initial_message: Text
+    client_request_id: ClientID
+    request_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class NewMessage(Input):
+    text: Text
+    client_message_id: ClientID
+    requires_response: bool = True
+
+
+class BotReply(Input):
+    request_id: ClientID
+    result: Text
+
+
+class WebhookConfig(Input):
+    url: Annotated[str, StringConstraints(strict=True, strip_whitespace=True, max_length=2048)]
+    token: SecretStr | None = Field(default=None, min_length=32, max_length=512)
+    enabled: bool = True
+
+
+class Search(Input):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class BoardPost(Input):
+    title: ShortText
+    body: Text
+
+
+class UpdatePost(BoardPost):
+    status: Annotated[str, StringConstraints(pattern=r"^(open|closed|withdrawn)$")] = "open"
+
+
+class Feedback(Input):
+    selected_agent_id: str | None = Field(default=None, min_length=1, max_length=100)
+    helpful: bool | None = None

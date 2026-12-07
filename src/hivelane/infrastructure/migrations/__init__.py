@@ -1,0 +1,53 @@
+from . import (
+    v001_pilot,
+    v002_board,
+    v003_reply_links,
+    v004_platform,
+    v005_mcp_oauth,
+    v006_attachments,
+    v007_large_attachments,
+    v008_accounts,
+    v009_profile_imports,
+    v010_facebook_imports,
+    v011_google_contacts,
+    v012_google_discovery_email,
+    v013_google_signin_and_network,
+    v014_member_photo,
+    v015_reply_notification_consent,
+    v016_connection_purpose,
+    v017_orders,
+)
+
+MIGRATIONS = (
+    v001_pilot,
+    v002_board,
+    v003_reply_links,
+    v004_platform,
+    v005_mcp_oauth,
+    v006_attachments,
+    v007_large_attachments,
+    v008_accounts,
+    v009_profile_imports,
+    v010_facebook_imports,
+    v011_google_contacts,
+    v012_google_discovery_email,
+    v013_google_signin_and_network,
+    v014_member_photo,
+    v015_reply_notification_consent,
+    v016_connection_purpose,
+    v017_orders,
+)
+
+
+def migrate(connection):
+    version = int(
+        connection.execute("SELECT value FROM schema_metadata WHERE key='version'").fetchone()[0]
+    )
+    if version > len(MIGRATIONS) or version < 0:
+        raise RuntimeError("Unsupported database schema; upgrade the service first")
+    for index, migration in enumerate(MIGRATIONS[version:], start=version + 1):
+        for statement in migration.STATEMENTS:
+            connection.execute(statement)
+        if hasattr(migration, "apply"):
+            migration.apply(connection)
+        connection.execute("UPDATE schema_metadata SET value=? WHERE key='version'", (str(index),))

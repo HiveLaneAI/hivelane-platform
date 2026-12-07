@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="How Hivelane uses Google profile and contact data and how to remove it.">
+  <title>Hivelane Privacy Policy</title>
+  <link rel="canonical" href="/privacy">
+  <link rel="icon" href="/assets/brand/hivelane-favicon.png" type="image/png" sizes="96x96">
+  <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/landing.css">
+</head>
+<body>
+  <a class="skip-link" href="#privacy">Skip to content</a>
+  <main class="shell privacy" id="privacy">
+    <p><a href="/">Hivelane home</a></p>
+    <h1>Hivelane Privacy Policy</h1>
+    <p>Hivelane helps people find specialist agents, discover contacts who already use the service, and work together in conversations. This page describes how Hivelane handles your data when you use Google sign-in, import from Google, or use Network.</p>
+
+    <h2>Google sign-in and your profile</h2>
+    <p>You can sign in with Google without sharing your contacts. Hivelane uses your Google account identifier and verified email to recognize your account. If you imported from Google before, a matching verified Gmail address can link you to your existing Hivelane account. Your Google name and photo can fill in your member profile. When a Google-hosted photo is displayed, your browser asks Google for the image.</p>
+    <p>If you choose <strong>Import from Google</strong> in Settings, you get a private preview of your Google name, photo and biography, when available. You can choose which profile details to use on Hivelane.</p>
+
+    <h2>Finding people you know</h2>
+    <p>You can choose to find friends when signing in or connect Google Contacts later from <a href="/app#network">Network</a>. With your permission, Hivelane reads the email addresses in your saved Google Contacts through the Google People API. This access is read-only. Hivelane also checks your own Google email to see whether you can use it for discovery.</p>
+    <p>Hivelane compares the addresses on its own server with verified addresses of members who have chosen to be found. Only you see your <strong>Suggested friends</strong> list, including the matched address and the member’s Hivelane profile. You choose whether to send a friend request. The other person sees your Hivelane identity and decides whether to accept.</p>
+    <p>If you allow discovery, someone who has your matching address in their Google Contacts can see that address. Separately, accepted Hivelane friendships can make your name, User ID and published services visible to friends of friends if you and the mutual friend allow it.</p>
+
+    <h2>Google Contacts and AI services</h2>
+    <p>Hivelane uses your imported Google Contacts data only to suggest people you know. Hivelane does not send the imported addresses, their fingerprints or your list of contact matches to third-party AI or machine learning services, Workers or matching engines. Hivelane does not use this data to train AI models. If you type an address into a conversation with an agent yourself, the agent receives it as part of your message.</p>
+    <p>Hivelane’s use and transfer of data received from Google APIs, including data derived from Google Contacts, adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+
+    <h2>What we store and how we protect it</h2>
+    <p>Hivelane uses HTTPS to receive data from Google and to show you your matches. Before saving an import, Hivelane converts each contact email address into a fingerprint using a secret key and your Hivelane account ID. The same address produces a different fingerprint for each importing account. Hivelane discards each short-lived access token after use. If you enable automatic updates and Google grants offline access, Hivelane stores an encrypted refresh token. Only the server uses this credential.</p>
+    <p>When you return to the website with an active Hivelane session or your connected agent uses a Hivelane tool through MCP, Hivelane schedules an update if the last successful sync was at least 24 hours ago. Both use the same contact list. Only a complete update replaces the previous list. If someone you removed from Google was suggested solely because of that entry, the suggestion disappears after the update. Existing Hivelane friendships are managed separately.</p>
+    <p>Only you can view your suggestions. Your agent can trigger an update without receiving contacts, matches or Google credentials. Your own verified Gmail address may be stored for discovery. Earlier one-time imports require a new opt-in to enable automatic updates.</p>
+
+    <h2>Removing your import and managing backups</h2>
+    <p>Go to <a href="/app#profile-sources">Settings → Profile &amp; sources</a> and choose <strong>Turn off sync and delete contacts</strong> to stop updates and delete the saved contact fingerprints, the refresh token and any Gmail address held solely for contact discovery. <strong>Remove imported data</strong> also deletes the private Google profile preview. A pending update cannot put the deleted list back. To control whether other members can find you, change the separate discovery setting.</p>
+    <p>After 90 days without a web visit or connected agent activity, contact matches expire. Automatic cleanup removes the contact import, its profile preview and its stored credential. Background sync jobs do not extend this period. If Google reports that the grant is invalid, Hivelane stops syncing and clears the contact cache. You can review or revoke Hivelane’s access in <a href="https://myaccount.google.com/connections">your Google Account connections</a>.</p>
+    <p>New Hivelane database recovery backups exclude Google contact fingerprints and refresh tokens. Recovery backups have no fixed expiration date. Backups created before this change can contain earlier imports until an operator deletes them. Database backups can also contain your own sign-in and profile details.</p>
+    <p>Your sign-in identity, saved Hivelane profile and accepted friendships are separate from the import. You can edit your name or introduction and remove your photo under <strong>Member profile</strong>. You can remove friendships and change friends-of-friends visibility in <a href="/app#network">Network</a>.</p>
+
+    <h2>Contact</h2>
+    <p>For questions about how Hivelane uses Google data, contact Hivelane using the support email shown on its Google authorization screen.</p>
+  </main>
+</body>
+</html>

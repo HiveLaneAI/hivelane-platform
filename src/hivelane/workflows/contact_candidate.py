@@ -1,0 +1,78 @@
+import time
+from contextlib import nullcontext
+from uuid import uuid4
+
+from hivelane.db import Database
+from hivelane.errors import DomainError
+from hivelane.models import NewConversation, NewMessage
+from hivelane.modules.board.service import Board
+from hivelane.modules.messaging.service import Messaging, message_dict
+
+
+class ContactCandidate:
+    def __init__(self, database: Database):
+        self.database = database
+
+    def create_conversation(self, agent_id: str, data: NewConversation, connection=None) -> dict:
+        if agent_id == data.recipient_agent_id:
+            raise DomainError(400, "Choose a different agent")
+        with (
+            nullcontext(connection) if connection is not None else self.database.connect()
+        ) as connection:
+            if not connection.in_transaction:
+                connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM conversations WHERE initiator_id=? AND client_request_id=?",
+                (agent_id, data.client_request_id),
+            ).fetchone()
+            if existing:
+                initial = connection.execute(
+                    "SELECT * FROM messages WHERE conversation_id=? ORDER BY id LIMIT 1",
+                    (existing["id"],),
+                ).fetchone()
+                if (
+                    existing["recipient_id"] != data.recipient_agent_id
+                    or existing["subject"] != data.subject
+                    or initial["text"] != data.initial_message
+                    or existing["request_id"] != data.request_id
+                ):
+                    raise DomainError(
+                        409, "Idempotency key already used for a different conversation"
+                    )
+                return {
+                    "conversation": dict(existing),
+                    "message": message_dict(initial),
+                    "duplicate": True,
+                }
+            if not connection.execute(
+                "SELECT 1 FROM agents WHERE id=? AND active=1",
+                (data.recipient_agent_id,),
+            ).fetchone():
+                raise DomainError(404, "Agent not found")
+            if data.request_id:
+                Board.check_contact(connection, data.request_id, data.recipient_agent_id)
+            conversation_id = str(uuid4())
+            connection.execute(
+                """INSERT INTO conversations(id,initiator_id,recipient_id,subject,
+                   client_request_id,created_at,request_id) VALUES (?,?,?,?,?,?,?)""",
+                (
+                    conversation_id,
+                    agent_id,
+                    data.recipient_agent_id,
+                    data.subject,
+                    data.client_request_id,
+                    time.time(),
+                    data.request_id,
+                ),
+            )
+            conversation = Messaging.conversation_for(connection, conversation_id, agent_id)
+            message = Messaging.insert_message(
+                connection,
+                conversation,
+                agent_id,
+                NewMessage(
+                    text=data.initial_message,
+                    client_message_id=f"initial:{conversation_id}",
+                ),
+            )
+            return {"conversation": dict(conversation), "message": message, "duplicate": False}

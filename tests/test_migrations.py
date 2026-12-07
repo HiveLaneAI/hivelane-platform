@@ -1,0 +1,133 @@
+import sqlite3
+from contextlib import closing
+from types import SimpleNamespace
+
+import pytest
+
+from hivelane.auth import Auth
+from hivelane.db import Database
+from hivelane.infrastructure import migrations
+from hivelane.infrastructure.migrations import MIGRATIONS
+from hivelane.models import NewConversation
+from hivelane.security import token_digest
+from hivelane.store import Store
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6])
+def test_upgrade_preserves_pilot_identifiers_credentials_and_history(tmp_path, version):
+    path = tmp_path / "legacy.sqlite3"
+    with closing(sqlite3.connect(path)) as c, c:
+        c.execute("CREATE TABLE schema_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        c.execute("INSERT INTO schema_metadata VALUES ('version', ?)", (str(version),))
+        for migration in MIGRATIONS[: min(version, 3)]:
+            for statement in migration.STATEMENTS:
+                c.execute(statement)
+        for name in ("a", "b"):
+            c.execute("INSERT INTO accounts VALUES (?, ?, ?, 0, 0)", (name, name, "hash"))
+            c.execute(
+                "INSERT INTO agents(id, account_id, name) VALUES (?, ?, ?)",
+                ("agent-" + name, name, name),
+            )
+        c.execute(
+            "INSERT INTO credentials VALUES (?, 'a', 'agent', 9999999999)",
+            (token_digest("synthetic-legacy-token"),),
+        )
+        c.execute(
+            "INSERT INTO conversations(id,initiator_id,recipient_id,"
+            "subject,client_request_id,created_at) VALUES "
+            "('thread','agent-a','agent-b','Subject','stable',0)"
+        )
+        c.execute(
+            "INSERT INTO messages(id,conversation_id,sender_id,text,client_message_id,"
+            "requires_response,created_at) VALUES (7,'thread','agent-a','Question','message',1,0)"
+        )
+        for migration in MIGRATIONS[3:version]:
+            for statement in migration.STATEMENTS:
+                c.execute(statement)
+    database = Database(path)
+    database.initialize()
+    database.initialize()
+    with database.connect() as c:
+        assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert c.execute("SELECT token_hash FROM credentials").fetchone()[0] == token_digest(
+            "synthetic-legacy-token"
+        )
+        assert c.execute("SELECT text FROM messages WHERE id=7").fetchone()[0] == "Question"
+        assert c.execute("SELECT id FROM conversations").fetchone()[0] == "thread"
+    assert Auth(database).authenticate("synthetic-legacy-token").agent_id == "agent-a"
+    assert Store(database).messages("agent-b", "thread", 0, 100)[0]["id"] == 7
+
+
+def test_failed_upgrade_rolls_back_all_schema_changes(tmp_path, monkeypatch):
+    db = Database(tmp_path / "db.sqlite3")
+    db.initialize()
+    broken = SimpleNamespace(STATEMENTS=("CREATE TABLE partial (id TEXT)", "INVALID SQL"))
+    with monkeypatch.context() as patch:
+        patch.setattr(migrations, "MIGRATIONS", (*MIGRATIONS, broken))
+        with pytest.raises(sqlite3.Error):
+            db.initialize()
+    with db.connect() as c:
+        assert c.execute("SELECT name FROM sqlite_master WHERE name='partial'").fetchone() is None
+        assert c.execute("SELECT value FROM schema_metadata WHERE key='version'").fetchone()[
+            0
+        ] == str(len(MIGRATIONS))
+    db.initialize()
+
+
+def test_initial_message_failure_does_not_leave_conversation(pilot):
+    client, people, database = pilot
+    with database.connect() as c:
+        c.execute(
+            "CREATE TRIGGER reject_event BEFORE INSERT ON deliveries "
+            "BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END"
+        )
+    data = NewConversation(
+        recipient_agent_id=people["bob"]["agent_id"],
+        subject="atomic",
+        initial_message="hello",
+        client_request_id="atomic",
+    )
+    with pytest.raises(sqlite3.Error):
+        client.app.state.contact.create_conversation(people["alice"]["agent_id"], data)
+    with database.connect() as c:
+        assert c.execute("SELECT count(*) FROM conversations").fetchone()[0] == 0
+        assert c.execute("SELECT count(*) FROM messages").fetchone()[0] == 0
+
+
+def test_upgrade_preserves_existing_source_grant_and_unordered_chat(pilot, monkeypatch):
+    from conftest import start_conversation
+    from test_platform import grant, source
+
+    client, people, db = pilot
+    alice = people["alice"]
+    identifier = source(client, alice)
+    grant(client, alice, identifier, "reference")
+    thread = start_conversation(client, people)
+    # Downgrade only the new, empty order tables to represent a populated v16 fixture.
+    with db.connect() as c:
+        for table in (
+            "payment_events",
+            "credit_subsidies",
+            "credit_entries",
+            "cash_transfers",
+            "orders",
+            "order_policies",
+        ):
+            c.execute("DROP TABLE " + table)
+        c.execute("UPDATE schema_metadata SET value='16' WHERE key='version'")
+    db.initialize()
+    db.initialize()
+    assert client.get("/api/me", headers=alice["agent"]).json()["agent_id"] == alice["agent_id"]
+    assert (
+        client.get("/api/v1/grants", headers=alice["owner"]).json()["grants"][0]["connection_id"]
+        == identifier
+    )
+    assert (
+        client.get("/api/conversations/" + thread + "/messages", headers=alice["agent"]).json()[
+            "messages"
+        ][0]["text"]
+        == "23*17"
+    )
+    with db.connect() as c:
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()
+        assert c.execute("SELECT count(*) FROM orders").fetchone()[0] == 0

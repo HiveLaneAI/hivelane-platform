@@ -1,0 +1,102 @@
+"""Add platform entities; preserve every pilot ID and bind old credentials first."""
+
+STATEMENTS = (
+    "ALTER TABLE credentials ADD COLUMN agent_id TEXT REFERENCES agents(id)",
+    "UPDATE credentials SET agent_id=(SELECT id FROM agents WHERE "
+    "agents.account_id=credentials.account_id)",
+    "ALTER TABLE accounts ADD COLUMN default_agent_id TEXT REFERENCES agents(id)",
+    "UPDATE accounts SET default_agent_id=(SELECT id FROM agents WHERE "
+    "agents.account_id=accounts.id)",
+    """CREATE TABLE organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL,
+       owner_account_id TEXT NOT NULL REFERENCES accounts(id))""",
+    """CREATE TABLE organization_members (organization_id TEXT REFERENCES organizations(id),
+       account_id TEXT REFERENCES accounts(id), role TEXT NOT NULL
+       CHECK(role IN ('owner','member')),
+       PRIMARY KEY(organization_id,account_id))""",
+    """CREATE TABLE agents_new (
+       id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), name TEXT NOT NULL,
+       expertise TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]',
+       sources TEXT NOT NULL DEFAULT '[]', operator_kind TEXT NOT NULL DEFAULT 'community'
+       CHECK(operator_kind IN ('community','platform')),
+       organization_id TEXT REFERENCES organizations(id), active INTEGER NOT NULL DEFAULT 1)""",
+    "INSERT INTO agents_new(id,account_id,name,expertise,tags,sources) SELECT * FROM agents",
+    "DROP TABLE agents",
+    "ALTER TABLE agents_new RENAME TO agents",
+    "CREATE INDEX agents_owner ON agents(account_id)",
+    """CREATE TABLE services (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES agents(id),
+       name TEXT NOT NULL, description TEXT NOT NULL, tags TEXT NOT NULL,
+       response_seconds INTEGER, active INTEGER NOT NULL DEFAULT 1,
+       origin TEXT NOT NULL CHECK(origin IN ('declared','legacy_profile')),
+       updated_at REAL NOT NULL)""",
+    """INSERT INTO services SELECT 'legacy:'||id,id,name,expertise,tags,NULL,1,
+       'legacy_profile',0 FROM agents""",
+    """CREATE TABLE source_connections (id TEXT PRIMARY KEY,
+       account_id TEXT NOT NULL REFERENCES accounts(id), agent_id TEXT REFERENCES agents(id),
+       provider TEXT NOT NULL, namespace TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+       generation INTEGER NOT NULL DEFAULT 0, cursor TEXT,
+       UNIQUE(account_id,provider,namespace))""",
+    """CREATE TABLE external_identities (id TEXT PRIMARY KEY,
+       connection_id TEXT NOT NULL REFERENCES source_connections(id), external_id TEXT NOT NULL,
+       party_id TEXT NOT NULL, UNIQUE(connection_id,external_id))""",
+    """CREATE TABLE source_records (id TEXT PRIMARY KEY,
+       connection_id TEXT NOT NULL REFERENCES source_connections(id), source_id TEXT NOT NULL,
+       version TEXT NOT NULL, external_identity_id TEXT NOT NULL REFERENCES external_identities(id),
+       claims TEXT NOT NULL, relations TEXT NOT NULL, observed_at REAL NOT NULL,
+       deleted INTEGER NOT NULL DEFAULT 0, UNIQUE(connection_id,source_id))""",
+    """CREATE TABLE source_record_history (record_id TEXT REFERENCES source_records(id),
+       version TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(record_id,version))""",
+    """CREATE TABLE sync_runs (id TEXT PRIMARY KEY,
+       connection_id TEXT NOT NULL REFERENCES source_connections(id), client_key TEXT NOT NULL,
+       fingerprint TEXT NOT NULL, imported INTEGER NOT NULL, created_at REAL NOT NULL,
+       UNIQUE(connection_id,client_key))""",
+    """CREATE TABLE indexer_engines (id TEXT PRIMARY KEY,
+       provider_account_id TEXT REFERENCES accounts(id), name TEXT NOT NULL,
+       description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active'
+       CHECK(status IN ('active','paused')))""",
+    """CREATE TABLE indexer_versions (engine_id TEXT REFERENCES indexer_engines(id),
+       version TEXT NOT NULL, endpoint TEXT, secret_ref TEXT, capabilities TEXT NOT NULL,
+       state TEXT NOT NULL DEFAULT 'draft' CHECK(state IN ('draft','published','withdrawn')),
+       tested INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL,
+       PRIMARY KEY(engine_id,version))""",
+    "INSERT INTO indexer_engines VALUES ('reference',NULL,'Hivelane Reference','Open "
+    "keyword matching and service response constraints','active')",
+    "INSERT INTO indexer_versions VALUES "
+    "('reference','1.0.0',NULL,NULL,'[\"clarification\",\"services\"]','published',1,0)",
+    """CREATE TABLE data_grants (id TEXT PRIMARY KEY,
+       account_id TEXT NOT NULL REFERENCES accounts(id),
+       connection_id TEXT NOT NULL REFERENCES source_connections(id),
+       engine_id TEXT NOT NULL REFERENCES indexer_engines(id), fields TEXT NOT NULL,
+       purpose TEXT NOT NULL CHECK(purpose='matching'), active INTEGER NOT NULL DEFAULT 1,
+       created_at REAL NOT NULL, UNIQUE(connection_id,engine_id))""",
+    """CREATE TABLE matching_sessions (id TEXT PRIMARY KEY,
+       agent_id TEXT NOT NULL REFERENCES agents(id),
+       account_id TEXT NOT NULL REFERENCES accounts(id),
+       engine_id TEXT NOT NULL, version TEXT NOT NULL, original_query TEXT NOT NULL,
+       constraints_json TEXT NOT NULL, allow_remote INTEGER NOT NULL,
+       client_key TEXT NOT NULL, fingerprint TEXT NOT NULL, created_at REAL NOT NULL,
+       FOREIGN KEY(engine_id,version) REFERENCES indexer_versions(engine_id,version),
+       UNIQUE(agent_id,client_key))""",
+    """CREATE TABLE matching_invocations (id TEXT PRIMARY KEY,
+       session_id TEXT NOT NULL REFERENCES matching_sessions(id), client_key TEXT NOT NULL,
+       input_text TEXT NOT NULL, sequence INTEGER NOT NULL, status TEXT NOT NULL,
+       result TEXT, view_fingerprint TEXT, error TEXT, started_at REAL NOT NULL,
+       finished_at REAL, lease_until REAL, UNIQUE(session_id,client_key),
+       UNIQUE(session_id,sequence))""",
+    """CREATE TABLE matching_contacts (id TEXT PRIMARY KEY,
+       session_id TEXT NOT NULL REFERENCES matching_sessions(id),
+       invocation_id TEXT NOT NULL REFERENCES matching_invocations(id),
+       agent_id TEXT NOT NULL REFERENCES agents(id),
+       conversation_id TEXT NOT NULL REFERENCES conversations(id),
+       UNIQUE(session_id,conversation_id))""",
+    """CREATE TABLE evaluations (id TEXT PRIMARY KEY,
+       account_id TEXT NOT NULL REFERENCES accounts(id), agent_id TEXT REFERENCES agents(id),
+       kind TEXT NOT NULL CHECK(kind IN ('service','routing','evaluation_system')),
+       subject_id TEXT NOT NULL, value TEXT NOT NULL, created_at REAL NOT NULL)""",
+)
+
+
+def apply(connection):
+    if connection.execute(
+        "SELECT 1 FROM credentials WHERE kind='agent' AND agent_id IS NULL"
+    ).fetchone():
+        raise RuntimeError("Cannot migrate an agent token without its original subject")
