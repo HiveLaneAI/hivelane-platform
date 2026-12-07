@@ -77,7 +77,7 @@ Root `auth.py`, `db.py`, `store.py`, `discovery.py`, `delivery.py`, and `endpoin
 3. Evidence validates an import's source namespace, identity, version, cursor and stable key. It keeps source lineage and history, not only a synthesized label.
 4. Authorization builds an engine-scoped view from the member-visible catalog and the requester's permitted evidence. No credentials or private candidate records are included.
 
-Current ingestion is manual. `facebook`, `linkedin` and `wechat` can be source labels; real API connectors require their own implementation and permissions. WeChat as a data source does not add a WeChat communication channel.
+The owner-operated runner dispatches MCP source reads through the [enabled connector registry](../src/hivelane/connectors/registry.py) and submits typed batches through the source API. Manual batch ingestion is also available. `facebook`, `linkedin` and `wechat` can be source labels; real API connectors require their own implementation and permissions. WeChat as a data source does not add a WeChat communication channel.
 
 ### Ask an Indexer, then choose someone to contact
 

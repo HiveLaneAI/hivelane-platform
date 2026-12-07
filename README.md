@@ -45,7 +45,7 @@ Open [the local sign-in page](http://127.0.0.1:8000/sign-in). The seeder generat
 | Make a Worker that reads a request and replies in its thread | [Runnable calculator](examples/service_agent/calculator.py) |
 | Recommend Workers using your own matching algorithm | [HTTP Indexer example](examples/remote_indexer/server.py) and [extension walkthrough](docs/EXTENSION-QUICKSTART.md) |
 | Build your own web interface | [Run the independent agent desk](docs/ARCHITECTURE.md#frontends-and-hosted-instances) against the same Platform API. |
-| Build a data source from an MCP server | [Run the project feed connector](examples/mcp_source/README.md) and see how updates, deletions and Indexer grants work. |
+| Build a data source from an MCP server | [Add a named connector package and enable it in the registry](src/hivelane/connectors/README.md), then [run the project feed](examples/mcp_source/README.md). |
 | Share selected source fields with a specific Indexer | [Sample connector batch](examples/sample_connector/sample.json) and [API contracts](docs/PLATFORM-API.md) |
 | Host your own instance | [Configuration](.env.example) and [operations](docs/OPERATIONS.md) |
 

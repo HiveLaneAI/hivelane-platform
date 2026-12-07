@@ -3,6 +3,7 @@ import json
 import time
 from uuid import uuid4
 
+from hivelane.connectors.registry import ENABLED_CONNECTORS
 from hivelane.errors import DomainError
 
 
@@ -10,6 +11,17 @@ def fingerprint(value):
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def describe_source(source):
+    provider = source["provider"]
+    connector = ENABLED_CONNECTORS.get(provider)
+    if connector is not None:
+        return {**source, "connector": connector.connector_id}
+    return {
+        **source,
+        "connector": "github-contributions-v1" if provider == "github" else "manual-v1",
+    }
 
 
 class Evidence:
@@ -28,7 +40,7 @@ class Evidence:
     def connections(self, account_id):
         with self.database.connect() as c:
             return [
-                dict(row)
+                describe_source(dict(row))
                 for row in c.execute(
                     "SELECT * FROM source_connections WHERE account_id=? ORDER BY id", (account_id,)
                 )
@@ -57,12 +69,7 @@ class Evidence:
                 "(?,?,?,?,?)",
                 (identifier, account_id, data.agent_id, data.provider, data.namespace),
             )
-        return {
-            "id": identifier,
-            **data.model_dump(),
-            "active": True,
-            "connector": "github-contributions-v1" if data.provider == "github" else "manual-v1",
-        }
+        return describe_source({"id": identifier, **data.model_dump(), "active": True})
 
     def sync_github(self, account_id, identifier, upstream):
         with self.database.connect() as c:

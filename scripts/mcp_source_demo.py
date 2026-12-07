@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from release_rehearsal import ROOT, local_platform
+from release_rehearsal import local_platform
 
 
 def run_demo(directory):
@@ -20,7 +20,7 @@ def run_demo(directory):
 
         def sync():
             subprocess.run(
-                [sys.executable, str(ROOT / "examples/mcp_source/sync.py"), source_id],
+                [sys.executable, "-m", "hivelane.connectors", "sync", source_id],
                 check=True,
                 timeout=30,
                 env=env | {"HIVELANE_BASE_URL": base_url, "HIVELANE_OWNER_TOKEN": owner},

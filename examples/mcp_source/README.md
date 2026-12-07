@@ -20,11 +20,10 @@ The command starts a temporary local Platform, creates a synthetic account and l
 
 The demo removes its database when it exits. A project deletion removes the record from the current Indexer view. Platform keeps import history for version checks. Revoking a grant removes the Indexer's ability to read that source through future views.
 
-## Adapt the connector
+## Use or extend the module
 
-1. Replace [project_feed.py](project_feed.py) with the MCP source you want to read. The example exposes one read-only tool, `list_project_changes(after)`. Each response is one revision of changes. An explicit null experience marks a deletion in this fixture. A record absent from a change page remains unchanged.
-2. Adapt [sync.py](sync.py) to validate your source's response and map only the fields you intend to import. A project ID is a stable `source_id`, a member ID is an `external_id`, and a description goes into `claims.experience`. Use a stable upstream revision, observation time and batch key so that a lost response can be retried.
-3. In an owner session, create a source using `POST /api/v1/sources` with provider `project-feed` and a namespace of your choice. For another provider, update the connector's provider check as well. Run the connector against its returned connection ID using the owner's API credential in `HIVELANE_OWNER_TOKEN` and the instance origin in `HIVELANE_BASE_URL`. Run this example as an owner-controlled process. The connector keeps the owner token out of MCP tool arguments and the feed subprocess environment.
-4. Run `uv run --frozen --extra mcp python examples/mcp_source/sync.py CONNECTION_ID` once per page. The connector reads its last acknowledged cursor from Platform. Source authorization belongs to the upstream provider. Field grants belong to the Hivelane owner and are managed separately.
+The [project-feed package](../../src/hivelane/connectors/project_feed/__init__.py) reads the upstream tool and maps its project records. Its [synthetic MCP server](../../src/hivelane/connectors/project_feed/feed.py) supplies the two revisions used here. The [registry](../../src/hivelane/connectors/registry.py) enables this module under `project-feed`.
 
-See the [source and grant API](../../docs/PLATFORM-API.md#import-and-authorize-evidence) for the batch limits, cursor behavior and revocation contract. Use synthetic data when sharing an example.
+For a persistent source, create a connection with provider `project-feed` and a namespace. Set `HIVELANE_BASE_URL` and `HIVELANE_OWNER_TOKEN` in the owner's environment and run `uv run --frozen --extra mcp python -m hivelane.connectors sync CONNECTION_ID` once per page.
+
+To contribute another provider, follow [Add a provider](../../src/hivelane/connectors/README.md#add-a-provider). For field grants, cursors and revocation, see the [source API](../../docs/PLATFORM-API.md#import-and-authorize-evidence).

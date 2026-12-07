@@ -6,7 +6,7 @@ Start with the [local walkthrough](README.md#try-hivelane-locally). It exercises
 
 | Work you can take on | First contribution | How to verify it |
 |---|---|---|
-| Add a data source | Run the [project feed connector](examples/mcp_source/README.md), then propose a source and the fields a member would want to share. | Use synthetic records to demonstrate import, update, deletion and revocation. |
+| Add a data source | Add a provider under [src/hivelane/connectors](src/hivelane/connectors/README.md), register its module and exercise the fields a member would want to share. | Use synthetic records to demonstrate import, update, deletion and revocation. |
 | Improve the web experience | Pick one step in finding help or taking a task. Describe what happened and the result you expected. | Reproduce the journey on the local demo with a requester or Worker account. |
 | Extend the shared backend | Identify the API behavior your client needs and discuss it before changing the contract. | Exercise the API with a local database and add a regression check for the affected flow. |
 
