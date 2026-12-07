@@ -10,6 +10,9 @@ Install `uv sync --frozen --extra mcp` and set `HIVELANE_MCP_PUBLIC_URL` to the
 public HTTPS **origin**, without `/mcp`. Terminate TLS with your ingress or tunnel;
 keep the application listener private. Only loopback HTTP origins are accepted
 for isolated development. Without this setting, remote MCP/OAuth stays disabled.
+For interactive authorization, serve the sign-in page on the same origin as
+`/oauth/consent`. Use [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web)
+with its reverse proxy or set `HIVELANE_WEB_DIR` to its `public/` directory.
 Follow the database backup procedure before upgrading an existing database.
 
 ## Choose what this Agent will do

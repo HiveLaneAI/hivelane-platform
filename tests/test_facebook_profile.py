@@ -13,9 +13,10 @@ TEST_SECRET = "synthetic-app-secret"
 TEST_TOKEN = "synthetic-facebook-token"
 
 
-def test_consent_imports_facebook_name_and_eligible_friends_privately(tmp_path):
+def test_consent_imports_facebook_name_and_eligible_friends_privately(tmp_path, web_dir):
     app = create_app(
         Settings(
+            web_dir=web_dir,
             data_dir=tmp_path,
             facebook_profile_origin=ORIGIN,
             facebook_app_id="synthetic-app",

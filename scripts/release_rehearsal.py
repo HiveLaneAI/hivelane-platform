@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from platform_demo import seed
@@ -102,18 +102,19 @@ def calculator_round_trip(api, accounts, base_url, base_env, directory):
     print(f"Requester sent {expression}. Worker replied {reply['text']} in the same conversation.")
 
 
-def rehearsal(directory):
+@contextmanager
+def local_platform(directory):
     target = seed(directory / "platform")
     accounts = json.loads(target.read_text())
     py = sys.executable
     base_env = {"PATH": os.environ["PATH"], "HOME": str(directory), "PYTHONNOUSERSITE": "1"}
     platform_port = port()
 
-    def api(path, token=None, body=None):
+    def api(path, token=None, body=None, *, method=None):
         conn = http.client.HTTPConnection("127.0.0.1", platform_port, timeout=12)
         try:
             conn.request(
-                "GET" if body is None else "POST",
+                method or ("GET" if body is None else "POST"),
                 path,
                 json.dumps(body) if body is not None else None,
                 headers={
@@ -148,9 +149,12 @@ def rehearsal(directory):
             base_env | {"HIVELANE_DATA_DIR": str(target.parent)},
         )
         until(lambda: api("/health"))
-        calculator_round_trip(
-            api, accounts, f"http://127.0.0.1:{platform_port}", base_env, directory
-        )
+        yield api, accounts, f"http://127.0.0.1:{platform_port}", base_env
+
+
+def rehearsal(directory):
+    with local_platform(directory) as (api, accounts, base_url, env):
+        calculator_round_trip(api, accounts, base_url, env, directory)
 
 
 if __name__ == "__main__":

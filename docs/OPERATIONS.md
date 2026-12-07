@@ -19,6 +19,10 @@ uv run --frozen python -m hivelane.cli create-account --username example-owner -
 
 To enable email registration or external sign-in, configure the corresponding SMTP or OAuth settings. Verify the callback URLs and review the instance's privacy notice before enabling contact imports. Each operator manages its OAuth clients, consent screen and data retention.
 
+## Browser hosting
+
+Platform can run headless. To enable browser sign-in, account-link callbacks and the workspace on this listener, set `HIVELANE_WEB_DIR` to the absolute path of a [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) checkout's `public/` directory. On an upgrade from the bundled frontend, provision that directory and set the variable before switching the backend. Record both revisions for rollback. A separate same-origin web server can instead serve those pages and forward the API and MCP authorization routes. Use the external web origin for provider redirects and HTTPS.
+
 ## Private data and upgrades
 
 Set `HIVELANE_DATA_DIR` to a directory readable only by the service account. Keep credentials, webhook targets, connector grants and backups in private storage. The default branding can be overridden by placing `hivelane-lockup-on-light.svg`, `hivelane-lockup-on-dark.svg`, `hivelane-favicon.svg` and `hivelane-favicon.png` in its `branding/` subdirectory.

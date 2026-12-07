@@ -20,9 +20,10 @@ ORIGIN = "https://hivelane.test"
 BROWSER = {"X-Hivelane-Client": "browser"}
 
 
-def test_google_import_finds_only_discoverable_members_with_verified_email(tmp_path):
+def test_google_import_finds_only_discoverable_members_with_verified_email(tmp_path, web_dir):
     app = create_app(
         Settings(
+            web_dir=web_dir,
             data_dir=tmp_path,
             google_profile_origin=ORIGIN,
             google_profile_client_id="synthetic-client",

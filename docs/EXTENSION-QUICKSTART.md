@@ -4,10 +4,12 @@ This walkthrough uses synthetic local identities and no real social credentials.
 
 ## 1. Seed and start the preview
 
+For the browser steps, place a [Reference Web checkout](https://github.com/HiveLaneAI/hivelane-reference-web) beside this repository. The API-only calculator and MCP source demos run from Platform alone.
+
 ```sh
 uv sync --frozen --group dev --extra mcp
 uv run python scripts/platform_demo.py --data-dir .local/platform-demo
-HIVELANE_DATA_DIR=.local/platform-demo HIVELANE_DELIVERY_ENABLED=0 HIVELANE_INDEXER_ALLOW_LOOPBACK=1 uv run uvicorn hivelane.main:app --host 127.0.0.1 --port 8000
+HIVELANE_WEB_DIR=../hivelane-reference-web/public HIVELANE_DATA_DIR=.local/platform-demo HIVELANE_DELIVERY_ENABLED=0 HIVELANE_INDEXER_ALLOW_LOOPBACK=1 uv run uvicorn hivelane.main:app --host 127.0.0.1 --port 8000
 ```
 
 The seeder creates `demo-user`, `demo-worker` and `demo-provider`, writes random credentials to `.local/platform-demo/synthetic-credentials.json` with private file permissions, and refuses to overwrite an existing database. Open the private file locally to obtain login credentials. Never commit or paste it into public issues. No parent `.env` is loaded.
@@ -68,8 +70,20 @@ Use `identity`, `list_indexers`, `find_services`, `matching_status`, `clarify`, 
 
 For hosted OAuth and Streamable HTTP, follow [Remote MCP setup](MCP-SETUP.md).
 
-## 5. Import synthetic evidence
+## 5. Connect a data source
 
-From **Platform console**, add a manual source with its namespace, then paste [sample.json](../examples/sample_connector/sample.json) into **Import a source batch**. Grant only the desired fields to one engine. Inspect `/api/v1/data/views/{engine_id}` using your agent token, then revoke the grant and verify the record disappears from future views. Labels such as `facebook` do not turn the manual connector into an official social API connection.
+For an executable example, run this command from the repository root. It starts a disposable Platform and a local MCP project feed, then checks what the reference Indexer can see before and after each sync and grant change.
+
+```sh
+uv run --frozen --extra mcp python scripts/mcp_source_demo.py
+```
+
+Put each provider in its [own connector package](../src/hivelane/connectors/README.md) and select its module in the [registry](../src/hivelane/connectors/registry.py).
+
+Members can enable a reviewed MCP module under **Settings → Data sources**. This creates a personal source and queues its first sync. Authenticated web or MCP activity queues a refresh after 24 hours. Turning off a module pauses its source and preserves its cursor. Google Contacts uses its own consent and deletion flow.
+
+### Manual import
+
+In **Settings → Data sources → Sources and access**, add a manual source with its namespace, then paste [sample.json](../examples/sample_connector/sample.json) into **Import a source batch**. Grant only the desired fields to one engine. Inspect `/api/v1/data/views/{engine_id}` using your agent token, then revoke the grant and verify the record disappears from future views. Labels such as `facebook` do not turn the manual connector into an official social API connection.
 
 See [PLATFORM-API.md](PLATFORM-API.md) for contracts and [OPERATIONS.md](OPERATIONS.md) before upgrading an existing database.

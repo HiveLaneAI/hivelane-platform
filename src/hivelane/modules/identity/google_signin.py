@@ -2,7 +2,6 @@ import re
 import secrets
 import time
 
-from hivelane.adapters.google_people import CONTACTS_SCOPE
 from hivelane.errors import DomainError
 from hivelane.modules.identity.email_access import create_member
 from hivelane.modules.identity.service import Auth
@@ -12,10 +11,9 @@ STATE_SECONDS = 600
 
 
 class GoogleSignIn:
-    def __init__(self, database, google_import):
+    def __init__(self, database, provider):
         self.database = database
-        self.google_import = google_import
-        self.provider = google_import.provider
+        self.provider = provider
 
     @property
     def enabled(self):
@@ -25,10 +23,9 @@ class GoogleSignIn:
         if not self.enabled:
             raise DomainError(503, "Google sign-in is unavailable. Use another sign-in option.")
 
-    def start(self, browser_key, account_id, *, include_contacts=False):
+    def start(self, browser_key, account_id):
         self.require_enabled()
-        prefix = "sso_contacts." if include_contacts else "sso_"
-        state = prefix + secrets.token_urlsafe(32)
+        state = "sso_" + secrets.token_urlsafe(32)
         verifier, nonce = secrets.token_urlsafe(48), secrets.token_urlsafe(32)
         now = time.time()
         browser_hash = token_digest(browser_key)
@@ -48,7 +45,7 @@ class GoogleSignIn:
                     now + STATE_SECONDS,
                 ),
             )
-        return self.provider.authorize(state, verifier, include_contacts, nonce=nonce)
+        return self.provider.authorize(state, verifier, nonce=nonce)
 
     def is_linked(self, account_id):
         with self.database.connect() as connection:
@@ -73,41 +70,33 @@ class GoogleSignIn:
         subject, email, authoritative, name, photo = self.provider.verified_identity(
             grant, request["nonce"]
         )
-        wants_contacts = state.startswith("sso_contacts.")
-        scope = grant.get("scope")
-        can_import = wants_contacts and isinstance(scope, str) and CONTACTS_SCOPE in scope.split()
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             member, created = self.resolve_account(
                 connection, account_id, subject, email, authoritative, name
             )
-            self.google_import.fill_profile_defaults(connection, member, name, photo)
+            self.fill_profile_defaults(connection, member, name, photo)
             if account_id:
                 return None
-            session = Auth.issue(connection, member, "owner")
-            if can_import:
-                self.google_import.sync.attach(connection)
-                stopped = connection.execute(
-                    "SELECT 1 FROM contacts_cache.stops WHERE account_id=? AND stopped_at>=?",
-                    (member, request["expires_at"] - STATE_SECONDS),
-                ).fetchone()
-                if stopped:
-                    return session, "skipped", created
-                self.google_import.reserve(connection, member, state, request["verifier"], True)
-        if not can_import:
-            return session, "skipped" if wants_contacts else None, created
-        # Read Google outside the write transaction. A newer import or removal wins.
-        try:
-            data = self.provider.fetch_grant(grant, include_contacts=True)
-            self.google_import.save(member, state, data, from_signin=True)
-        except DomainError:
-            with self.database.connect() as connection:
-                connection.execute(
-                    "DELETE FROM google_import_requests WHERE account_id=? AND state_hash=?",
-                    (member, token_digest(state)),
-                )
-            return session, "incomplete", created
-        return session, "imported", created
+            return Auth.issue(connection, member, "owner"), created
+
+    @staticmethod
+    def fill_profile_defaults(connection, account_id, name, photo):
+        # Fill defaults once. An empty photo records an explicit removal.
+        connection.execute(
+            "INSERT INTO account_profiles(account_id,display_name) "
+            "SELECT id,username FROM accounts WHERE id=? "
+            "ON CONFLICT(account_id) DO NOTHING",
+            (account_id,),
+        )
+        connection.execute(
+            """UPDATE account_profiles SET display_name=CASE
+                 WHEN display_name=(SELECT username FROM accounts WHERE id=?) AND ?!=''
+                   AND member_profile_saved=0 THEN ? ELSE display_name END,
+                 photo_url=COALESCE(photo_url,?)
+               WHERE account_id=?""",
+            (account_id, name, name, photo, account_id),
+        )
 
     def resolve_account(self, connection, account_id, subject, email, authoritative, name):
         linked = connection.execute(

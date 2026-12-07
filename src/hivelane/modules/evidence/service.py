@@ -3,6 +3,7 @@ import json
 import time
 from uuid import uuid4
 
+from hivelane.connectors.registry import ENABLED_CONNECTORS
 from hivelane.errors import DomainError
 
 
@@ -10,6 +11,17 @@ def fingerprint(value):
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def describe_source(source):
+    provider = source["provider"]
+    connector = ENABLED_CONNECTORS.get(provider)
+    if connector is not None:
+        return {**source, "connector": connector.connector_id}
+    return {
+        **source,
+        "connector": "github-contributions-v1" if provider == "github" else "manual-v1",
+    }
 
 
 class Evidence:
@@ -28,9 +40,12 @@ class Evidence:
     def connections(self, account_id):
         with self.database.connect() as c:
             return [
-                dict(row)
+                describe_source(dict(row))
                 for row in c.execute(
-                    "SELECT * FROM source_connections WHERE account_id=? ORDER BY id", (account_id,)
+                    "SELECT s.*,p.enabled AS automatic_sync_enabled FROM source_connections s "
+                    "LEFT JOIN connector_sync_settings p ON p.connection_id=s.id "
+                    "WHERE s.account_id=? ORDER BY s.id",
+                    (account_id,),
                 )
             ]
 
@@ -57,12 +72,7 @@ class Evidence:
                 "(?,?,?,?,?)",
                 (identifier, account_id, data.agent_id, data.provider, data.namespace),
             )
-        return {
-            "id": identifier,
-            **data.model_dump(),
-            "active": True,
-            "connector": "github-contributions-v1" if data.provider == "github" else "manual-v1",
-        }
+        return describe_source({"id": identifier, **data.model_dump(), "active": True})
 
     def sync_github(self, account_id, identifier, upstream):
         with self.database.connect() as c:
@@ -72,13 +82,26 @@ class Evidence:
         batch = upstream.sync(identifier, upstream.expected_cursor)
         return self.sync(account_id, identifier, batch, github=True)
 
-    def sync(self, account_id, identifier, batch, *, github=False):
+    def sync(self, account_id, identifier, batch, *, github=False, sync_claim=None):
         digest = fingerprint(batch.model_dump())
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             connection = self.owned(c, account_id, identifier)
             if not connection["active"]:
                 raise DomainError(409, "Source connection revoked")
+            if c.execute(
+                "SELECT 1 FROM connector_sync_settings WHERE connection_id=? AND enabled=0",
+                (identifier,),
+            ).fetchone():
+                raise DomainError(409, "Sync is off for this connector")
+            if sync_claim is not None:
+                advanced = c.execute(
+                    "UPDATE connector_sync_settings SET claim=NULL,retry_at=? "
+                    "WHERE connection_id=? AND claim=? AND enabled=1",
+                    (time.time(), identifier, sync_claim),
+                )
+                if not advanced.rowcount:
+                    raise DomainError(409, "Connector sync was stopped or superseded")
             if (connection["provider"] == "github") != github:
                 raise DomainError(400, "Use the registered source connector")
             previous = c.execute(
@@ -183,6 +206,11 @@ class Evidence:
             self.owned(c, account_id, identifier)
             c.execute(
                 "UPDATE source_connections SET active=0,generation=generation+1 WHERE id=?",
+                (identifier,),
+            )
+            c.execute(
+                "UPDATE connector_sync_settings SET enabled=0,queued=0,claim=NULL "
+                "WHERE connection_id=?",
                 (identifier,),
             )
             c.execute("UPDATE data_grants SET active=0 WHERE connection_id=?", (identifier,))

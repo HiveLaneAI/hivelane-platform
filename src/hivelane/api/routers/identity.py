@@ -51,9 +51,9 @@ class GoogleSignInCallback(Input):
     code: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
 
 
-def google_browser(request, response, account_id=None, *, include_contacts=False):
+def google_browser(request, response, account_id=None):
     key = request.cookies.get(GOOGLE_BROWSER_COOKIE) or secrets.token_urlsafe(32)
-    url = request.app.state.google_signin.start(key, account_id, include_contacts=include_contacts)
+    url = request.app.state.google_signin.start(key, account_id)
     response.set_cookie(
         GOOGLE_BROWSER_COOKIE,
         key,
@@ -72,12 +72,10 @@ def google_signin_enabled(request: Request):
 
 
 @router.post("/auth/google/start")
-def google_start(
-    request: Request, response: Response, browser: BrowserClient, include_contacts: bool = False
-):
+def google_start(request: Request, response: Response, browser: BrowserClient):
     if not browser:
         raise HTTPException(403, "Start Google sign-in in the Hivelane webpage.")
-    return google_browser(request, response, include_contacts=include_contacts)
+    return google_browser(request, response)
 
 
 @router.get("/auth/google/link")
@@ -127,12 +125,11 @@ def google_complete(
     )
     if result is None:
         return {"linked": True}
-    session, contacts_status, created = result
+    session, created = result
     session_result(request, response, session, True)
     return {
         "authenticated": True,
         **({"registered": True} if created else {}),
-        **({"contacts": contacts_status} if contacts_status else {}),
     }
 
 
@@ -186,7 +183,7 @@ def login(data: Login, request: Request, response: Response, browser: BrowserCli
 @router.get("/me")
 def me(request: Request, value: Annotated[Principal, Depends(principal)], browser: BrowserClient):
     if browser and value.kind == "owner" and not value.must_change_password:
-        request.app.state.google_import.sync.visit(value.account_id)
+        request.app.state.source_activity.visit(value.account_id)
     return asdict(value)
 
 
@@ -200,7 +197,7 @@ def browser_session(request: Request, response: Response, browser: BrowserClient
             value = request.app.state.auth.authenticate(token)
             if value.kind == "owner":
                 if not value.must_change_password:
-                    request.app.state.google_import.sync.visit(value.account_id)
+                    request.app.state.source_activity.visit(value.account_id)
                 return {"authenticated": True}
         except DomainError as error:
             if error.status_code != 401:

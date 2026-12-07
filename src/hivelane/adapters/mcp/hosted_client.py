@@ -63,7 +63,7 @@ class HostedClient:
             raise DomainError(401, "Reconnect your Hivelane account")
         if scope and scope not in token.scopes:
             raise DomainError(403, "This connection does not have the required permission")
-        self.app.state.google_import.sync.visit(row["account_id"])
+        self.app.state.source_activity.visit(row["account_id"])
         return row
 
     def principal(self, scope=None):

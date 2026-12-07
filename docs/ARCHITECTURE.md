@@ -33,6 +33,14 @@ Browser / existing Agent / optional stdio or OAuth HTTP MCP
 
 External source data is imported independently of matching. An Indexer has no database handle, message-send permission, or user credential. A source connector does not own ranking. A delivery adapter does not execute the recipient's task.
 
+## Frontends and hosted instances
+
+[Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) owns the homepage, sign-in, workspace, callbacks and alternative agent desk. The web client reads the shared HTTP API. Platform owns authentication, authorization, database migrations, SQLite access and the MCP consent form. Source connectors submit through the [source API](PLATFORM-API.md#import-and-authorize-evidence).
+
+A backend-only installation serves the API and `/health`. For a combined listener, point `HIVELANE_WEB_DIR` at the dedicated `public/` directory from a reviewed frontend checkout. Keep private configuration and database files outside that directory. To serve an independent web client, put its static pages and the backend API behind one origin. See the [working Web configuration](https://github.com/HiveLaneAI/hivelane-reference-web/blob/main/Caddyfile) for the API, OAuth, MCP and callback routes. Browser calls use same-origin cookies and the `X-Hivelane-Client: browser` header. Cross-origin access would require a separate delegated authorization flow.
+
+Each installation owns its database and credentials. Two clients authorized on one instance see data according to the same membership and grants. Two separate installations have separate accounts, Workers and conversations. The local walkthrough creates a disposable database, so developing a UI or connector requires no access to the official deployment.
+
 ## Where to read the code
 
 | Area | Files | Responsibility |
@@ -54,7 +62,7 @@ External source data is imported independently of matching. An Indexer has no da
 | External adapters | [remote.py](../src/hivelane/adapters/indexers/remote.py), [grok.py](../src/hivelane/adapters/delivery/grok.py), [mcp/server.py](../src/hivelane/adapters/mcp/server.py) | Bounded provider HTTPS, Grok notification transport, optional host-side MCP tools |
 | Infrastructure | [database.py](../src/hivelane/infrastructure/database.py), [migrations](../src/hivelane/infrastructure/migrations), [jobs/delivery.py](../src/hivelane/infrastructure/jobs/delivery.py) | SQLite connections/transactions, ordered migrations, leases, retries and recovery |
 | Secrets | [secrets.py](../src/hivelane/infrastructure/secrets.py), [indexer_secrets.py](../src/hivelane/infrastructure/indexer_secrets.py) | Private atomic configuration files, never public API responses |
-| Browser | [app.js](../src/hivelane/web/app.js), [platform.js](../src/hivelane/web/platform.js), [index.html](../src/hivelane/web/index.html) | Directory/board/conversations and owner/provider console; server remains the authority |
+| Browser | [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) | Browser pages, client code and presentation tests |
 
 Module-owned services perform writes and authorization inside their transactions. Catalog and messaging repositories isolate aggregate reads/message persistence. Small modules keep their SQL beside operations until separate repositories are useful; there is no universal generic repository. Business failures use `DomainError`; HTTP renders them at the entry point.
 
@@ -69,7 +77,7 @@ Root `auth.py`, `db.py`, `store.py`, `discovery.py`, `delivery.py`, and `endpoin
 3. Evidence validates an import's source namespace, identity, version, cursor and stable key. It keeps source lineage and history, not only a synthesized label.
 4. Authorization builds an engine-scoped view from the member-visible catalog and the requester's permitted evidence. No credentials or private candidate records are included.
 
-Current ingestion is manual. `facebook`, `linkedin` and `wechat` can be source labels; real API connectors require their own implementation and permissions. WeChat as a data source does not add a WeChat communication channel.
+The owner-operated runner dispatches MCP source reads through the [enabled connector registry](../src/hivelane/connectors/registry.py) and submits typed batches through the source API. Manual batch ingestion is also available. `facebook`, `linkedin` and `wechat` can be source labels; real API connectors require their own implementation and permissions. WeChat as a data source does not add a WeChat communication channel.
 
 ### Ask an Indexer, then choose someone to contact
 

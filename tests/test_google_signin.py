@@ -219,20 +219,8 @@ def test_previous_google_import_signs_into_only_the_matching_member(
         assert client.get("/api/auth/session").json()["authenticated"] is False
 
 
-@pytest.mark.parametrize(
-    ("requested", "granted", "failed_read", "expected"),
-    [
-        (True, True, False, "imported"),
-        (True, False, False, "skipped"),
-        (True, True, True, "incomplete"),
-        (False, True, False, None),
-    ],
-)
-def test_contacts_at_signin_use_one_grant_and_keep_identity_independent(
-    tmp_path, monkeypatch, requested, granted, failed_read, expected
-):
-    from hivelane.errors import DomainError
-
+@pytest.mark.parametrize("params", [{}, {"include_contacts": "true"}])
+def test_google_signin_only_identifies_even_with_a_broader_grant(tmp_path, monkeypatch, params):
     app = create_app(
         Settings(
             data_dir=tmp_path,
@@ -242,79 +230,43 @@ def test_contacts_at_signin_use_one_grant_and_keep_identity_independent(
             google_profile_client_secret="sample-secret",
         )
     )
-    imported = app.state.google_import
-    exchanges = []
-    reads = []
-    scopes = [google_people.PROFILE_SCOPE, "email", "openid"]
-    if granted:
-        scopes.append(google_people.CONTACTS_SCOPE)
-
-    def exchange(code, verifier):
-        exchanges.append(code)
-        return {"access_token": "sample-token", "scope": " ".join(scopes)}
-
-    def google(url, *, token):
-        assert token == "sample-token"
-        reads.append(url)
-        if failed_read:
-            raise DomainError(502, "People API unavailable")
-        if url == google_people.USERINFO:
-            return {"email": "reader@gmail.com", "email_verified": True}
-        if "/connections?" in url:
-            return {
-                "connections": [
-                    {
-                        "emailAddresses": [
-                            {"value": "known@example.invalid"},
-                            {"value": "private@example.invalid"},
-                        ]
-                    }
-                ]
-            }
-        return {
-            "names": [{"displayName": "Reader"}],
-            "photos": [{"url": "https://lh3.googleusercontent.com/a/reader"}],
-        }
-
-    monkeypatch.setattr(imported.provider, "exchange", exchange)
-    monkeypatch.setattr(imported.provider, "request", google)
+    provider = app.state.google_signin.provider
     monkeypatch.setattr(
-        imported.provider,
+        provider,
+        "exchange",
+        lambda *_: {
+            "scope": f"openid email profile {google_people.CONTACTS_SCOPE}",
+            "refresh_token": "unused-test-token",
+        },
+    )
+    monkeypatch.setattr(
+        provider,
         "verified_identity",
         lambda grant, nonce: ("reader-sub", "reader@gmail.com", True, "Reader", None),
     )
+    monkeypatch.setattr(provider, "request", lambda *_a, **_kw: pytest.fail("Unexpected API read"))
     with TestClient(app, base_url=ORIGIN, headers=BROWSER) as client:
-        with imported.database.connect() as connection:
-            friend = create_member(connection, "contact", "Known contact", "known@example.invalid")
-            create_member(connection, "private_member", "Private member", "private@example.invalid")
-        imported.set_discoverable(friend, True)
-        start = client.post("/api/auth/google/start", params={"include_contacts": requested})
-        params = parse_qs(urlsplit(start.json()["authorization_url"]).query)
-        assert (google_people.CONTACTS_SCOPE in params["scope"][0].split()) is requested
-        response = client.post(
-            "/api/auth/google/complete", json={"state": params["state"][0], "code": "one-code"}
-        )
-        assert response.json() == {
-            "authenticated": True,
-            "registered": True,
-            **({"contacts": expected} if expected else {}),
-        }
-        assert client.get("/api/auth/session").json()["authenticated"]
-        assert exchanges == ["one-code"]
-        assert bool(reads) is (requested and granted)
-        view = "/api/account/google?include_connected=false"
-        snapshot = client.get(view).json()["imported"]
-        assert not client.get("/api/account/contacts").json()["sent"]
-        if expected == "imported":
-            assert (
-                client.get("/api/account/profile").json()["photo_url"]
-                == "https://lh3.googleusercontent.com/a/reader"
+        for first_login in [True, False]:
+            start = client.post("/api/auth/google/start", params=params)
+            query = parse_qs(urlsplit(start.json()["authorization_url"]).query)
+            assert set(query["scope"][0].split()) == {
+                "openid",
+                google_people.EMAIL_SCOPE,
+                google_people.PROFILE_SCOPE,
+            }
+            assert query["access_type"] == ["online"]
+            response = client.post(
+                "/api/auth/google/complete", json={"state": query["state"][0], "code": "one-code"}
             )
-            assert snapshot["members"] == [{"display_name": "Known contact", "username": "contact"}]
-            assert (
-                client.post("/api/account/contacts", json={"target": "@contact"}).status_code == 204
+            assert response.json() == {
+                "authenticated": True,
+                **({"registered": True} if first_login else {}),
+            }
+            assert client.get("/api/auth/session").json()["authenticated"]
+            config = client.get("/api/account/google").json()
+            assert config["sync_active"] is False and config["imported"] is None
+            assert all(
+                not source["enabled"]
+                for source in client.get("/api/v1/connector-settings").json()["connectors"]
             )
-            assert client.get(view).json()["imported"]["members"] == []
-            assert len(client.get("/api/account/contacts").json()["sent"]) == 1
-        else:
-            assert snapshot is None
+            assert client.delete("/api/auth/session").status_code == 204
