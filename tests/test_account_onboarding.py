@@ -176,3 +176,49 @@ def test_admin_can_manage_indexer_access_and_provision_pilot_accounts(onboarding
             "password": private_password,
         },
     ).json()["must_change_password"]
+
+
+def test_password_signup_and_return_without_email_or_google(tmp_path):
+    path = "/api/auth/register/password"
+    payload = {"username": "new_member", "password": "synthetic-passphrase"}
+    settings = Settings(data_dir=tmp_path, password_signup_enabled=True, admin_users=("operator",))
+    with TestClient(create_app(settings), base_url="https://hivelane.test") as client:
+        assert client.get(path).json() == {"enabled": True}
+        assert not client.get("/api/auth/email").json()["enabled"]
+        assert client.post(path, json=payload).status_code == 403
+        client.headers.update(BROWSER)
+        assert client.post(path, json={**payload, "password": "short"}).status_code == 422
+        assert client.post(path, json={**payload, "username": "operator"}).status_code == 409
+        created = client.post(path, json=payload)
+        assert created.status_code == 201 and "access_token" not in created.json()
+        assert "HttpOnly" in created.headers["set-cookie"]
+        owner = client.get("/api/me").json()
+        assert owner["username"] == payload["username"] and not owner["must_change_password"]
+        with client.app.state.auth.database.connect() as connection:
+            row = connection.execute(
+                "SELECT email FROM account_profiles WHERE account_id=?", (owner["account_id"],)
+            ).fetchone()
+            assert row["email"] is None
+        assert client.get("/api/admin/access").json() == {"allowed": False}
+        assert client.get("/api/agents").json() == {"agents": []}
+        assert client.delete("/api/auth/session").status_code == 204
+        assert client.get("/api/me").status_code == 401
+        assert (
+            client.post(path, json={**payload, "password": "different-passphrase"}).status_code
+            == 409
+        )
+        assert client.post("/api/auth/login", json=payload).is_success
+        assert client.get("/api/me").json() == owner
+
+
+def test_password_signup_is_opt_in_and_rate_limited(tmp_path):
+    path = "/api/auth/register/password"
+    payload = {"username": "reserved", "password": "synthetic-passphrase"}
+    with TestClient(create_app(Settings(data_dir=tmp_path)), headers=BROWSER) as client:
+        assert client.get(path).json() == {"enabled": False}
+        assert client.post(path, json=payload).status_code == 403
+    settings = Settings(data_dir=tmp_path, password_signup_enabled=True, admin_users=("reserved",))
+    with TestClient(create_app(settings), headers=BROWSER) as client:
+        for _ in range(10):
+            assert client.post(path, json=payload).status_code == 409
+        assert client.post(path, json={**payload, "username": "new_member"}).status_code == 429

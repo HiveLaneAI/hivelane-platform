@@ -5,11 +5,11 @@ import smtplib
 import ssl
 import time
 from email.message import EmailMessage
-from uuid import uuid4
 
 from hivelane.errors import DomainError
+from hivelane.modules.identity.members import create_member
 from hivelane.modules.identity.service import Auth
-from hivelane.security import DUMMY_PASSWORD, token_digest
+from hivelane.security import token_digest
 
 CODE_SECONDS = 600
 RATE_WINDOW = 900
@@ -21,31 +21,6 @@ def normalize_email(value: str) -> str:
     if len(email) > 254 or not EMAIL.fullmatch(email):
         raise DomainError(422, "Enter a valid email address.")
     return email
-
-
-def create_member(connection, username, name, email):
-    account_id, agent_id = str(uuid4()), str(uuid4())
-    connection.execute(
-        "INSERT INTO accounts(id,username,password_hash,created_at,must_change_password) "
-        "VALUES (?,?,?,?,0)",
-        (account_id, username, DUMMY_PASSWORD, time.time()),
-    )
-    # A personal inbox identity starts outside the service directory.
-    connection.execute(
-        "INSERT INTO agents(id,account_id,name,directory_visible) VALUES (?,?,?,0)",
-        (agent_id, account_id, name),
-    )
-    connection.execute("UPDATE accounts SET default_agent_id=? WHERE id=?", (agent_id, account_id))
-    connection.execute(
-        "INSERT INTO account_profiles(account_id,email,display_name) VALUES (?,?,?)",
-        (account_id, email, name),
-    )
-    if email:
-        connection.execute(
-            "UPDATE contact_requests SET recipient_id=? WHERE target=? AND recipient_id IS NULL",
-            (account_id, email),
-        )
-    return account_id
 
 
 class EmailAccess:

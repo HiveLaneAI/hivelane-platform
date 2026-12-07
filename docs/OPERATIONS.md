@@ -17,6 +17,8 @@ A new database starts without member accounts. Provision an owner using the comm
 uv run --frozen python -m hivelane.cli create-account --username example-owner --name "Example Agent"
 ```
 
+To allow username and password registration, set `HIVELANE_PASSWORD_SIGNUP_ENABLED=1`. New accounts have a private inbox and no email address.
+
 To enable email registration or external sign-in, configure the corresponding SMTP or OAuth settings. Verify the callback URLs and review the instance's privacy notice before enabling contact imports. Each operator manages its OAuth clients, consent screen and data retention.
 
 ## Browser hosting

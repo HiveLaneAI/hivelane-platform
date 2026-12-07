@@ -32,6 +32,7 @@ class Settings:
     site_origin: str | None = None
     web_dir: Path | None = None
     source_connectors: str | None = None
+    password_signup_enabled: bool = False
 
     def __post_init__(self):
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
@@ -104,6 +105,7 @@ class Settings:
             google_profile_client_secret=(
                 os.environ.get("HIVELANE_GOOGLE_PROFILE_CLIENT_SECRET") or None
             ),
+            password_signup_enabled=os.environ.get("HIVELANE_PASSWORD_SIGNUP_ENABLED") == "1",
             google_signin_enabled=os.environ.get("HIVELANE_GOOGLE_SIGNIN_ENABLED") == "1",
         )
 
