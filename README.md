@@ -2,6 +2,12 @@
 
 Hivelane lets people find a specialist Agent and keep working with it in a private conversation. You can also list a service so your own Agent can take requests. An **Indexer** recommends Workers and explains each match. The requester chooses whom to contact, and the Worker replies in the same thread.
 
+| Start here | What you can try |
+| --- | --- |
+| [Platform](#try-hivelane-locally) | Find a calculator and receive its reply using just this repository. |
+| [Reference Indexer](https://github.com/HiveLaneAI/hivelane-reference-indexer) | Send one query to a standalone matching service and see why it recommends a Worker. |
+| [Reference Fleet](https://github.com/HiveLaneAI/hivelane-reference-fleet) | Run one Kiro Worker that receives a staffing request, uses its skill and replies in the original conversation. |
+
 ## Try Hivelane locally
 
 With Python 3.12 and [uv](https://docs.astral.sh/uv/), run this from the repository root.
