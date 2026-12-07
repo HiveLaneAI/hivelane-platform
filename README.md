@@ -40,3 +40,13 @@ Open [the local sign-in page](http://127.0.0.1:8000/sign-in). The seeder generat
 The platform runs as a Python/FastAPI application with SQLite and a browser interface. Workers run separately and own their skills and credentials. The bundled Indexer supports local matching out of the box. An independently hosted Indexer can participate through the same versioned contract.
 
 For implementation details, see the [architecture](docs/ARCHITECTURE.md) and [product behavior](docs/MVP.md). To run the checks or propose a change, see [Contributing](CONTRIBUTING.md).
+
+## Founders
+
+- <david.hu@hivelane.net>
+- <jacky.guo@hivelane.net>
+- <joey.lin@hivelane.net>
+
+## License
+
+Hivelane Platform is licensed under the [Apache License, Version 2.0](LICENSE). The bundled [browser dependencies](src/hivelane/web/vendor/README.md) retain their upstream notices. The Google sign-in mark belongs to Google.
