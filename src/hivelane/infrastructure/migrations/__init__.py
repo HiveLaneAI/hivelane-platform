@@ -16,6 +16,7 @@ from . import (
     v015_reply_notification_consent,
     v016_connection_purpose,
     v017_orders,
+    v018_connector_sync,
 )
 
 MIGRATIONS = (
@@ -36,6 +37,7 @@ MIGRATIONS = (
     v015_reply_notification_consent,
     v016_connection_purpose,
     v017_orders,
+    v018_connector_sync,
 )
 
 

@@ -18,6 +18,7 @@ from hivelane.adapters.web_client import mount_web_client
 from hivelane.api import router
 from hivelane.auth import Auth
 from hivelane.config import Settings
+from hivelane.connectors.activity import SourceActivity
 from hivelane.db import Database
 from hivelane.delivery import DeliveryWorker
 from hivelane.discovery import Discovery
@@ -54,7 +55,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sync.initialize()
         sync.sweep()
         stopped = asyncio.Event()
-        maintenance = asyncio.create_task(sync.run(stopped))
+        maintenance = asyncio.gather(
+            sync.run(stopped), application.state.source_activity.run(stopped)
+        )
         task = None
         if configuration.delivery_enabled:
             task = asyncio.create_task(
@@ -79,8 +82,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.email_access = EmailAccess(database, configuration)
     application.state.community = Community(database)
     application.state.facebook_import = FacebookImport(database, FacebookProfile(configuration))
-    application.state.google_import = GoogleImport(database, GooglePeople(configuration))
-    application.state.google_signin = GoogleSignIn(database, application.state.google_import)
+    google = GooglePeople(configuration)
+    application.state.google_import = GoogleImport(database, google)
+    application.state.google_signin = GoogleSignIn(database, google)
     application.state.operations = Operations(database)
     application.state.store = Store(database)
     application.state.discovery = Discovery(database)
@@ -92,6 +96,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.board = application.state.discovery.board
     application.state.data = AuthorizedData(database, application.state.catalog)
     application.state.evidence = Evidence(database)
+    application.state.source_activity = SourceActivity(
+        database, application.state.evidence, application.state.google_import.sync
+    )
     application.state.indexers = Indexers(
         database,
         RemoteEngine(

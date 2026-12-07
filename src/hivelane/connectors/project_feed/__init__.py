@@ -2,6 +2,7 @@
 
 import asyncio
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -9,6 +10,9 @@ from pydantic import BaseModel, Field
 from hivelane.contracts.data_v1 import SourceRecord, SyncBatch
 
 connector_id = "project-feed-v1"
+display_name = "Project feed"
+description = "Sample project updates from the reference MCP connector."
+available = find_spec("mcp") is not None
 
 
 class ProjectChange(BaseModel):

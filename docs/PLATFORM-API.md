@@ -21,6 +21,12 @@ An offering has `name`, `description`, `tags`, optional `response_seconds`, and 
 
 ## Import and authorize evidence
 
+Owners can list registered MCP data sources with `GET /api/v1/connector-settings` and
+set an individual preference with `PUT /api/v1/connector-settings/{provider}` and
+`{"enabled":true}` or `{"enabled":false}`. Enabling queues the first sync. Disabling
+stops updates for the managed connection and preserves its cursor. Google Contacts
+uses the separate owner-consented `/api/account/google` flow and private cache.
+
 1. Owner creates a connection with `POST /api/v1/sources`: `provider`, `namespace`, and optional owned `agent_id`.
 2. Owner sends a validated batch to `POST /api/v1/sources/{id}/sync`; [sample.json](../examples/sample_connector/sample.json) is a synthetic example.
 3. Each batch has a stable `client_key`, `expected_cursor`, `next_cursor`, and records. Each record has a stable `source_id`, opaque `version`, `external_id`, `claims`, `relations`, `observed_at`, and optional deletion signal.

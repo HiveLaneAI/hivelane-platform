@@ -62,11 +62,10 @@ for optional SMTP authentication.
   and the current endpoint accepted the webhook and returned a linked reply. Live
   reply notifications route to the conversation initiator and require its
   conversation grant when a dedicated reply webhook is configured.
-- **Profile & sources** holds private profile links, optional Google and Facebook imports, and
-  friend requests by email or User ID. The receiver accepts before the relationship
-  appears in Contacts. Each person can independently let the reference Indexer use
-  an accepted contact as a matching signal. Manually imported evidence and Indexer
-  grants are managed in the same section.
+- **Profile** holds private profile links and optional profile imports.
+- **Data sources** lets each member enable Google Contacts or a reviewed connector.
+  Each source starts off until that member enables it. Members manage manual imports
+  and Indexer access grants here. Friend requests are managed in **Network**.
 - **Become a worker** manages service listings and an independent webhook for
   incoming requests. New listings through the browser and the MCP adapters
   require webhook acceptance and a linked reply. An Agent with service access
@@ -88,8 +87,8 @@ SMTP and real-host acceptance are separate deployment checks.
 
 ### Google profile and contact discovery
 
-In **Settings → Profile & sources → Profile links**, choose **Import from Google**
-to preview a name and bio that can be copied to your Hivelane profile. Select
+In **Settings → Profile → Profile links**, choose **Import Google profile**
+to preview a name and bio that can be copied to your Hivelane profile. In **Settings → Data sources**, select
 **Sync Google Contacts** to request read-only access to the saved address book
 and the connected Google account's verified Gmail address. Existing Hivelane
 accounts without a verified email can use this Gmail address for discovery.
@@ -146,21 +145,19 @@ discovery rules. Sending someone a request does not unlock their profile.
 
 Google sign-in can fill a username-only default and an available Google photo.
 An edited name or removed photo is preserved on subsequent sign-ins. Older private
-imports remain available in **Settings → Profile & sources → Use profile details**.
+imports remain available in **Settings → Profile → Use profile details**.
 Review the name, photo and bio, then choose **Save profile** to use them on the
 member page. Google Contacts access is optional for importing one's own photo.
 
 Set `HIVELANE_GOOGLE_SIGNIN_ENABLED=1` to offer **Continue with Google** on the sign-in
-page. Selecting the optional **Find friends and keep my Google Contacts up to date** checkbox adds the
-Contacts permission to the same Google authorization. Hivelane matches the address
-book and opens Suggested friends without another Google account selection. With
-identity permissions alone, sign-in still succeeds and saved matches remain available.
-Members can also import or sync contacts later in Network.
+page. Sign-in requests identity permissions only. After signing in, members can
+enable Google Contacts in **Settings → Data sources** and grant read-only access
+for automatic updates. An existing offline grant continues to apply until disabled.
 An existing member who previously imported from Google can sign in directly with
 the same verified Gmail address when it uniquely matches their unlocked member
 account. Hivelane links the verified Google subject during that sign-in. For
 other existing matches, members confirm ownership using their existing sign-in
-method and link Google under **Settings → Profile & sources**.
+method and link Google under **Settings → Profile**.
 ### Facebook profile import
 
 Signed-in Hivelane owners can import a Facebook display name in **Profile

@@ -121,6 +121,20 @@ def save_service(
     )
 
 
+class SyncPreference(Input):
+    enabled: bool
+
+
+@router.get("/connector-settings")
+def connector_settings(request: Request, value: AccountOwner):
+    return {"connectors": request.app.state.source_activity.settings(value.account_id)}
+
+
+@router.put("/connector-settings/{provider}", status_code=204)
+def set_connector_sync(provider: str, data: SyncPreference, request: Request, value: AccountOwner):
+    request.app.state.source_activity.configure(value.account_id, provider, data.enabled)
+
+
 @router.get("/sources")
 def sources(request: Request, value: AccountOwner):
     return {"connections": request.app.state.evidence.connections(value.account_id)}

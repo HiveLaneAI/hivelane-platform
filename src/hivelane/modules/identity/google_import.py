@@ -4,8 +4,8 @@ import json
 import secrets
 import time
 
+from hivelane.connectors.google_contacts import INACTIVITY, GoogleContactSync
 from hivelane.errors import DomainError
-from hivelane.modules.identity.google_sync import INACTIVITY, GoogleContactSync
 from hivelane.security import token_digest
 
 STATE_LIFETIME = 600
@@ -156,27 +156,8 @@ class GoogleImport:
         data = self.provider.fetch(code, request["verifier"], request["include_contacts"])
         self.save(account_id, state, data)
 
-    @staticmethod
-    def fill_profile_defaults(connection, account_id, name, photo):
-        # Fill defaults once. An empty photo records an explicit removal.
-        connection.execute(
-            "INSERT INTO account_profiles(account_id,display_name) "
-            "SELECT id,username FROM accounts WHERE id=? "
-            "ON CONFLICT(account_id) DO NOTHING",
-            (account_id,),
-        )
-        connection.execute(
-            """UPDATE account_profiles SET display_name=CASE
-                 WHEN display_name=(SELECT username FROM accounts WHERE id=?) AND ?!=''
-                   AND member_profile_saved=0 THEN ? ELSE display_name END,
-                 photo_url=COALESCE(photo_url,?)
-               WHERE account_id=?""",
-            (account_id, name, name, photo, account_id),
-        )
-
-    def save(self, account_id, state, data, *, from_signin=False):
+    def save(self, account_id, state, data):
         verified_gmail = data.pop("verified_gmail")
-        removed_grant = None
         emails = data.pop("contact_emails")
         refresh = data.pop("refresh_token", None)
         now = time.time()
@@ -191,21 +172,22 @@ class GoogleImport:
                 raise DomainError(409, "This Google import was canceled or replaced.")
             if data["contacts_included"]:
                 self.sync.save(connection, account_id, emails, refresh, now)
+                self.replace_discovery_email(connection, account_id, verified_gmail)
             else:
-                removed_grant = self.sync.clear(connection, account_id)
-            if from_signin:
-                self.fill_profile_defaults(
-                    connection, account_id, data["display_name"], data.get("photo_url")
-                )
-            self.replace_discovery_email(connection, account_id, verified_gmail)
+                previous = connection.execute(
+                    "SELECT payload FROM profile_imports WHERE account_id=? AND provider='google'",
+                    (account_id,),
+                ).fetchone()
+                if previous:
+                    saved = json.loads(previous["payload"])
+                    for field in ("contacts_included", "has_more_contacts"):
+                        data[field] = saved.get(field, False)
             connection.execute(
                 """INSERT INTO profile_imports (account_id,provider,payload,imported_at)
                    VALUES (?,'google',?,?) ON CONFLICT(account_id,provider) DO UPDATE SET
                    payload=excluded.payload,imported_at=excluded.imported_at""",
                 (account_id, json.dumps(data), now),
             )
-
-        self.sync.revoke_removed(account_id, removed_grant)
 
     @staticmethod
     def replace_discovery_email(connection, account_id, email):

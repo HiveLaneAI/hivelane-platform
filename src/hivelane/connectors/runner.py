@@ -11,6 +11,8 @@ def sync_page(platform, connection_id: str, *, expected_provider: str | None = N
     source = next((row for row in sources if row["id"] == connection_id), None)
     if source is None or not source["active"]:
         raise ValueError("Choose an active source connection owned by this account")
+    if source.get("automatic_sync_enabled") == 0:
+        raise ValueError("Sync is off for this connector")
     provider = source["provider"]
     if expected_provider and expected_provider != provider:
         raise ValueError(f"This command requires a {expected_provider} connection")

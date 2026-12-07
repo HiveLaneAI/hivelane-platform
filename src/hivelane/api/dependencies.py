@@ -29,7 +29,7 @@ def principal(request: Request, credentials: Credentials) -> Principal:
     if credentials.scheme == "session" and value.kind != "owner":
         raise HTTPException(401, "An owner login is required for a browser session")
     if value.kind == "agent" and request.headers.get("x-hivelane-client") == "mcp":
-        request.app.state.google_import.sync.visit(value.account_id)
+        request.app.state.source_activity.visit(value.account_id)
     return value
 
 

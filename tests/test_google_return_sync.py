@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from hivelane.adapters.google_people import CONTACTS_SCOPE, PEOPLE, TOKEN, USERINFO
 from hivelane.bootstrap import create_app
 from hivelane.config import Settings
+from hivelane.connectors.google_contacts import DAY, INACTIVITY, GoogleContactSync
 from hivelane.errors import DomainError
 from hivelane.infrastructure.backups import create_backup, verify_backup
-from hivelane.modules.identity.google_sync import DAY, INACTIVITY, GoogleContactSync
 
 BROWSER = {"X-Hivelane-Client": "browser"}
 
@@ -230,3 +230,23 @@ def test_google_pagination_reaches_fifth_page_and_refuses_a_partial_snapshot(ena
     monkeypatch.setattr("hivelane.adapters.google_people.CONTACT_PAGE_LIMIT", 2)
     with pytest.raises(DomainError, match="complete contact list"):
         owner.provider.contacts("synthetic")
+
+
+def test_profile_only_import_preserves_contact_opt_in_and_credential(enabled):
+    client, owner, account, _, _, revoked = enabled
+    before = cache_state(owner, account)
+    start = client.post("/api/account/google/start", json={"include_contacts": False}).json()
+    query = parse_qs(urlsplit(start["authorization_url"]).query)
+    assert CONTACTS_SCOPE not in query["scope"][0]
+    client.post(
+        "/api/account/google/complete", json={"state": query["state"][0], "code": "profile-preview"}
+    ).raise_for_status()
+    after = cache_state(owner, account)
+    assert (after["fingerprints"], after["credential"], after["synced_at"]) == (
+        before["fingerprints"],
+        before["credential"],
+        before["synced_at"],
+    )
+    view = client.get("/api/account/google").json()
+    assert view["sync_active"] and view["google_discovery_email"] == "owner@gmail.com"
+    assert revoked == []
