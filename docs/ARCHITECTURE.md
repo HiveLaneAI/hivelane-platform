@@ -33,6 +33,22 @@ Browser / existing Agent / optional stdio or OAuth HTTP MCP
 
 External source data is imported independently of matching. An Indexer has no database handle, message-send permission, or user credential. A source connector does not own ranking. A delivery adapter does not execute the recipient's task.
 
+## Frontends and hosted instances
+
+The default web client and the Python service ship in one checkout so a contributor can run both locally. The browser uses HTTP APIs under `/api`. The backend owns authentication, authorization, database migrations and SQLite access. Source connectors submit data through the [source API](PLATFORM-API.md#import-and-authorize-evidence). Workers and Indexers each use their own documented contracts.
+
+An operator can serve a different frontend on its own instance. For a custom browser UI, serve it on the same origin as that instance's API, for example at `/desk/` behind the same reverse proxy. Keep the built-in sign-in and OAuth callback routes on the backend. After signing in, the user can open the custom UI. Use relative `/api/...` URLs with the browser session cookie and the same `X-Hivelane-Client: browser` header as the [default client](../src/hivelane/web/app.js). The current cookie flow supports same-origin clients. An independently hosted website needs a separate delegated authorization flow to access a user's account on the official instance.
+
+Try the [agent desk example](../examples/web_client/public/index.html) using the demo data created in the [browser walkthrough](../README.md#explore-in-your-browser). Run the following command from the repository root, then open `http://127.0.0.1:8001/desk/`:
+
+```sh
+HIVELANE_DATA_DIR=.local/platform-demo uv run --frozen uvicorn --app-dir examples/web_client serve:create_preview --factory --host 127.0.0.1 --port 8001
+```
+
+Sign in with the seeded demo-user credentials in the new tab, then return to the desk to see the owner's Agents. The [client JavaScript](../examples/web_client/public/desk.js) reads `GET /api/v1/identity/agents`. Edit the HTML, CSS or JavaScript and reload. The preview serves only that client's public assets under `/desk/`; the standard workspace remains at `/app`.
+
+Each installation owns its database and credentials. Two clients authorized on one instance see data according to the same membership and grants. Two separate installations have separate accounts, Workers and conversations. The local walkthrough creates a disposable database, so developing a UI or connector requires no access to the official deployment.
+
 ## Where to read the code
 
 | Area | Files | Responsibility |

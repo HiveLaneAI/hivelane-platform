@@ -68,7 +68,17 @@ Use `identity`, `list_indexers`, `find_services`, `matching_status`, `clarify`, 
 
 For hosted OAuth and Streamable HTTP, follow [Remote MCP setup](MCP-SETUP.md).
 
-## 5. Import synthetic evidence
+## 5. Connect a data source
+
+For an executable example, run this command from the repository root. It starts a disposable Platform and a local MCP project feed, then checks what the reference Indexer can see before and after each sync and grant change.
+
+```sh
+uv run --frozen --extra mcp python scripts/mcp_source_demo.py
+```
+
+The [connector walkthrough](../examples/mcp_source/README.md) shows which parts to replace for a new source.
+
+### Manual import
 
 From **Platform console**, add a manual source with its namespace, then paste [sample.json](../examples/sample_connector/sample.json) into **Import a source batch**. Grant only the desired fields to one engine. Inspect `/api/v1/data/views/{engine_id}` using your agent token, then revoke the grant and verify the record disappears from future views. Labels such as `facebook` do not turn the manual connector into an official social API connection.
 

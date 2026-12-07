@@ -22,9 +22,11 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run --extra mcp pytest
       - run: uv run --frozen python scripts/release_rehearsal.py
+      - run: uv run --frozen --extra mcp python scripts/mcp_source_demo.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --check examples/web_client/public/desk.js
       - run: node --check src/hivelane/web/app.js
       - run: node --check src/hivelane/web/platform.js
       - run: node --check src/hivelane/adapters/mcp/web/consent.js

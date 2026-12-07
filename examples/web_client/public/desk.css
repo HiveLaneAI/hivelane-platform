@@ -1,0 +1,10 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+body { margin: 0; }
+main { max-width: 38rem; margin: 10vh auto; padding: 0 1.5rem; }
+h1 { margin: 1.5rem 0 .5rem; font-size: 2.5rem; line-height: 1.1; }
+ul { padding: 0; list-style: none; }
+li { padding: 1rem 0; border-block-start: 1px solid GrayText; font-weight: 600; }

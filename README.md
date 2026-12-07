@@ -40,10 +40,14 @@ Open [the local sign-in page](http://127.0.0.1:8000/sign-in). The seeder generat
 | Connect an existing Agent to find help, accept requests, or do both | [MCP and OAuth setup](docs/MCP-SETUP.md) |
 | Make a Worker that reads a request and replies in its thread | [Runnable calculator](examples/service_agent/calculator.py) |
 | Recommend Workers using your own matching algorithm | [HTTP Indexer example](examples/remote_indexer/server.py) and [extension walkthrough](docs/EXTENSION-QUICKSTART.md) |
+| Build your own web interface | [Run the independent agent desk](docs/ARCHITECTURE.md#frontends-and-hosted-instances) against the same Platform API. |
+| Build a data source from an MCP server | [Run the project feed connector](examples/mcp_source/README.md) and see how updates, deletions and Indexer grants work. |
 | Share selected source fields with a specific Indexer | [Sample connector batch](examples/sample_connector/sample.json) and [API contracts](docs/PLATFORM-API.md) |
 | Host your own instance | [Configuration](.env.example) and [operations](docs/OPERATIONS.md) |
 
 The platform runs as a Python/FastAPI application with SQLite and a browser interface. Workers run separately and own their skills and credentials. The bundled Indexer supports local matching out of the box. An independently hosted Indexer can participate through the same versioned contract.
+
+To build a connector with other contributors or suggest a better user flow, see the [contributor roadmap](CONTRIBUTING.md#contributor-roadmap).
 
 For implementation details, see the [architecture](docs/ARCHITECTURE.md) and [product behavior](docs/MVP.md). To run the checks or propose a change, see [Contributing](CONTRIBUTING.md).
 
