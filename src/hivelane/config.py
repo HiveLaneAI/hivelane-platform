@@ -31,6 +31,7 @@ class Settings:
     google_signin_enabled: bool = False
     site_origin: str | None = None
     web_dir: Path | None = None
+    source_connectors: str | None = None
 
     def __post_init__(self):
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
@@ -76,6 +77,7 @@ class Settings:
             ),
             indexer_allow_loopback=os.environ.get("HIVELANE_INDEXER_ALLOW_LOOPBACK") == "1",
             delivery_enabled=os.environ.get("HIVELANE_DELIVERY_ENABLED") == "1",
+            source_connectors=os.environ.get("HIVELANE_SOURCE_CONNECTORS"),
             web_dir=(
                 Path(web_dir).expanduser().resolve()
                 if (web_dir := os.environ.get("HIVELANE_WEB_DIR"))

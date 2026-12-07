@@ -1,12 +1,12 @@
 """Schedule opted-in sources on authenticated activity, outside the sign-in flow."""
 
 import asyncio
+import json
 import logging
 import sqlite3
 import time
 from uuid import uuid4
 
-from hivelane.connectors.registry import ENABLED_CONNECTORS
 from hivelane.errors import DomainError
 
 DAY = 24 * 60 * 60
@@ -28,7 +28,7 @@ class SourceActivity:
                 )
             }
         settings = []
-        for provider, module in sorted(ENABLED_CONNECTORS.items()):
+        for provider, module in sorted(self.evidence.connectors.items()):
             row = rows.get(provider)
             settings.append(
                 {
@@ -47,7 +47,7 @@ class SourceActivity:
         return settings
 
     def configure(self, account, provider, enabled):
-        module = ENABLED_CONNECTORS.get(provider)
+        module = self.evidence.connectors.get(provider)
         if module is None or (enabled and not getattr(module, "available", True)):
             raise DomainError(404, "Connector is unavailable on this instance")
         with self.database.connect() as c:
@@ -82,18 +82,28 @@ class SourceActivity:
 
     def visit(self, account):
         self.google_contacts.visit(account)
+        if not self.evidence.connectors:
+            return
         try:
             with self.database.connect() as c:
                 c.execute(
                     "UPDATE connector_sync_settings SET queued=1 WHERE account_id=? "
+                    "AND provider IN (SELECT value FROM json_each(?)) "
                     "AND enabled=1 AND queued=0 AND retry_at<=? "
                     "AND (retry_at>0 OR synced_at IS NULL OR synced_at<=?)",
-                    (account, time.time(), time.time() - DAY),
+                    (
+                        account,
+                        json.dumps(list(self.evidence.connectors)),
+                        time.time(),
+                        time.time() - DAY,
+                    ),
                 )
         except sqlite3.Error:
             logger.warning("Could not queue connector updates on account activity")
 
     def process_one(self):
+        if not self.evidence.connectors:
+            return False
         now = time.time()
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -101,20 +111,14 @@ class SourceActivity:
                 """SELECT p.account_id,p.provider,p.connection_id,s.cursor
                    FROM connector_sync_settings p JOIN source_connections s ON s.id=p.connection_id
                    WHERE p.enabled=1 AND p.queued=1 AND p.retry_at<=? AND s.active=1
+                     AND p.provider IN (SELECT value FROM json_each(?))
                    ORDER BY p.retry_at,p.connection_id LIMIT 1""",
-                (now,),
+                (now, json.dumps(list(self.evidence.connectors))),
             ).fetchone()
             if not job:
                 return False
             identifier = job["connection_id"]
-            module = ENABLED_CONNECTORS.get(job["provider"])
-            if module is None:
-                c.execute(
-                    "UPDATE connector_sync_settings SET enabled=0,queued=0,claim=NULL "
-                    "WHERE connection_id=?",
-                    (identifier,),
-                )
-                return True
+            module = self.evidence.connectors[job["provider"]]
             claim = str(uuid4())
             c.execute(
                 "UPDATE connector_sync_settings SET claim=?,retry_at=? WHERE connection_id=?",

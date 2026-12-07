@@ -173,3 +173,52 @@ def test_stop_discards_inflight_page_and_revoked_connection_is_not_reused(
     connections = client.get(sources, headers=owner).json()["connections"]
     assert len(connections) == 2
     assert [row["id"] for row in connections if not row["active"]] == [identifier]
+
+
+def test_instance_selection_applies_to_api_runner_and_preexisting_queue(
+    idle_queue, pilot, monkeypatch
+):
+    from fastapi.testclient import TestClient
+
+    from hivelane.config import Settings
+    from hivelane.main import create_app
+
+    client, people, db = pilot
+    owner = people["alice"]["owner"]
+    route = "/api/v1/connector-settings"
+    client.put(route + "/project-feed", headers=owner, json={"enabled": True}).raise_for_status()
+    source = client.get("/api/v1/sources", headers=owner).json()["connections"][0]
+    monkeypatch.setenv("HIVELANE_DATA_DIR", str(db.path.parent))
+    monkeypatch.setenv("HIVELANE_SOURCE_CONNECTORS", "")
+    with TestClient(create_app(Settings.from_environment())) as other:
+        assert other.get(route, headers=owner).json() == {"connectors": []}
+        assert (
+            other.put(route + "/project-feed", headers=owner, json={"enabled": True}).status_code
+            == 404
+        )
+        assert not other.app.state.source_activity.process_one()
+        listed = other.get("/api/v1/sources", headers=owner).json()["connections"][0]
+        assert listed["connector"] != source["connector"]
+        assert (
+            other.post(
+                "/api/v1/sources/" + source["id"] + "/sync",
+                headers=owner,
+                json={"client_key": "disabled", "next_cursor": "1", "records": []},
+            ).status_code
+            == 409
+        )
+    platform = Mock()
+    platform.call.return_value = {"connections": [source]}
+    with pytest.raises(ValueError, match="enabled"):
+        sync_page(platform, source["id"])
+    assert client.get(route, headers=owner).json()["connectors"][0]["enabled"]
+
+
+def test_unknown_instance_source_is_rejected_on_startup(monkeypatch, tmp_path):
+    from hivelane.config import Settings
+    from hivelane.main import create_app
+
+    monkeypatch.setenv("HIVELANE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("HIVELANE_SOURCE_CONNECTORS", "unregistered")
+    with pytest.raises(ValueError, match="unregistered"):
+        create_app(Settings.from_environment())

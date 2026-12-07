@@ -27,3 +27,12 @@ uv run --frozen --extra mcp python -m hivelane.connectors sync CONNECTION_ID
 Run the sync command once per page. The [project feed walkthrough](../../../examples/mcp_source/README.md) exercises this path with a temporary account and a synthetic upstream. GitHub contribution uploads and manual batch imports use their existing [HTTP contracts](../../../docs/PLATFORM-API.md#import-and-authorize-evidence).
 
 [Google Contacts](google_contacts/__init__.py) uses separate, per-member Google consent and a private matching cache. Turning it off deletes that cache and its refresh credential. Its contact data stays outside the evidence and Indexer APIs.
+
+## Select sources for a deployment
+
+Set `HIVELANE_SOURCE_CONNECTORS` to a comma-separated subset of registered names
+on the server and on its sync runner. An explicit empty value disables all named
+MCP sources. Omitting the variable keeps the registry defaults. Unknown names
+fail startup. Disabling a source in the deployment pauses queued work and keeps
+existing owner choices and grants. Google Contacts uses its separate Google
+configuration and consent flow.

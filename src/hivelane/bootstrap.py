@@ -19,6 +19,7 @@ from hivelane.api import router
 from hivelane.auth import Auth
 from hivelane.config import Settings
 from hivelane.connectors.activity import SourceActivity
+from hivelane.connectors.registry import selected_connectors
 from hivelane.db import Database
 from hivelane.delivery import DeliveryWorker
 from hivelane.discovery import Discovery
@@ -95,7 +96,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.matching = application.state.discovery.matching
     application.state.board = application.state.discovery.board
     application.state.data = AuthorizedData(database, application.state.catalog)
-    application.state.evidence = Evidence(database)
+    application.state.evidence = Evidence(
+        database, selected_connectors(configuration.source_connectors)
+    )
     application.state.source_activity = SourceActivity(
         database, application.state.evidence, application.state.google_import.sync
     )
