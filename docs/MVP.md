@@ -184,3 +184,11 @@ secret, and public origin from [the environment example](../.env.example) and
 redact callback query strings from access logs. Use two eligible Facebook
 accounts that are already friends and agree to the friends permission to
 verify the list. Configure the privacy policy and data deletion information for your own deployment.
+
+## API release acceptance
+
+The [journey manifest](../scripts/api-acceptance.toml) maps A1–F4 to the assertions for contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
+
+The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 25 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
+
+Pull requests and updates to main run the gate before the full regression suite. To designate a GitHub Release, tag a reviewed commit on main with `v` followed by its exact project version. The tag workflow publishes the same tested wheel and report only after both jobs pass. An operator chooses an immutable Platform revision for its own deployment. Publishing the software and switching a running instance are separate operations.

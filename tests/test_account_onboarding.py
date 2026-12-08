@@ -80,6 +80,10 @@ def test_private_inbox_and_accepted_contact_across_registrations(onboarding):
     assert draft.status_code == 200
 
     assert client.delete("/api/auth/session").status_code == 204
+    register(client, mail, "other")
+    assert client.get("/api/account/contacts").json()["received"] == []
+    assert client.post(f"/api/account/contacts/{pending['id']}/accept").status_code == 404
+    assert client.delete("/api/auth/session").status_code == 204
     bob = register(client, mail, "bob")
     assert bob["agent_id"] != alice["agent_id"]
     assert client.get("/api/v1/services").json()["services"] == []
