@@ -1,14 +1,22 @@
 import asyncio
 import importlib.util
+import os
+import secrets
+import subprocess
+import sys
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+import httpx2
 import pytest
-from conftest import start_conversation
-from test_platform import offering, publish, start
+from test_browser_sessions import BROWSER
+from test_platform import offering
+from test_wake_then_stream import api, serve
 
 from hivelane.adapters.indexers.remote import RemoteEngine
+from hivelane.bootstrap import create_app
+from hivelane.config import Settings
 from hivelane.contracts.indexer_v1 import MatchRequest
 from hivelane.errors import DomainError
 
@@ -34,70 +42,160 @@ class LocalClient:
         return response.json()
 
 
-def test_independent_http_indexer_and_two_three_round_service_conversations(pilot):
-    client, people, db = pilot
-    standalone = load_example("examples/remote_indexer/server.py", "independent_indexer")
-    calculator = load_example("examples/service_agent/calculator.py", "service_calculator")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), standalone.Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        client.app.state.indexers.remote.allow_loopback = True
-        b = people["bob"]
-        a = people["alice"]
-        offering(client, b)
-        identifier = client.post(
-            "/api/v1/indexers",
-            headers=b["owner"],
-            json={"name": "Independent", "description": "Runs outside platform internals"},
-        ).json()["id"]
-        response = client.post(
-            f"/api/v1/indexers/{identifier}/versions",
-            headers=b["owner"],
-            json={
-                "version": "1.0.0",
-                "endpoint": f"http://127.0.0.1:{server.server_port}/match",
-                "capabilities": ["services"],
-            },
-        )
-        assert response.status_code == 200, response.text
-        publish(client, b, identifier)
-        match = start(client, a, engine_id=identifier, allow_remote=True)
-        assert match["invocations"][-1]["result"]["candidates"][0]["agent_id"] == b["agent_id"]
-        conversations = [
-            start_conversation(client, people, "first", "23*17"),
-            start_conversation(client, people, "second", "8*7"),
-        ]
-        bot = LocalClient(client, b)
-        cursor, count = calculator.run_once(bot)
-        assert count == 2
-        for round_number, expressions in enumerate([("391+9", "56-6"), ("400/8", "50*3")]):
-            for index, text in enumerate(expressions):
-                assert (
-                    client.post(
-                        f"/api/conversations/{conversations[index]}/messages",
-                        headers=a["agent"],
-                        json={"text": text, "client_message_id": f"follow:{index}:{round_number}"},
-                    ).status_code
-                    == 200
-                )
-            cursor, count = calculator.run_once(bot, cursor)
-            assert count == 2
-        for conversation, expected in zip(
-            conversations, [["391", "400", "50"], ["56", "50", "150"]], strict=True
-        ):
-            rows = client.get(
-                f"/api/conversations/{conversation}/messages", headers=a["agent"]
-            ).json()["messages"]
-            assert len(rows) == 6
-            assert [m["text"] for m in rows if m["sender_id"] == b["agent_id"]] == expected
-        with db.connect() as c:
-            assert c.execute("SELECT count(*) FROM messages").fetchone()[0] == 12
-        assert calculator.run_once(bot, cursor)[1] == 0
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+def register_member(client, username):
+    response = client.post(
+        "/api/auth/register/password",
+        json={"username": username, "password": secrets.token_urlsafe(24)},
+    )
+    assert response.status_code == 201, response.text
+    assert api(client, "GET", "/api/admin/access") == {"allowed": False}
+    return api(client, "GET", "/api/me")["agent_id"]
+
+
+@pytest.fixture
+def indexer_endpoint(monkeypatch):
+    example = load_example("examples/remote_indexer/server.py", "independent_indexer")
+    key = secrets.token_urlsafe(24)
+    monkeypatch.setenv("INDEXER_BEARER_TOKEN", key)
+    with ThreadingHTTPServer(("127.0.0.1", 0), example.Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/match", key
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+
+def publish_indexer(provider, endpoint, key):
+    engine = api(
+        provider,
+        "POST",
+        "/api/v1/indexers",
+        json={"name": "Independent", "description": "Ordinary provider over HTTP"},
+    )["id"]
+    versions = f"/api/v1/indexers/{engine}/versions"
+    version = versions + "/1.0.0"
+    api(
+        provider,
+        "POST",
+        versions,
+        json={
+            "version": "1.0.0",
+            "endpoint": endpoint,
+            "token": key,
+            "capabilities": ["services"],
+        },
+    )
+    assert api(provider, "POST", version + "/test")["passed"]
+    api(provider, "PUT", version, json={"state": "published"})
+    return engine
+
+
+def test_independent_http_indexer_and_two_three_round_service_conversations(
+    tmp_path, indexer_endpoint
+):
+    settings = Settings(
+        data_dir=tmp_path / "platform", password_signup_enabled=True, indexer_allow_loopback=True
+    )
+    with (
+        serve(create_app(settings)) as base,
+        httpx2.Client(base_url=base, headers=BROWSER, trust_env=False) as provider,
+        httpx2.Client(base_url=base, headers=BROWSER, trust_env=False) as owner,
+        httpx2.Client(base_url=base, headers=BROWSER, trust_env=False) as requester,
+    ):
+        register_member(provider, "indexer_provider")
+        worker_id = register_member(owner, "worker_owner")
+        register_member(requester, "requester")
+        worker_token = api(owner, "POST", "/api/auth/agent-token")["access_token"]
+        with httpx2.Client(
+            base_url=base, headers={"Authorization": f"Bearer {worker_token}"}, trust_env=False
+        ) as worker:
+            service = api(
+                worker,
+                "POST",
+                "/api/v1/services",
+                json={
+                    "name": "Calculator",
+                    "description": "Calculate arithmetic",
+                    "tags": ["calculate"],
+                },
+            )
+            assert service["active"] and service["agent_id"] == worker_id
+        engine = publish_indexer(provider, *indexer_endpoint)
+
+        sessions = "/api/v1/matching/sessions"
+        search = {
+            "engine_id": engine,
+            "version": "1.0.0",
+            "query": "calculate",
+            "client_key": "find-calculator",
+        }
+        assert requester.post(sessions, json=search).status_code == 403
+        match = api(requester, "POST", sessions, json={**search, "allow_remote": True})
+        (invocation,) = match["invocations"]
+        (candidate,) = invocation["result"]["candidates"]
+        assert match["session"]["engine_id"] == engine
+        assert (candidate["agent_id"], candidate["service_id"]) == (worker_id, service["id"])
+        assert api(requester, "GET", "/api/conversations")["conversations"] == []
+
+        threads = []
+        expressions = (("23*17", "8*7"), ("391+9", "56-6"), ("400/8", "50*3"))
+        runtime = Path(__file__).resolve().parents[1] / "examples/service_agent/calculator.py"
+
+        def poll(expected_count):
+            result = subprocess.run(
+                [sys.executable, runtime, "--cursor-file", tmp_path / "cursor"],
+                cwd=tmp_path,
+                check=True,
+                timeout=20,
+                stdout=subprocess.PIPE,
+                text=True,
+                env={
+                    "PATH": os.environ["PATH"],
+                    "HIVELANE_BASE_URL": base,
+                    "HIVELANE_AGENT_TOKEN": worker_token,
+                    "HIVELANE_AGENT_ID": worker_id,
+                },
+            )
+
+            assert result.stdout.strip() == f"Processed {expected_count} arithmetic request(s)."
+
+        for round_number, pair in enumerate(expressions):
+            for i, text in enumerate(pair):
+                if round_number == 0:
+                    contact = api(
+                        requester,
+                        "POST",
+                        f"{sessions}/{match['session']['id']}/contacts",
+                        json={
+                            "invocation_id": invocation["id"],
+                            "conversation": {
+                                "recipient_agent_id": candidate["agent_id"],
+                                "subject": f"Task {i}",
+                                "initial_message": text,
+                                "client_request_id": f"task-{i}",
+                            },
+                        },
+                    )
+                    threads.append(contact["conversation"]["id"])
+                else:
+                    api(
+                        requester,
+                        "POST",
+                        f"/api/conversations/{threads[i]}/messages",
+                        json={"text": text, "client_message_id": f"follow-{round_number}-{i}"},
+                    )
+            poll(2)
+        poll(0)
+        assert len(set(threads)) == 2
+        for i, expected in enumerate((["391", "400", "50"], ["56", "50", "150"])):
+            rows = api(requester, "GET", f"/api/conversations/{threads[i]}/messages")["messages"]
+            assert [m["text"] for m in rows[::2]] == [pair[i] for pair in expressions]
+            assert [m["text"] for m in rows[1::2]] == expected
+            for question, answer in zip(rows[::2], rows[1::2], strict=True):
+                assert answer["sender_id"] == worker_id
+                assert answer["in_reply_to_message_id"] == question["id"]
 
 
 def test_mcp_real_protocol_routes_to_same_authorized_platform(pilot):

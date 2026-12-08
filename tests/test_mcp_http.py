@@ -461,6 +461,93 @@ def test_browser_api_request_and_mcp_reply_share_one_thread(hosted):
     assert browser["next_after"] == history["next_after"] == answer["id"]
 
 
+@pytest.mark.parametrize("username", ["bob", "charlie"], ids=["participant", "nonparticipant"])
+def test_browser_and_hosted_mcp_conversation_permissions(hosted, username):
+    from test_browser_sessions import BROWSER, browser_login
+
+    client, people, _, _ = hosted
+    _, grant = tokens(client, people, username, scope="hivelane:messages")
+    created = client.post(
+        "/api/conversations",
+        headers=people["alice"]["owner"],
+        json={
+            "recipient_agent_id": people["bob"]["agent_id"],
+            "subject": "Paired access check",
+            "initial_message": "Synthetic private question",
+            "client_request_id": "paired-permissions",
+        },
+    )
+    assert created.is_success
+    thread = created.json()["conversation"]["id"]
+    url = f"/api/conversations/{thread}/messages"
+    assert browser_login(client, username, PASSWORD).is_success
+    actor_id = client.get("/api/me", headers=BROWSER).json()["agent_id"]
+    follow_up = {"text": "Synthetic follow-up", "client_message_id": "paired-write"}
+
+    async def compare(sdk):
+        identity = await sdk.call_tool("identity", {})
+        assert identity.structured_content["agent_id"] == actor_id == people[username]["agent_id"]
+        browser_read = client.get(url, headers=BROWSER)
+        mcp_read = await sdk.call_tool("history", {"conversation_id": thread})
+        browser_write = client.post(url, headers=BROWSER, json=follow_up)
+        mcp_write = await sdk.call_tool("send_message", {"conversation_id": thread, **follow_up})
+        if username == "bob":
+            for tool, path, extra, cursor in (
+                ("history", url, {"conversation_id": thread}, "after"),
+                ("inbox", "/api/agent/inbox", {}, "after"),
+                ("conversations", "/api/conversations", {}, "offset"),
+            ):
+                assert client.get(path, headers=BROWSER, params={cursor: -1}).status_code == 422
+                assert (await sdk.call_tool(tool, {**extra, cursor: -1})).is_error
+            assert browser_read.is_success and not mcp_read.is_error
+            assert mcp_read.structured_content["messages"] == browser_read.json()["messages"]
+            assert browser_write.is_success and not mcp_write.is_error
+            assert mcp_write.structured_content["duplicate"]
+            assert mcp_write.structured_content["id"] == browser_write.json()["id"]
+            assert mcp_write.structured_content["sender_id"] == actor_id
+        else:
+            for web, tool in ((browser_read, mcp_read), (browser_write, mcp_write)):
+                assert web.status_code == 404 and tool.is_error
+                assert "Synthetic private question" not in web.text + tool.content[0].text
+
+    asyncio.run(mcp_session(client, grant["access_token"], compare))
+    saved = client.get(url, headers=people["alice"]["owner"]).json()["messages"]
+    expected = ["Synthetic private question"]
+    if username == "bob":
+        expected.append(follow_up["text"])
+    assert [row["text"] for row in saved] == expected
+
+
+@pytest.mark.parametrize("username", ["alice", "bob"], ids=["owner", "other-member"])
+def test_browser_and_hosted_mcp_match_visibility(hosted, username):
+    from test_browser_sessions import BROWSER, browser_login
+
+    client, people, _, _ = hosted
+    query = {"query": "Synthetic consultation", "client_key": "paired-discovery"}
+    route = "/api/v1/matching/sessions"
+    assert browser_login(client, "alice", PASSWORD).is_success
+    started = client.post(route, headers=BROWSER, json=query)
+    assert started.is_success
+    session_id = started.json()["session"]["id"]
+    _, grant = tokens(client, people, username, scope="hivelane:discover")
+    assert browser_login(client, username, PASSWORD).is_success
+    web = client.get(f"{route}/{session_id}", headers=BROWSER)
+
+    async def check(sdk):
+        status = await sdk.call_tool("matching_status", {"session_id": session_id})
+        if username == "alice":
+            replay = await sdk.call_tool("find_services", query)
+            assert not replay.is_error and replay.structured_content["session"]["id"] == session_id
+            assert web.is_success and not status.is_error
+            assert status.structured_content["invocations"] == web.json()["invocations"]
+            assert status.structured_content["session"] == web.json()["session"]
+        else:
+            assert web.status_code == 404 and status.is_error
+            assert query["query"] not in web.text + status.content[0].text
+
+    asyncio.run(mcp_session(client, grant["access_token"], check))
+
+
 def test_remote_mcp_two_independent_three_round_conversations(hosted):
     client, people, _, _ = hosted
     _, alice = tokens(client, people)
@@ -692,6 +779,7 @@ def test_consent_uses_the_signed_in_browser_owner(hosted):
 
 
 def test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply(hosted):
+    from test_browser_sessions import BROWSER, browser_login
     from test_endpoints import KEY_A, URL_A
 
     from hivelane.delivery import DeliveryWorker
@@ -723,6 +811,9 @@ def test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply(h
         assert not draft.is_error and not draft.structured_content["active"]
         service_id = draft.structured_content["id"]
         publish = {**service, "service_id": service_id, "active": True}
+        service_url = f"/api/v1/services/{service_id}"
+        assert browser_login(client, "alice", PASSWORD).is_success
+        assert client.put(service_url, headers=BROWSER, json=service).status_code == 409
         assert (await sdk.call_tool("offer_service", publish)).is_error
 
         def visible():
@@ -747,8 +838,16 @@ def test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply(h
         assert status["communication_ready"] and status["delivery"]["state"] == "verified"
         result = await sdk.call_tool("offer_service", publish)
         assert not result.is_error and result.structured_content["id"] == service_id and visible()
+        assert client.put(service_url, headers=BROWSER, json=service).json()["id"] == service_id
 
         async def foreign_edit(other_sdk):
+            assert browser_login(client, "bob", PASSWORD).is_success
+            assert (
+                client.put(
+                    service_url, headers=BROWSER, json={**service, "active": False}
+                ).status_code
+                == 404
+            )
             assert (
                 await other_sdk.call_tool("offer_service", {**publish, "active": False})
             ).is_error
