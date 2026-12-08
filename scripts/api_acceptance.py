@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
     f"{group}{i}"
-    for group, count in zip("ABCDEF", (4, 5, 4, 4, 4, 4), strict=True)
+    for group, count in zip("ABCDEFG", (4, 5, 4, 4, 4, 4, 2), strict=True)
     for i in range(1, count + 1)
 }
 
@@ -46,7 +46,7 @@ def main():
     report = args.junitxml.resolve() if args.junitxml else None
     cases = tomllib.loads((ROOT / "scripts/api-acceptance.toml").read_text())
     if set(cases) != EXPECTED or any(not c["tests"] for c in cases.values()):
-        parser.error("Every approved journey A1 through F4 must declare its assertions")
+        parser.error("Every approved journey must declare its assertions")
     selected = {}
     for key, case in cases.items():
         selected[key] = []

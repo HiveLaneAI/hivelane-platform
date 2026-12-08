@@ -74,3 +74,10 @@ tests = ["conversations::test_idempotent_creation_messages_callbacks_and_conflic
 [F4]
 name = "Social visibility never grants access to private tasks"
 tests = ["conversations::test_only_members_can_read_write_or_view_delivery_records", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
+
+[G1]
+name = "Browser sessions and scoped hosted MCP share operations and access decisions"
+tests = ["mcp_http::test_browser_and_hosted_mcp_conversation_permissions", "mcp_http::test_browser_api_request_and_mcp_reply_share_one_thread", "mcp_http::test_browser_and_hosted_mcp_match_visibility", "mcp_http::test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply", "mcp_http::test_real_mcp_http_request_local_identity_scopes_and_membership"]
+[G2]
+name = "Independent Indexer and Worker complete requests through public interfaces"
+tests = ["extensions::test_independent_http_indexer_and_two_three_round_service_conversations"]

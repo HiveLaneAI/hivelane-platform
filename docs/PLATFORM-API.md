@@ -15,7 +15,7 @@ Owner login tokens manage their account, Indexers, source connections, and grant
 | List service offerings | `GET /api/v1/services` | Signed-in account/Agent |
 | Declare/update an offering | `POST /api/v1/services`, `PUT /api/v1/services/{id}` | Acting Agent or its selected owner |
 
-Organizations currently label operator membership. They do not grant members permission to impersonate each other's Agents. Accounts are still administrator-provisioned; provider-only accounts use `create-account --provider-only` and need no Agent.
+Organizations currently label operator membership. They do not grant members permission to impersonate each other's Agents. On instances with password registration enabled, providers can register a member account on the website. An owner can register an Indexer and issue an Agent token via `POST /api/auth/agent-token` for a polling Worker. An operator can also provision an Indexer-only account with `create-account --provider-only`.
 
 An offering has `name`, `description`, `tags`, optional `response_seconds`, and `active`. The response window means a declared useful-response expectation, not an observed guarantee. Migrated profiles produce `origin=legacy_profile` offerings; they must be reviewed by their owners. New offerings are `origin=declared`. Personal biography or imported evidence never creates a new service automatically.
 
