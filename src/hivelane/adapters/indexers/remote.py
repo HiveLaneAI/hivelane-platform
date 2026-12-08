@@ -1,15 +1,13 @@
 """Bounded HTTPS calls with host allowlisting, IP pinning, and no redirects."""
 
 import http.client
-import ipaddress
-import socket
-import ssl
 from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
 from hivelane.contracts.indexer_v1 import MatchResult
 from hivelane.errors import DomainError
+from hivelane.infrastructure.http_transport import ForbiddenAddress, pinned_connection
 
 
 class RemoteEngine:
@@ -49,29 +47,9 @@ class RemoteEngine:
 
     def match(self, endpoint, token, request):
         parsed, local = self.validate(endpoint)
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
         connection = None
         try:
-            addresses = socket.getaddrinfo(parsed.hostname, port, type=socket.SOCK_STREAM)
-            ips = list(dict.fromkeys(item[4][0] for item in addresses))
-            if not ips or any(
-                not ipaddress.ip_address(ip).is_global
-                and not (local and ipaddress.ip_address(ip).is_loopback)
-                for ip in ips
-            ):
-                raise DomainError(502, "Indexer endpoint resolved to a forbidden address")
-            # Pin the checked address; preserve the hostname for Host and TLS verification.
-            connection = http.client.HTTPConnection(parsed.hostname, port, timeout=10)
-            sock = socket.create_connection((ips[0], port), timeout=10)
-            if parsed.scheme == "https":
-                try:
-                    sock = ssl.create_default_context().wrap_socket(
-                        sock, server_hostname=parsed.hostname
-                    )
-                except BaseException:
-                    sock.close()
-                    raise
-            connection.sock = sock
+            connection = pinned_connection(parsed, loopback=local)
             headers = {"Content-Type": "application/json", "Idempotency-Key": request.invocation_id}
             if token:
                 headers["Authorization"] = "Bearer " + token
@@ -85,6 +63,8 @@ class RemoteEngine:
             if len(body) > 131072:
                 raise DomainError(502, "Indexer response exceeded the size limit")
             return MatchResult.model_validate_json(body)
+        except ForbiddenAddress:
+            raise DomainError(502, "Indexer endpoint resolved to a forbidden address") from None
         except DomainError:
             raise
         except (OSError, TimeoutError, http.client.HTTPException, ValidationError, ValueError):

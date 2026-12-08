@@ -65,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 DeliveryWorker(
                     database,
                     configuration.bot_config or configuration.data_dir / "bot-endpoints.json",
+                    approved_urls=configuration.webhook_endpoints,
                 ).run(stopped)
             )
         async with AsyncExitStack() as stack:
@@ -121,7 +122,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.evaluation = EvaluationService(database)
     application.state.settings = configuration
     application.state.endpoints = EndpointStore(
-        configuration.bot_config or configuration.data_dir / "bot-endpoints.json"
+        configuration.bot_config or configuration.data_dir / "bot-endpoints.json",
+        configuration.webhook_endpoints,
     )
     application.state.worker_check = WorkerConnectionCheck(
         database, application.state.endpoints, configuration.delivery_enabled

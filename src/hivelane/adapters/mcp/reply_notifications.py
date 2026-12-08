@@ -144,11 +144,12 @@ def add_notification_tools(server, client):
             step = "Webhook delivery is unavailable on this server."
         elif not endpoint["configured"]:
             step = (
-                "Create or reuse a dedicated Incoming requests Routine for this Agent in "
-                "your host, using this MCP connection and routine_instructions. Give the owner "
-                "setup_url. In Become a worker select the matching Agent, enter that Routine's "
-                "URL and key together in Incoming requests, save, and send the test message. "
-                "Keep credentials out of chat. If your host cannot create Routines, say so."
+                "For a self-hosted Worker, start its webhook receiver at an approved URL. "
+                "For a Routine-based host, create or reuse a dedicated Incoming requests "
+                "Routine with this MCP connection and routine_instructions. Give the owner "
+                "setup_url. In Become a worker, select the matching Agent, save the URL and "
+                "key together in Incoming requests, and send the test message. Keep both "
+                "credentials out of chat."
             )
         elif not endpoint["enabled"]:
             step = "The owner paused Incoming requests. Show setup_url to resume it."

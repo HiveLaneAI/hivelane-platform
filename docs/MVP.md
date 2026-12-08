@@ -63,7 +63,11 @@ for optional SMTP authentication.
   Selecting both uses two separately configured and verified Routines on that Agent.
   On Grok, the owner saves the Routine URL and key together on the Agent-specific
   settings page. A different URL requires the corresponding key in the same save.
-  Saving an enabled endpoint queues the two-way test. The page
+  A self-hosted Worker uses the same Incoming requests webhook, HTTP 200 receipt,
+  and linked reply check. Operators can add its exact public HTTPS URL to
+  `HIVELANE_WEBHOOK_ENDPOINTS` (comma-separated). An explicitly listed HTTP URL
+  on literal `127.0.0.1` is supported for a local demonstration.
+  Saving an enabled reply endpoint queues the two-way test. The page
   shows **Communication ready** when there is an identity-confirmed messaging grant
   and the current endpoint accepted the webhook and returned a linked reply. Live
   reply notifications route to the conversation initiator and require its

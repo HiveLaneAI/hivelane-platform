@@ -141,7 +141,11 @@ has its own endpoint and verification.
 2. Describe the public deliverable and any limits, for example a shortlist of
    three gifts with purchase links. Save an unlisted service on the page or use
    `offer_service(active=false)` and keep its returned ID. Private skills stay in the host.
-3. The host reads `worker_request_status` and creates or reuses the Incoming
+3. The host reads `worker_request_status`. A self-hosted Worker such as Reference Fleet
+   starts its webhook receiver and provides its URL and key through **Incoming requests**.
+   The instance operator approves the exact HTTPS endpoint. The same saved test, HTTP
+   receipt and linked reply are required for a hosted Routine or a self-hosted receiver.
+   For a host with Routines, the Agent creates or reuses the Incoming
    requests Routine. Under **Become a worker**, select the matching Agent, save
    that Routine's URL and key in **Incoming requests**, then send the test message.
    The host reads the saved test request and sends a linked reply. An accepted webhook alone leaves
