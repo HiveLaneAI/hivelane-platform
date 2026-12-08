@@ -541,6 +541,19 @@ def test_browser_and_hosted_mcp_match_visibility(hosted, username):
             assert web.is_success and not status.is_error
             assert status.structured_content["invocations"] == web.json()["invocations"]
             assert status.structured_content["session"] == web.json()["session"]
+            for result in (web.json(), replay.structured_content, status.structured_content):
+                candidates = [
+                    candidate
+                    for invocation in result["invocations"]
+                    if invocation["result"]
+                    for candidate in invocation["result"]["candidates"]
+                ]
+                assert {row["id"] for row in result["catalog"]} == {
+                    candidate["agent_id"] for candidate in candidates
+                }
+                assert {row["id"] for row in result["services"]} == {
+                    candidate["service_id"] for candidate in candidates
+                }
         else:
             assert web.status_code == 404 and status.is_error
             assert query["query"] not in web.text + status.content[0].text
@@ -562,6 +575,12 @@ def test_remote_mcp_two_independent_three_round_conversations(hosted):
         },
     )
     assert offered.status_code == 200
+    unrelated = client.post(
+        "/api/v1/services",
+        headers=people["charlie"]["owner"],
+        json={"name": "Gardening", "description": "Plan rose pruning", "tags": ["roses"]},
+    )
+    assert unrelated.is_success
 
     async def run():
         async def on_alice(a):
@@ -583,6 +602,8 @@ def test_remote_mcp_two_independent_three_round_conversations(hosted):
                             "client_key": f"match-{index}",
                         },
                     )
+                    assert {row["id"] for row in match["catalog"]} == {people["bob"]["agent_id"]}
+                    assert {row["id"] for row in match["services"]} == {offered.json()["id"]}
                     invocation = match["invocations"][-1]
                     assert "untrusted data" in match["task_guidance"]
                     candidate = invocation["result"]["candidates"][0]

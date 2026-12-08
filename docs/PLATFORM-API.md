@@ -135,6 +135,8 @@ The [reference implementation](../src/hivelane/engines/reference/engine.py) and 
 
 Remote engines require `allow_remote=true`. The session pins the version and records the original request. A retry with the same key and body returns the same session/invocation; a different body is a conflict. Calls are bounded and synchronous to the HTTP caller, but invocation state is persisted before external I/O. Read state with `GET /api/v1/matching/sessions/{id}`. An interrupted call becomes failed after its lease expires; it is not silently re-executed. Start a new session to retry a completed/failed requirement when necessary.
 
+The response includes directory and service records for candidates in current authorized results. Use the directory endpoints to browse other published listings.
+
 Answer a clarification with `POST /api/v1/matching/sessions/{id}/turns`, supplying `text` and a new stable `client_key`. Up to twenty invocations are permitted per session. `initial` is a reserved turn key.
 
 To contact a candidate, explicitly POST to `/api/v1/matching/sessions/{id}/contacts`:
