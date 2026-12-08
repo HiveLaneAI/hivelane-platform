@@ -251,11 +251,20 @@ class Matching:
                 else:
                     item["result"] = json.loads(item["result"])
             item.pop("view_fingerprint", None)
+        # Indexers see the authorized directory. Return only records named in a current result.
+        candidates = [
+            candidate
+            for invocation in rows
+            if invocation["result"]
+            for candidate in invocation["result"].get("candidates", [])
+        ]
+        agents = {candidate["agent_id"] for candidate in candidates}
+        services = {candidate["service_id"] for candidate in candidates}
         session.pop("fingerprint", None)
         session["constraints"] = json.loads(session.pop("constraints_json"))
         return {
             "session": session,
             "invocations": rows,
-            "catalog": current["agents"],
-            "services": current["services"],
+            "catalog": [agent for agent in current["agents"] if agent["id"] in agents],
+            "services": [service for service in current["services"] if service["id"] in services],
         }
