@@ -250,3 +250,45 @@ def test_profile_only_import_preserves_contact_opt_in_and_credential(enabled):
     view = client.get("/api/account/google").json()
     assert view["sync_active"] and view["google_discovery_email"] == "owner@gmail.com"
     assert revoked == []
+
+
+def test_stopping_and_reenabling_sync_preserves_friends_and_replaces_suggestions(enabled):
+    client, owner, account, emails, _, _ = enabled
+    contacts = "/api/account/contacts"
+    for name in ("first", "second"):
+        client.app.state.store.create_account(name, "fixture-password", name)
+        with owner.database.connect() as con:
+            con.execute(
+                "INSERT INTO account_profiles(account_id,display_name,email,contact_discoverable) "
+                "SELECT id,?, ?,1 FROM accounts WHERE username=?",
+                (name, name + "@example.invalid", name),
+            )
+
+    def suggestions():
+        snapshot = client.get("/api/account/google?include_connected=false&preview=true").json()
+        return [m["username"] for m in snapshot["imported"]["members"]]
+
+    assert suggestions() == ["first"]
+    client.post(contacts, json={"target": "first"}).raise_for_status()
+    invite = client.get(contacts).json()["sent"][0]["id"]
+    token = client.app.state.auth.login("first", "fixture-password")["access_token"]
+    principal = client.app.state.auth.authenticate(token)
+    changed = client.app.state.auth.change_password(
+        principal, "fixture-password", "new-test-password"
+    )
+    headers = {"Authorization": "Bearer " + changed["access_token"]}
+    client.post(f"{contacts}/{invite}/accept", headers=headers).raise_for_status()
+    emails[:] = ["second@example.invalid"]
+    cache_state(owner, account, age=DAY + 1)
+    client.get("/api/auth/session").raise_for_status()
+    assert owner.sync.process_one()
+    assert suggestions() == ["second"]
+    client.delete("/api/account/google/contacts").raise_for_status()
+    assert suggestions() == []
+    assert [m["username"] for m in client.get(contacts).json()["contacts"]] == ["first"]
+    start = client.post("/api/account/google/start", json={"include_contacts": True}).json()
+    state = parse_qs(urlsplit(start["authorization_url"]).query)["state"][0]
+    client.post(
+        "/api/account/google/complete", json={"state": state, "code": "reauthorized"}
+    ).raise_for_status()
+    assert suggestions() == ["second"]

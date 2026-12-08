@@ -1,0 +1,76 @@
+# Approved product journeys. Pytest selectors are relative to tests/.
+[A1]
+name = "Identity-only sign-in and cookie return"
+tests = ["google_signin::test_google_signin_only_identifies_even_with_a_broader_grant"]
+[A2]
+name = "One-way Google Contacts discovery"
+tests = ["google_profile::test_google_import_finds_only_discoverable_members_with_verified_email"]
+[A3]
+name = "Duplicate, self, unregistered and undiscoverable contacts"
+tests = ["google_profile::test_google_import_finds_only_discoverable_members_with_verified_email"]
+[A4]
+name = "Refresh, failure, opt-out and reauthorization"
+tests = ["google_return_sync::test_cookie_return_replaces_only_complete_version_and_excludes_cache_from_backup", "google_return_sync::test_failed_page_keeps_previous_and_delete_wins_over_inflight_refresh", "google_return_sync::test_stopping_and_reenabling_sync_preserves_friends_and_replaces_suggestions", "google_return_sync::test_google_pagination_reaches_fifth_page_and_refuses_a_partial_snapshot"]
+[B1]
+name = "Pending invitation and asymmetric profile access"
+tests = ["network::test_member_profile_checks_relationship_on_each_read_and_lists_only_published_services"]
+[B2]
+name = "Friendship persists after sign-in and leaves discovery suggestions"
+tests = ["network_journeys::test_invitation_lifecycle_and_crossed_requests", "google_profile::test_google_verified_gmail_enables_mutual_discovery_for_existing_accounts"]
+[B3]
+name = "Cancel, decline, crossed invitations and duplicate acceptance"
+tests = ["network_journeys::test_invitation_lifecycle_and_crossed_requests"]
+[B4]
+name = "Email invitation belongs to the member who verifies that address"
+tests = ["account_onboarding::test_private_inbox_and_accepted_contact_across_registrations"]
+[B5]
+name = "Unfriend, remaining discovery paths and a fresh invitation"
+tests = ["network_journeys::test_invitation_lifecycle_and_crossed_requests", "network_journeys::test_two_paths_third_degree_and_friendship_revocation"]
+[C1]
+name = "Friends see updated and cleared bios"
+tests = ["network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+[C2]
+name = "Display name and photo changes propagate to authorized readers"
+tests = ["google_profile::test_google_verified_gmail_enables_mutual_discovery_for_existing_accounts"]
+[C3]
+name = "Only the matching contact sees the Google source and email"
+tests = ["google_profile::test_google_verified_gmail_enables_mutual_discovery_for_existing_accounts"]
+[C4]
+name = "Member biography and service descriptions change independently"
+tests = ["network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+[D1]
+name = "Two accepted links and two discovery permissions"
+tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers"]
+[D2]
+name = "Multiple mutual friends and withdrawal of the last path"
+tests = ["network_journeys::test_two_paths_third_degree_and_friendship_revocation"]
+[D3]
+name = "First, second and third degree membership changes"
+tests = ["network_journeys::test_two_paths_third_degree_and_friendship_revocation", "network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers"]
+[D4]
+name = "Independent preferences for matching and network visibility"
+tests = ["network_journeys::test_matching_preference_is_per_friend_and_per_owner"]
+[E1]
+name = "Multiple Agents, multiple services and private drafts"
+tests = ["network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+[E2]
+name = "Updated and withdrawn services and inactive Workers"
+tests = ["network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+[E3]
+name = "Profile, network Workers and global catalog have distinct visibility"
+tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+[E4]
+name = "Lost network path and stale recommendation preserve existing conversations"
+tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
+[F1]
+name = "Explicit contact reaches only the selected specialist"
+tests = ["platform::test_matching_clarification_constraints_contact_and_feedback", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
+[F2]
+name = "Two tasks, three interleaved rounds and sign-in recovery"
+tests = ["network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login", "conversations::test_three_rounds_two_threads_and_resume_after_restart"]
+[F3]
+name = "Idempotency, bounded retries, receipts and loop prevention"
+tests = ["conversations::test_idempotent_creation_messages_callbacks_and_conflicts", "conversations::test_concurrent_retries_write_one_message_and_one_event", "delivery::test_transient_failures_retry_three_times_with_history_and_survive_restart", "delivery::test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_retry", "conversations::test_result_notification_cannot_trigger_automatic_reply_loop"]
+[F4]
+name = "Social visibility never grants access to private tasks"
+tests = ["conversations::test_only_members_can_read_write_or_view_delivery_records", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]

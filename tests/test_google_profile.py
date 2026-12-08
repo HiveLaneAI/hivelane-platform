@@ -322,7 +322,10 @@ def test_google_verified_gmail_enables_mutual_discovery_for_existing_accounts(pi
         if url.startswith(PEOPLE + "/connections?"):
             return {"connections": [{"emailAddresses": [{"value": contact}]}]}
         assert url.startswith(PEOPLE + "?")
-        return {"names": [{"displayName": "Google Profile Name"}]}
+        return {
+            "names": [{"displayName": "Google Profile Name"}],
+            "photos": [{"url": "https://lh3.googleusercontent.com/a/synthetic-bob"}],
+        }
 
     provider.request = google_api
     endpoint = "/api/account/google"
@@ -369,6 +372,49 @@ def test_google_verified_gmail_enables_mutual_discovery_for_existing_accounts(pi
     assert client.post(f"{contacts}/{received['id']}/accept", headers=bob).status_code == 204
     profile = "/api/account/network/members/bob"
     assert client.get(profile, headers=alice).json()["sources"][0]["email"] == "bob@gmail.com"
+    charlie = people["charlie"]["owner"]
+    assert (
+        client.get(endpoint + "?include_connected=false", headers=alice).json()["imported"][
+            "members"
+        ]
+        == []
+    )
+    client.post(contacts, headers=charlie, json={"target": "alice"}).raise_for_status()
+    incoming = client.get(contacts, headers=alice).json()["received"][0]["id"]
+    client.post(f"{contacts}/{incoming}/accept", headers=alice).raise_for_status()
+    for headers in (alice, bob):
+        client.put(
+            "/api/account/network/visibility", headers=headers, json={"visible": True}
+        ).raise_for_status()
+    for action, expected in [
+        ("use_google", "https://lh3.googleusercontent.com/a/synthetic-bob"),
+        ("remove", None),
+    ]:
+        result = client.put(
+            "/api/account/profile",
+            headers=bob,
+            json={"display_name": "River", "bio": "Advisor", "photo_action": action},
+        )
+        result.raise_for_status()
+        friend = next(
+            r
+            for r in client.get(contacts, headers=alice).json()["contacts"]
+            if r["username"] == "bob"
+        )
+        secondary = next(
+            r
+            for r in client.get("/api/account/network", headers=charlie).json()["suggestions"]
+            if r["username"] == "bob"
+        )
+        for row in (
+            friend,
+            secondary,
+            client.get(profile, headers=charlie).json(),
+            client.get(profile, headers=alice).json(),
+        ):
+            assert row["display_name"] == "River" and row.get("photo_url") == expected
+        indirect = client.get(profile, headers=charlie)
+        assert indirect.json()["sources"] == [] and "bob@gmail.com" not in indirect.text
     with database.connect() as connection:
         assert (
             connection.execute(
