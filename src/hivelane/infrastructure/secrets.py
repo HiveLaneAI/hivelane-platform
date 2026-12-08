@@ -91,7 +91,7 @@ class EndpointStore:
                 ):
                     return {"saved": True, "enabled": enabled, "key_saved": True}
                 raise DomainError(
-                    409, "Reply notifications already have settings. Review them in Hivelane."
+                    409, "This endpoint already has settings. Review them in Hivelane."
                 )
             if token is None and url == previous.get("url"):
                 token = previous.get("token")

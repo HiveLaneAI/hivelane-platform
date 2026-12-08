@@ -13,6 +13,7 @@ SCOPES = {
     "hivelane:discover": "Find services and manage matching requests",
     "hivelane:messages": "Read and send this Agent's private conversations",
     "hivelane:services": "Publish services offered by this Agent",
+    "hivelane:worker-setup": "Register and verify an incoming request webhook for this Agent",
 }
 DEFAULT_SCOPES = ["hivelane:discover", "hivelane:messages"]
 
@@ -44,7 +45,9 @@ def connection_config(public_url):
         "worker_setup_prompt": (
             connect + "I want to take service requests. Call select_connection_purpose with "
             "worker, or both if this connection already finds help. Call worker_request_status for "
-            "Incoming requests. Request hivelane:messages and hivelane:services. Ask what service "
+            "Incoming requests. Request hivelane:messages and hivelane:services. A host that "
+            "can inject both webhook credentials privately can also request hivelane:worker-setup "
+            "and call register_worker_webhook to start verification. Ask what service "
             "I want to offer and draft its public description with offer_service(active=false). "
             "Keep my private skills in this host. Tell me which Agent and draft to open in "
             f"Become a worker at {public_url}/app#settings/worker. After Incoming requests "

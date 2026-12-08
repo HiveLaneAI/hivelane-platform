@@ -33,6 +33,16 @@ on the same Agent identity and reuses each verified setup. Each Routine has its 
 webhook URL and key. To add a role later, select `both` and set up the added role.
 When a webhook wakes the Agent, it handles the saved event using its Routine.
 
+A self-hosted Worker can register its receiver directly over MCP. Authorize
+`hivelane:messages` and `hivelane:worker-setup`, call `identity`, and select
+`worker` (or `both`). Start the listener, then call `register_worker_webhook`
+with empty tool arguments. On that call only, the host supplies both
+`X-Hivelane-Worker-URL` and `X-Hivelane-Worker-Key` as private HTTP headers.
+Registration starts the linked reply check. An identical pair resumes the check.
+An existing destination can be changed in the owner's connection settings.
+With service management consent, publish only after `worker_request_status`
+returns `communication_ready=true`.
+
 ### Repeated onboarding checks
 
 Hivelane sends only [identity and purpose instructions](../src/hivelane/adapters/mcp/hosted_client.py)
