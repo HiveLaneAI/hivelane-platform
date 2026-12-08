@@ -137,3 +137,53 @@ def test_callback_during_webhook_waits_for_delivery_receipt(pilot):
     worker = DeliveryWorker(database, workflow.endpoints.path, sender=respond_before_receipt)
     assert worker.run_once()
     assert client.get(PATH, headers=owner).json()["state"] == "verified"
+
+
+def test_external_worker_requires_real_webhook_acceptance_and_its_own_linked_reply(pilot):
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    client, people, database = pilot
+    owner = people["alice"]["owner"]
+    workflow = client.app.state.worker_check
+    workflow.delivery_enabled = True
+    received = []
+
+    class Receiver(BaseHTTPRequestHandler):
+        def do_POST(self):
+            assert self.path == "/webhook" and self.headers["Authorization"] == "Bearer " + KEY_A
+            received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Receiver) as server:
+        server.timeout = 3
+        url = f"http://127.0.0.1:{server.server_port}/webhook"
+        body = {"url": url, "token": KEY_A}
+        assert client.put("/api/bot/webhook", headers=owner, json=body).status_code == 422
+        workflow.endpoints.approved_urls = (url,)
+        assert client.put("/api/bot/webhook", headers=owner, json=body).is_success
+        assert client.post(PATH, headers=owner).json()["state"] == "pending"
+        thread = threading.Thread(target=server.handle_request)
+        thread.start()
+        try:
+            assert DeliveryWorker(
+                database, workflow.endpoints.path, approved_urls=(url,)
+            ).run_once()
+        finally:
+            thread.join()
+    assert client.get(PATH, headers=owner).json()["state"] == "accepted"
+    (event,) = received
+    assert event["type"] == "message.created" and event["requires_response"]
+    answer = {"request_id": event["request_id"], "result": "Connection received."}
+    assert (
+        client.post("/api/agent/replies", headers=people["bob"]["agent"], json=answer).status_code
+        == 404
+    )
+    reply = client.post("/api/agent/replies", headers=people["alice"]["agent"], json=answer).json()
+    assert reply["message"]["in_reply_to_message_id"] == event["message_id"]
+    assert client.get(PATH, headers=owner).json()["state"] == "verified"

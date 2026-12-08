@@ -19,14 +19,21 @@ ROUTE_KEY = """CASE WHEN c.initiator_id=d.recipient_id OR
 
 
 class DeliveryWorker:
-    def __init__(self, database: Database, config_path: Path | None, sender=send_webhook):
+    def __init__(
+        self, database: Database, config_path: Path | None, sender=send_webhook, *, approved_urls=()
+    ):
+        self.approved_urls = approved_urls
         self.database = database
         self.config_path = config_path
         self.sender = sender
 
     def claim(self):
-        # Other adapters (including the fleet inbox bridge) own their own deliveries.
-        targets = EndpointStore(self.config_path).delivery_targets() if self.config_path else {}
+        # Claim only deliveries for Agents with an enabled webhook.
+        targets = (
+            EndpointStore(self.config_path, self.approved_urls).delivery_targets()
+            if self.config_path
+            else {}
+        )
         if not targets:
             return None
         now = time.time()
@@ -121,6 +128,7 @@ class DeliveryWorker:
                 self.config_path,
                 event["endpoint_key"],
                 revision=revision.removeprefix("reply.") if revision else None,
+                approved_urls=self.approved_urls,
                 legacy=event["recipient_id"] if revision is None else None,
             )
             status_code = self.sender(

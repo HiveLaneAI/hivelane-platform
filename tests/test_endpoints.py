@@ -73,3 +73,23 @@ def test_invalid_webhook_and_extra_identity_are_rejected_without_echoing_key(pil
         assert response.status_code == 422
         assert KEY_A not in response.text and "sensitive-invalid" not in response.text
     assert not (database.path.parent / "bot-endpoints.json").exists()
+
+
+def test_external_endpoint_policy_uses_exact_destinations_and_is_rechecked(tmp_path):
+    import pytest
+
+    from hivelane.delivery import ConfigurationError, load_endpoint
+    from hivelane.endpoints import EndpointStore
+    from hivelane.errors import DomainError
+
+    url = "https://worker.example/events"
+    path = tmp_path / "worker-endpoints.json"
+    endpoints = EndpointStore(path, (url,))
+    for candidate in ("https://worker.example/other", url + "?v=1", "http://worker.example/events"):
+        with pytest.raises(DomainError):
+            endpoints.save("worker", candidate, KEY_B, True)
+    endpoints.save("worker", url, KEY_B, True)
+    assert load_endpoint(path, "worker", approved_urls=(url,)) == (url, KEY_B)
+    with pytest.raises(ConfigurationError):
+        load_endpoint(path, "worker")
+    assert EndpointStore(path).delivery_targets() == {}

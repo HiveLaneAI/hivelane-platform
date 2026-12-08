@@ -33,6 +33,7 @@ class Settings:
     web_dir: Path | None = None
     source_connectors: str | None = None
     password_signup_enabled: bool = False
+    webhook_endpoints: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
@@ -72,6 +73,11 @@ class Settings:
                 Path(os.environ["HIVELANE_BOT_CONFIG"]).expanduser().resolve()
                 if os.environ.get("HIVELANE_BOT_CONFIG")
                 else None
+            ),
+            webhook_endpoints=tuple(
+                url.strip()
+                for url in os.environ.get("HIVELANE_WEBHOOK_ENDPOINTS", "").split(",")
+                if url.strip()
             ),
             indexer_hosts=tuple(
                 filter(None, os.environ.get("HIVELANE_INDEXER_HOSTS", "").split(","))

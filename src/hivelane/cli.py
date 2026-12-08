@@ -39,7 +39,7 @@ def main():
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         entries = json.loads(path.read_text()) if path.exists() else {}
         entries[args.agent_id] = {
-            "url": getpass.getpass("Grok Bot webhook URL (hidden): "),
+            "url": getpass.getpass("Worker webhook URL (hidden): "),
             "token": getpass.getpass("Webhook Bearer key (hidden): "),
             "enabled": True,
         }
@@ -48,7 +48,7 @@ def main():
             descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "w") as stream:
                 json.dump(entries, stream)
-            load_endpoint(temporary, args.agent_id)
+            load_endpoint(temporary, args.agent_id, approved_urls=settings.webhook_endpoints)
             os.replace(temporary, path)
         except ConfigurationError:
             parser.error(

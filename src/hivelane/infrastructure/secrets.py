@@ -11,7 +11,8 @@ from hivelane.errors import DomainError
 class EndpointStore:
     """Private, atomically replaced configuration for authorized endpoint operations."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, approved_urls=()):
+        self.approved_urls = approved_urls
         self.path = path
         self.lock = threading.Lock()
 
@@ -50,7 +51,7 @@ class EndpointStore:
         for key, entry in entries.items():
             try:
                 if entry.get("enabled") is True:
-                    validate_endpoint(entry)
+                    validate_endpoint(entry, self.approved_urls)
                     result[key] = key
                     reply_key = f"reply:{key}"
                     if not key.startswith("reply:") and reply_key not in entries:
@@ -64,7 +65,7 @@ class EndpointStore:
             entry = self._read().get(agent_id)
         try:
             if entry and entry.get("enabled") is True:
-                validate_endpoint(entry)
+                validate_endpoint(entry, self.approved_urls)
                 return entry.get("revision", "legacy")
         except (ConfigurationError, AttributeError):
             pass
@@ -90,13 +91,13 @@ class EndpointStore:
                 ):
                     return {"saved": True, "enabled": enabled, "key_saved": True}
                 raise DomainError(
-                    409, "Reply notifications already have settings. Review them in Hivelane."
+                    409, "This endpoint already has settings. Review them in Hivelane."
                 )
             if token is None and url == previous.get("url"):
                 token = previous.get("token")
             value = {"url": url, "token": token, "enabled": enabled}
             try:
-                validate_endpoint(value)
+                validate_endpoint(value, self.approved_urls)
             except ConfigurationError:
                 raise DomainError(
                     422, "A supported webhook URL and Bearer key are required"

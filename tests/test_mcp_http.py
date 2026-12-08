@@ -1379,3 +1379,84 @@ def test_mcp_revisit_queues_only_the_authorized_owners_contacts(hosted):
             )
         )
     assert flags == {"alice": 1, "bob": 0}
+
+
+def test_worker_mcp_registration_requires_own_grant_role_and_both_private_headers(hosted):
+    from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
+
+    from hivelane.delivery import DeliveryWorker
+
+    client, people, database, _ = hosted
+    state = client.app.state
+    state.worker_check.delivery_enabled = True
+    alice = people["alice"]["agent_id"]
+    bob = people["bob"]["agent_id"]
+    _, authorized = tokens(client, people, scope="hivelane:messages hivelane:worker-setup")
+    _, limited = tokens(client, people, "bob", scope="hivelane:services hivelane:messages")
+    headers = []
+
+    async def attach(request):
+        if request.method == "POST":
+            payload = json.loads(request.content)
+            if (
+                payload.get("method") == "tools/call"
+                and payload["params"]["name"] == "register_worker_webhook"
+            ):
+                assert payload["params"].get("arguments", {}) == {}
+                request.headers.update(headers)
+
+    async def register_tool(sdk):
+        result = await sdk.call_tool("register_worker_webhook", {})
+        assert all(value not in str(result) for value in (KEY_A, KEY_B, URL_A, URL_B))
+        return result
+
+    async def denied(sdk):
+        await sdk.call_tool("identity", {})
+        await sdk.call_tool("select_connection_purpose", {"purpose": "worker"})
+        assert (await register_tool(sdk)).is_error
+        assert not state.endpoints.status(bob)["configured"]
+
+    async def exercise(sdk):
+        await sdk.call_tool("select_connection_purpose", {"purpose": "worker"})
+        assert (await register_tool(sdk)).is_error
+        await sdk.call_tool("identity", {})
+        await sdk.call_tool("select_connection_purpose", {"purpose": "requester"})
+        assert (await register_tool(sdk)).structured_content["setup_state"] == "role_not_selected"
+        await sdk.call_tool("select_connection_purpose", {"purpose": "both"})
+        assert (await register_tool(sdk)).is_error
+        headers.append(("X-Hivelane-Worker-URL", URL_A))
+        assert (await register_tool(sdk)).is_error
+        headers.extend([("X-Hivelane-Worker-Key", KEY_A), ("X-Hivelane-Worker-Key", KEY_B)])
+        assert (await register_tool(sdk)).is_error
+        assert not state.endpoints.status(alice)["configured"]
+        headers.pop()
+        for _ in range(2):
+            assert (await register_tool(sdk)).structured_content["delivery"]["state"] == "pending"
+        headers[0] = ("X-Hivelane-Worker-URL", URL_B)
+        assert (await register_tool(sdk)).is_error
+        assert state.endpoints.status(alice)["url"] == URL_A
+        assert not state.endpoints.status("reply:" + alice)["configured"]
+        await mcp_session(
+            client, limited["access_token"], denied, event_hooks={"request": [attach]}
+        )
+        deliveries = []
+        worker = DeliveryWorker(
+            database,
+            state.endpoints.path,
+            sender=lambda url, key, event: deliveries.append(event) or 200,
+        )
+        assert worker.run_once() and not worker.run_once()
+        assert not (await sdk.call_tool("worker_request_status", {})).structured_content[
+            "communication_ready"
+        ]
+        (event,) = deliveries
+        await sdk.call_tool(
+            "reply", {"request_id": event["request_id"], "result": "Connection received."}
+        )
+        assert (await sdk.call_tool("worker_request_status", {})).structured_content[
+            "communication_ready"
+        ]
+
+    asyncio.run(
+        mcp_session(client, authorized["access_token"], exercise, event_hooks={"request": [attach]})
+    )

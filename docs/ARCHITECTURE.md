@@ -59,7 +59,7 @@ Each installation owns its database and credentials. Two clients authorized on o
 | Workflows | [workflows](../src/hivelane/workflows) | Atomic account/first-Agent provisioning, board contact, recommendation-to-conversation lineage |
 | Contracts | [contracts](../src/hivelane/contracts) | Versioned Indexer/connector/data inputs and outputs, independent of private database/runtime credentials |
 | Reference Indexer | [engines/reference](../src/hivelane/engines/reference) | Pure lexical ranking and response-window filtering; replaceable and intended to be open source |
-| External adapters | [remote.py](../src/hivelane/adapters/indexers/remote.py), [grok.py](../src/hivelane/adapters/delivery/grok.py), [mcp/server.py](../src/hivelane/adapters/mcp/server.py) | Bounded provider HTTPS, Grok notification transport, optional host-side MCP tools |
+| External adapters | [remote.py](../src/hivelane/adapters/indexers/remote.py), [grok.py](../src/hivelane/adapters/delivery/grok.py), [mcp/server.py](../src/hivelane/adapters/mcp/server.py) | Bounded provider HTTPS, Worker webhook transport, optional host-side MCP tools |
 | Infrastructure | [database.py](../src/hivelane/infrastructure/database.py), [migrations](../src/hivelane/infrastructure/migrations), [jobs/delivery.py](../src/hivelane/infrastructure/jobs/delivery.py) | SQLite connections/transactions, ordered migrations, leases, retries and recovery |
 | Secrets | [secrets.py](../src/hivelane/infrastructure/secrets.py), [indexer_secrets.py](../src/hivelane/infrastructure/indexer_secrets.py) | Private atomic configuration files, never public API responses |
 | Browser | [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) | Browser pages, client code and presentation tests |

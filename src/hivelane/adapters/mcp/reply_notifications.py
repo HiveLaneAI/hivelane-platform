@@ -144,11 +144,13 @@ def add_notification_tools(server, client):
             step = "Webhook delivery is unavailable on this server."
         elif not endpoint["configured"]:
             step = (
-                "Create or reuse a dedicated Incoming requests Routine for this Agent in "
-                "your host, using this MCP connection and routine_instructions. Give the owner "
-                "setup_url. In Become a worker select the matching Agent, enter that Routine's "
-                "URL and key together in Incoming requests, save, and send the test message. "
-                "Keep credentials out of chat. If your host cannot create Routines, say so."
+                "For a self-hosted Worker, start its webhook receiver at an approved URL. "
+                "For a Routine-based host, create or reuse a dedicated Incoming requests "
+                "Routine with this MCP connection and routine_instructions. Give the owner "
+                "setup_url. In Become a worker, select the matching Agent, save the URL and "
+                "key together in Incoming requests, and send the test message. A host with "
+                "hivelane:worker-setup can instead call register_worker_webhook with both "
+                "private headers to register and start verification. Keep credentials out of chat."
             )
         elif not endpoint["enabled"]:
             step = "The owner paused Incoming requests. Show setup_url to resume it."
@@ -186,6 +188,37 @@ def add_notification_tools(server, client):
             ),
         }
 
+    def private_endpoint(ctx, role):
+        request = ctx.request_context.request
+        urls = request.headers.getlist(f"x-hivelane-{role}-url") if request else []
+        keys = request.headers.getlist(f"x-hivelane-{role}-key") if request else []
+        missing = [
+            name
+            for name, values in (("Webhook URL", urls), ("Webhook key", keys))
+            if len(values) != 1 or not values[0]
+        ]
+        if missing:
+            raise ToolError("Supply one private request header for: " + ", ".join(missing))
+        return urls[0], keys[0]
+
+    @server.tool(structured_output=True)
+    @notification_errors()
+    def register_worker_webhook(ctx: Context) -> dict[str, Any]:
+        """Set up incoming requests after identity and role selection. The host supplies
+        X-Hivelane-Worker-URL and X-Hivelane-Worker-Key privately on this call only.
+        Registering the same endpoint resumes its linked reply check.
+        """
+        row = client.grant("hivelane:messages", "hivelane:worker-setup")
+        if row["identity_verified_at"] is None:
+            raise ToolError("Call identity before configuring incoming requests.")
+        if blocked := setup_gate(row, "worker"):
+            return blocked
+        url, key = private_endpoint(ctx, "worker")
+        agent = row["agent_id"]
+        state.endpoints.save(agent, url, key, True, create_only=True)
+        check = state.worker_check.check(agent, start=True, reuse_verified=True, on_save=True)
+        return {"agent_id": agent, "delivery": {k: v for k, v in check.items() if k != "reply"}}
+
     @server.tool(structured_output=True)
     @notification_errors()
     def register_reply_webhook(ctx: Context) -> dict[str, Any]:
@@ -195,19 +228,8 @@ def add_notification_tools(server, client):
         Existing settings can be reused. Changes to them require the owner's settings page.
         """
         agent = managed_reply_grant()["agent_id"]
-        request = ctx.request_context.request
-        urls = request.headers.getlist("x-hivelane-reply-url") if request else []
-        keys = request.headers.getlist("x-hivelane-reply-key") if request else []
-        missing = [
-            name
-            for name, values in (("Webhook URL", urls), ("Webhook key", keys))
-            if len(values) != 1 or not values[0]
-        ]
-        if missing:
-            raise ToolError("Supply one private request header for: " + ", ".join(missing))
-        return state.worker_check.save_reply_webhook(
-            agent, urls[0], keys[0], True, create_only=True
-        )
+        url, key = private_endpoint(ctx, "reply")
+        return state.worker_check.save_reply_webhook(agent, url, key, True, create_only=True)
 
     @server.tool(structured_output=True)
     @notification_errors()
