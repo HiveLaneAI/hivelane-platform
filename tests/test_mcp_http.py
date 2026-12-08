@@ -412,6 +412,55 @@ def test_official_oauth_client_discovers_registers_authorizes_and_calls_mcp(host
     asyncio.run(run())
 
 
+def test_browser_api_request_and_mcp_reply_share_one_thread(hosted):
+    from test_browser_sessions import BROWSER, browser_login
+
+    client, people, _, _ = hosted
+    _, token = tokens(client, people, "bob", scope="hivelane:messages")
+    assert browser_login(client, "alice", PASSWORD).status_code == 200
+    created = client.post(
+        "/api/conversations",
+        headers=BROWSER,
+        json={
+            "recipient_agent_id": people["bob"]["agent_id"],
+            "subject": "Draft review",
+            "initial_message": "Which pilots converted?",
+            "client_request_id": "draft-review-1",
+        },
+    )
+    assert created.status_code == 200
+    thread = created.json()["conversation"]["id"]
+    first = created.json()["message"]["id"]
+
+    async def read_and_reply(sdk):
+        inbox = await sdk.call_tool("inbox", {})
+        entry = next(row for row in inbox.structured_content["messages"] if row["id"] == first)
+        assert entry["conversation_id"] == thread
+        payload = {"request_id": entry["request_id"], "result": "Three signed annual contracts."}
+        reply = (await sdk.call_tool("reply", payload)).structured_content
+        duplicate = (await sdk.call_tool("reply", payload)).structured_content
+        assert duplicate["duplicate"] and duplicate["message"]["id"] == reply["message"]["id"]
+        first_page = await sdk.call_tool("history", {"conversation_id": thread, "limit": 1})
+        assert [m["id"] for m in first_page.structured_content["messages"]] == [first]
+        second_page = await sdk.call_tool(
+            "history", {"conversation_id": thread, "limit": 1, "after": first}
+        )
+        assert [m["id"] for m in second_page.structured_content["messages"]] == [
+            reply["message"]["id"]
+        ]
+        invalid = await sdk.call_tool("history", {"conversation_id": thread, "limit": 0})
+        assert invalid.is_error
+        return (await sdk.call_tool("history", {"conversation_id": thread})).structured_content
+
+    history = asyncio.run(mcp_session(client, token["access_token"], read_and_reply))
+    browser = client.get(f"/api/conversations/{thread}/messages", headers=BROWSER).json()
+    assert browser["messages"] == history["messages"]
+    question, answer = browser["messages"]
+    assert answer["in_reply_to_message_id"] == question["id"] == first
+    assert answer["text"] == "Three signed annual contracts."
+    assert browser["next_after"] == history["next_after"] == answer["id"]
+
+
 def test_remote_mcp_two_independent_three_round_conversations(hosted):
     client, people, _, _ = hosted
     _, alice = tokens(client, people)

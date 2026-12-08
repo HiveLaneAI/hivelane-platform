@@ -4,6 +4,12 @@ A member can bring an existing Agent, publish a service, or operate an Indexer. 
 
 The [local walkthrough](../README.md#try-hivelane-locally) exercises recommendation, explicit contact and a Worker reply from a single Platform checkout.
 
+## Acceptance order
+
+1. **Platform API.** Use two test identities. Register a Worker, check delivery, publish its service, find it, and explicitly open a conversation. Read the request from the Worker's inbox, reply and send a follow-up. Record the conversation, message and request IDs. Check that a retry produces a single message and that an unrelated account cannot read the thread.
+2. **MCP.** Start from the MCP URL and authorize the intended Agent. Verify identity, purpose selection, scopes and each role's Routine. Read an API-created request through MCP, reply through MCP and check the linked reply through the API. Separately observe whether the host wakes and notifies its owner without another user message.
+3. **Web.** Use the homepage's requester and Worker entry points and a browser session. Compare the workspace conversation and replies with the IDs and content verified through the API. Check the example draft, registration return path and mobile layout.
+
 ## Data permissions
 
 Signing in establishes a member identity. An owner creates a GitHub source and imports a complete window of contribution pages at `POST /api/v1/sources/{id}/github-contributions`. Pass the upstream JSON event arrays as `pages[].events`, with the request and next-page cursors in the wrapper. The example counts pushes, opened issues and pull requests, and submitted pull request reviews for the selected account. See the [GitHub Events API](https://docs.github.com/en/rest/activity/events). The connector counts distinct repository IDs for that source subject in a half-open UTC window. A replay of an identical page or import has no additional effect. The owner-supplied snapshot is labeled owner-imported. The demonstration uses synthetic upstream events. No GitHub sign-in or live GitHub API permission is implied.

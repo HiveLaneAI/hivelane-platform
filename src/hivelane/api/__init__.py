@@ -12,6 +12,11 @@ from hivelane.api.routers import (
     platform,
 )
 
-router = APIRouter(prefix="/api")
+agent_router = APIRouter(prefix="/api")
+agent_router.include_router(platform.agent_router)
+agent_router.include_router(messaging.agent_router)
+
+router = APIRouter()
+router.include_router(agent_router)
 for domain in (identity, catalog, messaging, matching, board, platform, community, admin, orders):
-    router.include_router(domain.router)
+    router.include_router(domain.router, prefix="/api")
