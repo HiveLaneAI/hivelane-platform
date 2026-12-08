@@ -2,7 +2,7 @@
 
 ## Runtime shape
 
-One Python/FastAPI application owns platform state in SQLite. Indexers can run as independent provider services. Service Agents execute outside the API process. The browser and optional stdio/HTTP MCP adapters use the same domain services. Remote MCP resolves an OAuth-authorized Agent per request; the existing owner/API credential flow stays separate.
+One Python/FastAPI application owns platform state in SQLite. Indexers can run as independent provider services. Service Agents execute outside the API process. The browser and stdio MCP client call the public HTTP API. For matching, service publication and messaging, hosted MCP dispatches to the same FastAPI routes in process. Those routes validate inputs and call the same application services. The MCP adapter resolves its OAuth grant on each operation and checks the scopes for the selected endpoint. Interactive identity, role selection and Routine setup belong to the MCP connection. The owner's web settings and the Routine tools use the same endpoint store and linked-reply verification workflow.
 
 ```text
 Browser / existing Agent / optional stdio or OAuth HTTP MCP

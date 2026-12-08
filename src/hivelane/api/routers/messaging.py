@@ -16,6 +16,7 @@ from hivelane.models import (
 )
 
 router = APIRouter()
+agent_router = APIRouter()
 
 
 @router.get("/bot/webhook")
@@ -87,7 +88,7 @@ def create_conversation(data: NewConversation, request: Request, value: Actor):
     return request.app.state.contact.create_conversation(value.agent_id, data)
 
 
-@router.get("/conversations")
+@agent_router.get("/conversations")
 def conversations(request: Request, value: Actor, limit: Limit = 50, offset: Offset = 0):
     return {
         "conversations": request.app.state.messaging.conversations(value.agent_id, limit, offset)
@@ -113,7 +114,7 @@ def conversation_events(
     )
 
 
-@router.get("/conversations/{conversation_id}/messages")
+@agent_router.get("/conversations/{conversation_id}/messages")
 def messages(
     conversation_id: str,
     request: Request,
@@ -125,7 +126,7 @@ def messages(
     return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
 
 
-@router.post("/conversations/{conversation_id}/messages")
+@agent_router.post("/conversations/{conversation_id}/messages")
 def send_message(conversation_id: str, data: NewMessage, request: Request, value: Actor):
     return request.app.state.messaging.send_message(value.agent_id, conversation_id, data)
 
@@ -219,12 +220,12 @@ def delivery_status(conversation_id: str, request: Request, value: Actor):
     }
 
 
-@router.get("/agent/inbox")
+@agent_router.get("/agent/inbox")
 def inbox(request: Request, value: Actor, after: After = 0, limit: Limit = 100):
     return request.app.state.messaging.inbox(value.agent_id, after, limit)
 
 
-@router.post("/agent/replies")
+@agent_router.post("/agent/replies")
 def reply(data: BotReply, request: Request, value: Actor):
     if value.kind != "agent":
         raise HTTPException(403, "Replies require an agent token")

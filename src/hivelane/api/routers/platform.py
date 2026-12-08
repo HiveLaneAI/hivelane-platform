@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 
 from hivelane.adapters.github_contributions import ContributionImport
 from hivelane.api.browser_session import BrowserClient, session_result
@@ -17,6 +17,7 @@ from hivelane.contracts.indexer_v1 import EngineCreate, EngineVersion, MatchStar
 from hivelane.models import Input, NewConversation, ShortText, Username
 
 router = APIRouter(prefix="/v1")
+agent_router = APIRouter(prefix="/v1")
 
 
 class SelectAgent(Input):
@@ -86,36 +87,24 @@ def services(request: Request, value: SignedIn):
     return {"services": request.app.state.catalog.services(owner_id=value.account_id)}
 
 
-@router.post("/services")
-def create_service(
-    data: ServiceOffering,
-    request: Request,
-    value: Actor,
-    credentials: Credentials,
-    verify_delivery: bool = False,
-):
-    check = (
-        request.app.state.worker_check.require_publication
-        if credentials.scheme == "session" or verify_delivery
-        else None
-    )
+def check_publication_delivery(credentials: Credentials, verify_delivery: bool = False):
+    return credentials.scheme == "session" or verify_delivery
+
+
+CheckDelivery = Annotated[bool, Depends(check_publication_delivery)]
+
+
+@agent_router.post("/services")
+def create_service(data: ServiceOffering, request: Request, value: Actor, verify: CheckDelivery):
+    check = request.app.state.worker_check.require_publication if verify else None
     return request.app.state.catalog.save_service(value.agent_id, data, publication_check=check)
 
 
-@router.put("/services/{service_id}")
+@agent_router.put("/services/{service_id}")
 def save_service(
-    service_id: str,
-    data: ServiceOffering,
-    request: Request,
-    value: Actor,
-    credentials: Credentials,
-    verify_delivery: bool = False,
+    service_id: str, data: ServiceOffering, request: Request, value: Actor, verify: CheckDelivery
 ):
-    check = (
-        request.app.state.worker_check.require_publication
-        if credentials.scheme == "session" or verify_delivery
-        else None
-    )
+    check = request.app.state.worker_check.require_publication if verify else None
     return request.app.state.catalog.save_service(
         value.agent_id, data, service_id, publication_check=check
     )
@@ -182,7 +171,7 @@ def data_view(engine_id: str, request: Request, value: Actor):
     return request.app.state.data.view(value.account_id, value.agent_id, engine_id)
 
 
-@router.get("/indexers")
+@agent_router.get("/indexers")
 def indexers(request: Request, value: SignedIn):
     return {
         "indexers": request.app.state.indexers.list(
@@ -225,17 +214,17 @@ def engine_diagnostics(engine_id: str, request: Request, value: AccountOwner):
     return {"invocations": request.app.state.indexers.diagnostics(value.account_id, engine_id)}
 
 
-@router.post("/matching/sessions")
+@agent_router.post("/matching/sessions")
 def start_matching(data: MatchStart, request: Request, value: Actor):
     return request.app.state.platform_matching.start(value, data)
 
 
-@router.get("/matching/sessions/{session_id}")
+@agent_router.get("/matching/sessions/{session_id}")
 def get_matching(session_id: str, request: Request, value: Actor):
     return request.app.state.platform_matching.get(value, session_id)
 
 
-@router.post("/matching/sessions/{session_id}/turns")
+@agent_router.post("/matching/sessions/{session_id}/turns")
 def matching_turn(session_id: str, data: MatchTurn, request: Request, value: Actor):
     from hivelane.errors import DomainError
 
@@ -244,7 +233,7 @@ def matching_turn(session_id: str, data: MatchTurn, request: Request, value: Act
     return request.app.state.platform_matching.invoke(value, session_id, data.client_key, data.text)
 
 
-@router.post("/matching/sessions/{session_id}/contacts")
+@agent_router.post("/matching/sessions/{session_id}/contacts")
 def contact(session_id: str, data: Contact, request: Request, value: Actor):
     return request.app.state.platform_contact.create(
         value, session_id, data.invocation_id, data.conversation

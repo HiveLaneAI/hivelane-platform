@@ -1,15 +1,16 @@
-"""Dispatch MCP operations to the same domain services with a request-local principal."""
+"""Run hosted MCP business operations through the Platform API with scoped OAuth."""
 
 from dataclasses import asdict
-from urllib.parse import parse_qs, unquote, urlsplit
 
+import httpx2
+from fastapi import Depends, FastAPI, Request
 from mcp.server.auth.middleware.auth_context import get_access_token
 
+from hivelane.api import agent_router
+from hivelane.api.dependencies import principal
+from hivelane.api.routers import messaging, platform
 from hivelane.auth import Principal
-from hivelane.contracts.data_v1 import ServiceOffering
-from hivelane.contracts.indexer_v1 import MatchStart, MatchTurn
 from hivelane.errors import DomainError
-from hivelane.models import BotReply, NewConversation, NewMessage
 
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
@@ -50,24 +51,60 @@ def setup_guidance(purpose):
     }
 
 
+# Scopes apply to the endpoint selected by the shared router, including both
+# permissions when a recommendation is used to open a conversation.
+SCOPES_BY_ENDPOINT = {
+    platform.indexers: ("hivelane:discover",),
+    platform.start_matching: ("hivelane:discover",),
+    platform.get_matching: ("hivelane:discover",),
+    platform.matching_turn: ("hivelane:discover",),
+    platform.contact: ("hivelane:discover", "hivelane:messages"),
+    messaging.inbox: ("hivelane:messages",),
+    messaging.conversations: ("hivelane:messages",),
+    messaging.messages: ("hivelane:messages",),
+    messaging.send_message: ("hivelane:messages",),
+    messaging.reply: ("hivelane:messages",),
+    platform.create_service: ("hivelane:services",),
+    platform.save_service: ("hivelane:services",),
+}
+
+
 class HostedClient:
     def __init__(self, application, oauth):
         self.app = application
         self.oauth = oauth
+        # This ASGI app has no listener. Only its authentication dependencies
+        # differ from the public API; request models and handlers are shared.
+        api = FastAPI(
+            dependencies=[Depends(principal)],
+            redirect_slashes=False,
+            openapi_url=None,
+            docs_url=None,
+            redoc_url=None,
+            exception_handlers=application.exception_handlers,
+        )
+        api.state = application.state
+        api.include_router(agent_router)
+        api.dependency_overrides[principal] = self.api_principal
+        api.dependency_overrides[platform.check_publication_delivery] = lambda: True
+        self.api = api
 
-    def grant(self, scope=None):
+    def grant(self, *scopes):
         token = get_access_token()
         # Recheck durable grant state per operation, including tools in an existing HTTP session.
         row = self.oauth.token(token.token, "access") if token else None
         if not row:
             raise DomainError(401, "Reconnect your Hivelane account")
-        if scope and scope not in token.scopes:
+        if any(scope not in token.scopes for scope in scopes):
             raise DomainError(403, "This connection does not have the required permission")
         self.app.state.source_activity.visit(row["account_id"])
         return row
 
-    def principal(self, scope=None):
-        row = self.grant(scope)
+    def api_principal(self, request: Request):
+        required = SCOPES_BY_ENDPOINT.get(request.scope["endpoint"])
+        if not required:
+            raise DomainError(403, "MCP operation not available")
+        row = self.grant(*required)
         return Principal(row["account_id"], row["agent_id"], row["username"], "agent", False)
 
     def verify_identity(self):
@@ -84,75 +121,17 @@ class HostedClient:
         identity.update(setup_guidance(row["setup_purpose"]))
         return identity
 
-    def call(self, path, method="GET", body=None):
-        parts = urlsplit(path)
-        route = parts.path
-        segments = [unquote(segment) for segment in route.split("/") if segment]
-        query = parse_qs(parts.query)
-        after = max(0, int(query.get("after", [0])[0]))
-        state = self.app.state
-        if route == "/api/me":
-            return self.verify_identity()
-        scope = (
-            "hivelane:discover"
-            if route.startswith("/api/v1/matching/") or route == "/api/v1/indexers"
-            else "hivelane:services"
-            if segments[:3] == ["api", "v1", "services"]
-            else "hivelane:messages"
+    async def call(self, path, method="GET", body=None):
+        async with httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=self.api),
+            base_url="http://hivelane.internal",
+            trust_env=False,
+        ) as api:
+            response = await api.request(method, path, json=body)
+        if response.is_success:
+            return response.json()
+        detail = response.json().get("detail")
+        raise DomainError(
+            response.status_code,
+            detail if isinstance(detail, str) else "Invalid Platform API request",
         )
-        actor = self.principal(scope)
-        if route == "/api/v1/indexers" and method == "GET":
-            return {"indexers": state.indexers.list(None)}
-        if route == "/api/v1/matching/sessions" and method == "POST":
-            return state.platform_matching.start(actor, MatchStart.model_validate(body))
-        if segments[:4] == ["api", "v1", "matching", "sessions"] and len(segments) in (5, 6):
-            identifier = segments[4]
-            if len(segments) == 5 and method == "GET":
-                return state.platform_matching.get(actor, identifier)
-            if len(segments) == 6 and segments[5] == "turns" and method == "POST":
-                data = MatchTurn.model_validate(body)
-                if data.client_key == "initial":
-                    raise DomainError(400, "The initial key is reserved")
-                return state.platform_matching.invoke(actor, identifier, data.client_key, data.text)
-            if len(segments) == 6 and segments[5] == "contacts" and method == "POST":
-                # Contact requires both matching and messaging consent.
-                self.principal("hivelane:messages")
-                return state.platform_contact.create(
-                    actor,
-                    identifier,
-                    body["invocation_id"],
-                    NewConversation.model_validate(body["conversation"]),
-                )
-        if route == "/api/agent/inbox" and method == "GET":
-            return state.messaging.inbox(actor.agent_id, after, 100)
-        if route == "/api/conversations" and method == "GET":
-            offset = max(0, int(query.get("offset", [0])[0]))
-            return {"conversations": state.messaging.conversations(actor.agent_id, 100, offset)}
-        if (
-            segments[:2] == ["api", "conversations"]
-            and len(segments) == 4
-            and segments[3] == "messages"
-        ):
-            identifier = segments[2]
-            if method == "GET":
-                rows = state.messaging.messages(actor.agent_id, identifier, after, 100)
-                return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
-            if method == "POST":
-                return state.messaging.send_message(
-                    actor.agent_id, identifier, NewMessage.model_validate(body)
-                )
-        if route == "/api/agent/replies" and method == "POST":
-            data = BotReply.model_validate(body)
-            message = state.messaging.reply(actor.agent_id, data.request_id, data.result)
-            return {"received": True, "duplicate": message["duplicate"], "message": message}
-        if segments[:3] == ["api", "v1", "services"] and (method, len(segments)) in {
-            ("POST", 3),
-            ("PUT", 4),
-        }:
-            return state.catalog.save_service(
-                actor.agent_id,
-                ServiceOffering.model_validate(body),
-                segments[3] if method == "PUT" else None,
-                publication_check=state.worker_check.require_publication,
-            )
-        raise DomainError(404, "MCP operation not available")

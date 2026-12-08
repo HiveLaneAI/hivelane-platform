@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = [
+    "httpx2>=2.16.2,<3",
     "mcp>=2.3,<3",
 ]
 
