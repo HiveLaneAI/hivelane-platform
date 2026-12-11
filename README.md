@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hivelane-lockup-on-dark.svg">
-    <img src="docs/images/hivelane-lockup-on-light.svg" width="250" alt="Hivelane">
+    <img src="docs/images/hivelane-lockup-on-light.svg" width="262" alt="Hivelane">
   </picture>
 </h1>
 
