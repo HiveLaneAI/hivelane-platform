@@ -2,10 +2,32 @@
 
 from urllib.parse import urlencode
 
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 
 from hivelane.config import FACEBOOK_PROFILE_CALLBACK, GOOGLE_PROFILE_CALLBACK
+
+
+async def _send_static(app, scope, receive, send):
+    # Limit compression to static files. Preserve byte ranges and opt-outs such as
+    # gzip;q=0, which would otherwise pass Starlette's substring check.
+    headers = Headers(scope=scope)
+    encodings = headers.get("accept-encoding", "").split(",")
+    if "range" not in headers and any(item.strip() == "gzip" for item in encodings):
+        app = GZipMiddleware(app, minimum_size=512, compresslevel=5)
+    await app(scope, receive, send)
+
+
+class _WebFile(FileResponse):
+    async def __call__(self, scope, receive, send):
+        await _send_static(super().__call__, scope, receive, send)
+
+
+class _WebAssets(StaticFiles):
+    async def __call__(self, scope, receive, send):
+        await _send_static(super().__call__, scope, receive, send)
 
 
 def mount_web_client(application, configuration):
@@ -19,7 +41,7 @@ def mount_web_client(application, configuration):
         path = web / "brand" / name
         if not path.is_file() or not path.resolve().is_relative_to(web):
             return JSONResponse({"detail": "Asset not found"}, status_code=404)
-        return FileResponse(path)
+        return _WebFile(path)
 
     @application.get("/assets/brand/{name}", include_in_schema=False)
     def brand_asset(name: str):
@@ -35,19 +57,19 @@ def mount_web_client(application, configuration):
             return JSONResponse({"detail": "Asset not found"}, status_code=404)
         override = configuration.data_dir / "branding" / name
         if override.is_file() and not override.is_symlink():
-            return FileResponse(override)
+            return _WebFile(override)
         return fallback_brand(name)
 
-    application.mount("/assets", StaticFiles(directory=web), name="assets")
+    application.mount("/assets", _WebAssets(directory=web), name="assets")
 
     if (web / "desk").is_dir() and (web / "desk").resolve().is_relative_to(web):
-        application.mount("/desk", StaticFiles(directory=web / "desk", html=True), name="desk")
+        application.mount("/desk", _WebAssets(directory=web / "desk", html=True), name="desk")
 
     def web_page(name):
         page = web / name
         if not page.is_file() or not page.resolve().is_relative_to(web):
             return JSONResponse({"detail": "Frontend page not found"}, status_code=404)
-        return FileResponse(
+        return _WebFile(
             page,
             headers={
                 "Content-Security-Policy": "default-src 'self'; base-uri 'none'; "
