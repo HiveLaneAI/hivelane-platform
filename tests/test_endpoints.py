@@ -93,3 +93,32 @@ def test_external_endpoint_policy_uses_exact_destinations_and_is_rechecked(tmp_p
     with pytest.raises(ConfigurationError):
         load_endpoint(path, "worker")
     assert EndpointStore(path).delivery_targets() == {}
+
+
+def test_worker_link_cannot_follow_another_tabs_active_agent(pilot):
+    from test_browser_sessions import BROWSER, browser_login
+
+    client, people, _ = pilot
+    client.base_url = "https://testserver"
+    assert browser_login(client).is_success
+    first = people["alice"]["agent_id"]
+    second = client.post(
+        "/api/v1/identity/agents", headers=BROWSER, json={"name": "Another Agent"}
+    ).json()["id"]
+    url = "/api/bot/webhook"
+    target = {"agent_id": first}
+    payload = {"url": URL_A, "token": KEY_A, "enabled": True}
+    assert client.put(url, headers=BROWSER, params=target, json=payload).is_success
+    assert client.post(
+        "/api/v1/identity/active-agent", headers=BROWSER, json={"agent_id": second}
+    ).is_success
+    for path, method in (("", "GET"), ("", "PUT"), ("/check", "GET"), ("/check", "POST")):
+        response = client.request(
+            method,
+            url + path,
+            params=target,
+            headers=BROWSER,
+            json=payload if method == "PUT" else None,
+        )
+        assert response.status_code == 409 and URL_A not in response.text
+    assert not client.get(url, headers=BROWSER).json()["configured"]

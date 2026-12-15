@@ -34,26 +34,31 @@ class Catalog:
             )
 
     def create_agent(self, account_id, data, operator_kind="community"):
-        identifier = str(uuid4())
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
-            if (
-                data.organization_id
-                and not c.execute(
-                    "SELECT 1 FROM organization_members WHERE account_id=? AND organization_id=?",
-                    (account_id, data.organization_id),
-                ).fetchone()
-            ):
-                raise DomainError(403, "Organization membership required")
-            c.execute(
-                "INSERT INTO agents(id,account_id,name,organization_id,operator_kind) "
-                "VALUES (?,?,?,?,?)",
-                (identifier, account_id, data.name, data.organization_id, operator_kind),
-            )
-            c.execute(
-                "UPDATE accounts SET default_agent_id=COALESCE(default_agent_id,?) WHERE id=?",
-                (identifier, account_id),
-            )
+            return self.insert_agent(c, account_id, data, operator_kind)
+
+    @staticmethod
+    def insert_agent(c, account_id, data, operator_kind="community"):
+        """Create an Agent within the caller's transaction, including during OAuth consent."""
+        identifier = str(uuid4())
+        if (
+            data.organization_id
+            and not c.execute(
+                "SELECT 1 FROM organization_members WHERE account_id=? AND organization_id=?",
+                (account_id, data.organization_id),
+            ).fetchone()
+        ):
+            raise DomainError(403, "Organization membership required")
+        c.execute(
+            "INSERT INTO agents(id,account_id,name,organization_id,operator_kind) "
+            "VALUES (?,?,?,?,?)",
+            (identifier, account_id, data.name, data.organization_id, operator_kind),
+        )
+        c.execute(
+            "UPDATE accounts SET default_agent_id=COALESCE(default_agent_id,?) WHERE id=?",
+            (identifier, account_id),
+        )
         return {"id": identifier, "name": data.name, "operator_kind": operator_kind}
 
     def save_service(self, agent_id, data, service_id=None, *, publication_check=None):

@@ -1,8 +1,11 @@
 """Optional authenticated Streamable HTTP MCP and its browser consent boundary."""
 
 import html
+import json
+import re
 import secrets
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Request
@@ -23,7 +26,12 @@ from hivelane.api.browser_session import BrowserClient
 from hivelane.api.dependencies import AccountOwner, Credentials
 from hivelane.errors import DomainError
 from hivelane.models import Input, Login, ShortText
-from hivelane.modules.authorization.oauth import DEFAULT_SCOPES, SCOPES, OAuthStore
+from hivelane.modules.authorization.oauth import (
+    SCOPES,
+    SUPPORTED_SCOPES,
+    OAuthStore,
+    purpose_options,
+)
 from hivelane.security import token_digest
 
 from .hosted_client import IDENTITY_ENTRY, ONBOARDING, HostedClient
@@ -53,8 +61,11 @@ class BrowserLogin(BrowserRequest, Login):
 
 class Consent(BrowserRequest):
     agent_id: ShortText | None = None
+    new_agent_name: ShortText | None = None
+    purpose: Literal["requester", "worker", "both"] | None = None
     allow: bool
     manage_reply_notifications: bool = False
+    manage_worker_notifications: bool | None = None
 
 
 def cookie_name(ticket):
@@ -69,7 +80,7 @@ def install(application, database, configuration):
     registration = ClientRegistrationOptions(
         enabled=True,
         valid_scopes=list(SCOPES),
-        default_scopes=DEFAULT_SCOPES,
+        default_scopes=SUPPORTED_SCOPES,
         client_secret_expiry_seconds=90 * 86400,
     )
     auth = AuthSettings(
@@ -128,18 +139,22 @@ def install(application, database, configuration):
             "{{SIGN_IN_URL}}": "/sign-in?"
             + urlencode({"return_to": f"/oauth/consent?request={ticket}"}),
             "{{CLIENT_NAME}}": data["client"].get("client_name") or "MCP client",
-            "{{REPLY_OPTION}}": "" if "hivelane:messages" in data["params"]["scopes"] else "hidden",
+            "{{GRANTS}}": json.dumps(purpose_options(data["params"]["scopes"])),
             "{{REDIRECT_HOST}}": urlsplit(data["params"]["redirect_uri"]).netloc,
             "{{SCOPES}}": "".join(
-                "<li>" + html.escape(SCOPES[scope]) + "</li>" for scope in data["params"]["scopes"]
+                f'<li data-scope="{scope}">{html.escape(SCOPES[scope])}</li>'
+                for scope in data["params"]["scopes"]
             ),
         }
         page = (WEB / "consent.html").read_text()
-        for placeholder, value in replacements.items():
-            page = page.replace(
-                placeholder,
-                value if placeholder == "{{SCOPES}}" else html.escape(value, quote=True),
-            )
+
+        # A client display name may itself contain a template marker.
+        def render(match):
+            key = match[0]
+            value = replacements[key]
+            return value if key == "{{SCOPES}}" else html.escape(value, quote=True)
+
+        page = re.sub(r"{{[A-Z_]+}}", render, page)
         response = HTMLResponse(page, headers=SECURE_HEADERS)
         response.set_cookie(
             cookie_name(ticket),
@@ -171,7 +186,10 @@ def install(application, database, configuration):
             cookie,
             data.agent_id,
             data.allow,
+            new_agent_name=data.new_agent_name,
+            purpose=data.purpose,
             manage_reply_notifications=data.manage_reply_notifications,
+            manage_worker_notifications=data.manage_worker_notifications,
         )
         redirect_uri = result.pop("redirect_uri")
         response = JSONResponse(
@@ -212,9 +230,8 @@ def install(application, database, configuration):
     application.include_router(router)
     application.mount("/oauth/assets", StaticFiles(directory=WEB), name="oauth-assets")
     metadata = build_metadata(base, None, registration, RevocationOptions(enabled=True))
-    # Generic hosts use either discovery document to choose their initial scopes.
-    # Worker hosts can still explicitly register and request the publication scope.
-    metadata.scopes_supported = DEFAULT_SCOPES
+    # DCR and both discovery documents must advertise the same scope ceiling.
+    metadata.scopes_supported = SUPPORTED_SCOPES
     metadata.token_endpoint_auth_methods_supported = ["none", "client_secret_post"]
     metadata.revocation_endpoint_auth_methods_supported = ["none", "client_secret_post"]
     authenticator = HashedClientAuthenticator(provider)
@@ -288,7 +305,7 @@ def install(application, database, configuration):
         create_protected_resource_routes(
             resource_url=auth.resource_server_url,
             authorization_servers=[auth.issuer_url],
-            scopes_supported=DEFAULT_SCOPES,
+            scopes_supported=SUPPORTED_SCOPES,
         )
     )
     application.mount("/", http_app, name="remote-mcp")
