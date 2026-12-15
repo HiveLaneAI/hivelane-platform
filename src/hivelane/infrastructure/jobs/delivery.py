@@ -9,13 +9,11 @@ from uuid import uuid4
 from hivelane.adapters.delivery.grok import ConfigurationError, load_endpoint, send_webhook
 from hivelane.db import Database
 from hivelane.infrastructure.secrets import EndpointStore
-from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID, attachment_metadata
+from hivelane.modules.messaging.repository import attachment_metadata, delivery_binding
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
-ROUTE_KEY = """CASE WHEN c.initiator_id=d.recipient_id OR
-  (c.initiator_id=? AND c.client_request_id GLOB 'reply.*')
-  THEN 'reply:'||d.recipient_id ELSE d.recipient_id END"""
+MAX_QUEUE_AGE = 24 * 60 * 60
 
 
 class DeliveryWorker:
@@ -28,70 +26,50 @@ class DeliveryWorker:
         self.sender = sender
 
     def claim(self):
-        # Claim only deliveries for Agents with an enabled webhook.
-        targets = (
-            EndpointStore(self.config_path, self.approved_urls).delivery_targets()
-            if self.config_path
-            else {}
-        )
-        if not targets:
+        if self.config_path is None:
             return None
         now = time.time()
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            reply_grants = {
-                f"reply:{row[0]}"
-                for row in connection.execute(
-                    """SELECT DISTINCT o.agent_id FROM oauth_grants o
-                       JOIN agents a ON a.id=o.agent_id AND a.active=1
-                       JOIN json_each(o.scopes) s
-                       WHERE o.revoked_at IS NULL AND s.value='hivelane:messages'"""
+            routes = None
+            # Bound the work per write transaction even after a large route change.
+            rows = connection.execute(
+                """SELECT d.*,m.conversation_id,m.text,m.requires_response,
+                       m.in_reply_to_message_id,c.initiator_id,c.client_request_id
+                       FROM deliveries d JOIN messages m ON m.id=d.message_id
+                       JOIN conversations c ON c.id=m.conversation_id
+                       WHERE (d.status='pending' AND d.next_attempt_at<=?)
+                          OR (d.status='in_flight' AND d.lease_until<?)
+                       ORDER BY d.created_at,d.message_id LIMIT 100""",
+                (now, now),
+            ).fetchall()
+            for row in rows:
+                if row["status"] == "in_flight":
+                    connection.execute(
+                        """UPDATE delivery_attempts SET finished_at=?,error='lease_expired'
+                           WHERE id=? AND finished_at IS NULL""",
+                        (now, row["lease_token"]),
+                    )
+                if routes is None:
+                    routes = EndpointStore(self.config_path, self.approved_urls).delivery_routes()
+                current = delivery_binding(connection, routes, row, row["recipient_id"])
+                bound = (row["endpoint_key"], row["endpoint_revision"], row["reply_grant"])
+                if row["worker_started_at"] is not None or row["worker_failed_at"] is not None:
+                    status, reason = "failed", "receipt_missing_after_progress"
+                elif row["attempts"] >= MAX_ATTEMPTS:
+                    status, reason = "failed", "attempts_exhausted"
+                elif now - row["created_at"] >= MAX_QUEUE_AGE:
+                    status, reason = "expired", "queue_timeout"
+                elif current != bound:
+                    status, reason = "expired", "route_changed"
+                else:
+                    break
+                connection.execute(
+                    """UPDATE deliveries SET status=?,last_error=?,lease_until=NULL,lease_token=NULL
+                       WHERE id=?""",
+                    (status, reason, row["id"]),
                 )
-            }
-            setup_only = [
-                key
-                for key, endpoint in targets.items()
-                if key == endpoint and key.startswith("reply:") and key not in reply_grants
-            ]
-            placeholders = ",".join("?" for _ in targets)
-            eligible = f"({ROUTE_KEY}) IN ({placeholders})"
-            route_args = (CONNECTION_CHECK_AGENT_ID, *targets)
-            if setup_only:
-                # Only synthetic checks can use a dedicated reply endpoint before OAuth.
-                unbound = ",".join("?" for _ in setup_only)
-                eligible += f" AND (c.initiator_id=? OR ({ROUTE_KEY}) NOT IN ({unbound}))"
-                route_args += (CONNECTION_CHECK_AGENT_ID, CONNECTION_CHECK_AGENT_ID, *setup_only)
-            target_ids = f"""SELECT d.id FROM deliveries d JOIN messages m ON m.id=d.message_id
-                JOIN conversations c ON c.id=m.conversation_id
-                WHERE {eligible}"""
-            # Crashes use up an attempt too; never retry a potentially accepted run forever.
-            connection.execute(
-                f"""UPDATE delivery_attempts SET finished_at=?,error='lease_expired'
-                   WHERE finished_at IS NULL AND id IN
-                   (SELECT lease_token FROM deliveries
-                    WHERE status='in_flight' AND lease_until<?
-                    AND id IN ({target_ids}))""",
-                (now, now, *route_args),
-            )
-            connection.execute(
-                f"""UPDATE deliveries SET status='failed',last_error='attempts_exhausted'
-                   WHERE status IN ('pending','in_flight') AND attempts>=?
-                   AND (status='pending' OR lease_until<?)
-                   AND id IN ({target_ids})""",
-                (MAX_ATTEMPTS, now, *route_args),
-            )
-            row = connection.execute(
-                f"""SELECT d.*,m.conversation_id,m.text,m.requires_response,
-                   m.in_reply_to_message_id,c.initiator_id,c.client_request_id,
-                   ({ROUTE_KEY}) AS endpoint_key FROM deliveries d
-                   JOIN messages m ON m.id=d.message_id
-                   JOIN conversations c ON c.id=m.conversation_id WHERE d.attempts<?
-                   AND {eligible} AND
-                   ((d.status='pending' AND d.next_attempt_at<=?) OR
-                    (d.status='in_flight' AND d.lease_until<?)) ORDER BY d.created_at LIMIT 1""",
-                (CONNECTION_CHECK_AGENT_ID, MAX_ATTEMPTS, *route_args, now, now),
-            ).fetchone()
-            if row is None:
+            else:
                 return None
             event = dict(row)
             event["attachments"] = attachment_metadata(
@@ -119,17 +97,11 @@ class DeliveryWorker:
         status_code = None
         error = None
         try:
-            revision = (
-                event["client_request_id"].split(":", 1)[0]
-                if event["initiator_id"] == CONNECTION_CHECK_AGENT_ID
-                else None
-            )
             url, token = load_endpoint(
                 self.config_path,
                 event["endpoint_key"],
-                revision=revision.removeprefix("reply.") if revision else None,
+                revision=event["endpoint_revision"],
                 approved_urls=self.approved_urls,
-                legacy=event["recipient_id"] if revision is None else None,
             )
             status_code = self.sender(
                 url,
@@ -169,10 +141,15 @@ class DeliveryWorker:
             )
             # A fast callback may already have set 'replied'; do not overwrite it.
             connection.execute(
-                """UPDATE deliveries SET status=?,http_status=?,last_error=?,next_attempt_at=?,
+                """UPDATE deliveries SET
+                   status=CASE WHEN ?='pending' AND (worker_started_at IS NOT NULL
+                               OR worker_failed_at IS NOT NULL)
+                               THEN 'failed' ELSE ? END,
+                   http_status=?,last_error=?,next_attempt_at=?,
                    lease_until=NULL,lease_token=NULL WHERE id=? AND status='in_flight'
                    AND lease_token=?""",
                 (
+                    status,
                     status,
                     status_code,
                     error,

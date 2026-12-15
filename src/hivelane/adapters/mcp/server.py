@@ -3,7 +3,7 @@
 import os
 from functools import partial
 from inspect import iscoroutinefunction
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from mcp.server import MCPServer
@@ -144,6 +144,25 @@ def create_server(client, *, onboarding="", identity_description=None, **options
             {"text": text, "client_message_id": client_message_id},
         )
         return {**result, "task_guidance": "Reuse client_message_id when retrying this follow-up."}
+
+    @server.tool(structured_output=True)
+    async def delivery_status(conversation_id: str) -> dict[str, Any]:
+        """Check webhook delivery and Worker progress. Only a linked reply completes a request."""
+        return await call("/api/conversations/" + quote(conversation_id, safe="") + "/deliveries")
+
+    @server.tool(structured_output=True)
+    async def report_progress(
+        request_id: str,
+        status: Literal["running", "failed"],
+        reason: Literal["worker_error", "interrupted", "context_error", "declined"] | None = None,
+    ) -> dict[str, Any]:
+        """For an incoming webhook request, report running before work or failed with a reason.
+        Use reply for the result. Do not report progress on notifications."""
+        return await call(
+            "/api/agent/progress",
+            "POST",
+            {"request_id": request_id, "status": status, "reason": reason},
+        )
 
     @server.tool(structured_output=True)
     async def reply(request_id: str, result: str) -> dict[str, Any]:

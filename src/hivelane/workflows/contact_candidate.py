@@ -10,7 +10,8 @@ from hivelane.modules.messaging.service import Messaging, message_dict
 
 
 class ContactCandidate:
-    def __init__(self, database: Database):
+    def __init__(self, database: Database, endpoints=None):
+        self.messaging = Messaging(database, endpoints)
         self.database = database
 
     def create_conversation(self, agent_id: str, data: NewConversation, connection=None) -> dict:
@@ -66,7 +67,7 @@ class ContactCandidate:
                 ),
             )
             conversation = Messaging.conversation_for(connection, conversation_id, agent_id)
-            message = Messaging.insert_message(
+            message = self.messaging.repository.insert_message(
                 connection,
                 conversation,
                 agent_id,

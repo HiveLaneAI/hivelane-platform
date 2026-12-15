@@ -88,11 +88,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.google_import = GoogleImport(database, google)
     application.state.google_signin = GoogleSignIn(database, google)
     application.state.operations = Operations(database)
-    application.state.store = Store(database)
+    application.state.endpoints = EndpointStore(
+        configuration.bot_config or configuration.data_dir / "bot-endpoints.json",
+        configuration.webhook_endpoints,
+    )
+    application.state.store = Store(database, application.state.endpoints)
     application.state.discovery = Discovery(database)
     application.state.catalog = application.state.store.catalog
     application.state.messaging = application.state.store.messaging
-    application.state.attachments = Attachments(database)
+    application.state.attachments = Attachments(database, application.state.endpoints)
     application.state.contact = application.state.store.contact
     application.state.matching = application.state.discovery.matching
     application.state.board = application.state.discovery.board
@@ -121,10 +125,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.orders = Orders(database)
     application.state.evaluation = EvaluationService(database)
     application.state.settings = configuration
-    application.state.endpoints = EndpointStore(
-        configuration.bot_config or configuration.data_dir / "bot-endpoints.json",
-        configuration.webhook_endpoints,
-    )
     application.state.worker_check = WorkerConnectionCheck(
         database, application.state.endpoints, configuration.delivery_enabled
     )

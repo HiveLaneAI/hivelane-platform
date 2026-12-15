@@ -7,6 +7,50 @@ from hivelane.models import NewMessage
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
 
 
+def delivery_binding(connection, routes, conversation, recipient):
+    check = conversation["initiator_id"] == CONNECTION_CHECK_AGENT_ID
+    reply = recipient == conversation["initiator_id"] or (
+        check and conversation["client_request_id"].startswith("reply.")
+    )
+    route = routes.get(f"reply:{recipient}" if reply else recipient)
+    if not route:
+        return None
+    key, revision = route.key, route.revision
+    if check:
+        expected = conversation["client_request_id"].split(":", 1)[0].removeprefix("reply.")
+        return (key, revision, None) if expected == route.check_revision else None
+    if not connection.execute(
+        "SELECT 1 FROM agents WHERE id=? AND active=1", (recipient,)
+    ).fetchone():
+        return None
+    if not key.startswith("reply:"):
+        return key, revision, None
+    grant = connection.execute(
+        """SELECT o.id FROM oauth_grants o JOIN json_each(o.scopes) s
+        WHERE o.agent_id=? AND o.revoked_at IS NULL AND s.value='hivelane:messages'
+        ORDER BY o.created_at,o.id LIMIT 1""",
+        (recipient,),
+    ).fetchone()
+    return (key, revision, grant[0]) if grant else None
+
+
+def receipt(row):
+    data = dict(row)
+    if not data["requires_response"]:
+        state = "not_required"
+    elif data.get("status", data.get("delivery_status")) == "replied":
+        state = "replied"
+    elif data["worker_failed_at"] is not None:
+        state = "failed"
+    elif data["worker_started_at"] is not None:
+        state = "running"
+    else:
+        state = "unreported"
+    data["execution_status"] = state
+    data["requires_response"] = bool(data["requires_response"])
+    return data
+
+
 def attachment_metadata(connection, message_id: int, conversation_id: str) -> list:
     return [
         {
@@ -32,7 +76,8 @@ def message_dict(row, connection=None):
 
 
 class MessagingRepository:
-    def __init__(self, database):
+    def __init__(self, database, endpoints=None):
+        self.endpoints = endpoints
         self.database = database
 
     @staticmethod
@@ -45,8 +90,8 @@ class MessagingRepository:
             raise DomainError(404, "Conversation not found")
         return row
 
-    @staticmethod
     def insert_message(
+        self,
         connection,
         conversation,
         sender_id: str,
@@ -112,10 +157,25 @@ class MessagingRepository:
                 ),
             )
         if recipient != CONNECTION_CHECK_AGENT_ID:
+            # Capture the intended route in the same transaction as the message.
+            # A later setup must never opt an old conversation into automatic delivery.
+            try:
+                routes = self.endpoints.delivery_routes() if self.endpoints else {}
+            except DomainError:
+                routes = {}
+            binding = delivery_binding(connection, routes, conversation, recipient)
             connection.execute(
-                """INSERT INTO deliveries(id,message_id,recipient_id,next_attempt_at,created_at)
-                   VALUES(?,?,?,?,?)""",
-                (str(uuid4()), cursor.lastrowid, recipient, now, now),
+                """INSERT INTO deliveries(id,message_id,recipient_id,next_attempt_at,created_at,
+                   status,endpoint_key,endpoint_revision,reply_grant) VALUES(?,?,?,?,?,?,?,?,?)""",
+                (
+                    str(uuid4()),
+                    cursor.lastrowid,
+                    recipient,
+                    now,
+                    now,
+                    "pending" if binding else "inbox_only",
+                    *(binding or (None, None, None)),
+                ),
             )
         return {
             **message_dict(
@@ -179,9 +239,10 @@ class MessagingRepository:
     def inbox(self, agent_id: str, after: int, limit: int) -> dict:
         with self.database.connect() as connection:
             rows = [
-                message_dict(row, connection)
+                message_dict(receipt(row), connection)
                 for row in connection.execute(
-                    """SELECT m.*,d.id AS request_id,d.status AS delivery_status FROM messages m
+                    """SELECT m.*,d.id AS request_id,d.status AS delivery_status,
+                   d.worker_started_at,d.worker_failed_at,d.failure_code FROM messages m
                    JOIN deliveries d ON d.message_id=m.id WHERE d.recipient_id=? AND m.id>?
                    ORDER BY m.id LIMIT ?""",
                     (agent_id, after, limit),
@@ -193,10 +254,13 @@ class MessagingRepository:
         with self.database.connect() as connection:
             self.conversation_for(connection, conversation_id, agent_id)
             return [
-                dict(row)
+                receipt(row)
                 for row in connection.execute(
                     """SELECT d.id,d.message_id,d.recipient_id,d.status,d.attempts,d.last_error,
-                   d.http_status,d.next_attempt_at FROM deliveries d
+                   d.http_status,d.next_attempt_at,m.requires_response,d.worker_started_at,
+                   d.worker_failed_at,d.failure_code,
+                   (SELECT id FROM messages WHERE in_reply_to_message_id=m.id) AS reply_message_id
+                   FROM deliveries d
                    JOIN messages m ON m.id=d.message_id WHERE m.conversation_id=?
                    ORDER BY m.id""",
                     (conversation_id,),

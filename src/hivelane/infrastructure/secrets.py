@@ -3,9 +3,21 @@ import os
 import secrets
 import threading
 from pathlib import Path
+from typing import NamedTuple
 
-from hivelane.adapters.delivery.grok import ConfigurationError, validate_endpoint
+from hivelane.adapters.delivery.grok import (
+    ConfigurationError,
+    delivery_revision,
+    endpoint_revision,
+    validate_endpoint,
+)
 from hivelane.errors import DomainError
+
+
+class DeliveryRoute(NamedTuple):
+    key: str
+    revision: str
+    check_revision: str
 
 
 class EndpointStore:
@@ -44,7 +56,10 @@ class EndpointStore:
         }
 
     def delivery_targets(self) -> dict[str, str]:
-        """Map delivery roles to enabled endpoints, preserving legacy reply routing."""
+        return {key: route.key for key, route in self.delivery_routes().items()}
+
+    def delivery_routes(self) -> dict[str, DeliveryRoute]:
+        """Snapshot enabled routes without exposing credentials."""
         with self.lock:
             entries = self._read()
         result = {}
@@ -52,10 +67,12 @@ class EndpointStore:
             try:
                 if entry.get("enabled") is True:
                     validate_endpoint(entry, self.approved_urls)
-                    result[key] = key
+                    result[key] = DeliveryRoute(
+                        key, delivery_revision(entry), endpoint_revision(entry)
+                    )
                     reply_key = f"reply:{key}"
                     if not key.startswith("reply:") and reply_key not in entries:
-                        result[reply_key] = key
+                        result[reply_key] = result[key]
             except (ConfigurationError, AttributeError):
                 continue
         return result
@@ -66,7 +83,7 @@ class EndpointStore:
         try:
             if entry and entry.get("enabled") is True:
                 validate_endpoint(entry, self.approved_urls)
-                return entry.get("revision", "legacy")
+                return endpoint_revision(entry)
         except (ConfigurationError, AttributeError):
             pass
         return None
@@ -103,8 +120,8 @@ class EndpointStore:
                     422, "A supported webhook URL and Bearer key are required"
                 ) from None
             value["revision"] = (
-                previous.get("revision", "legacy")
-                if all(previous.get(key) == value[key] for key in ("url", "token"))
+                endpoint_revision(previous)
+                if all(previous.get(key) == value[key] for key in ("url", "token", "enabled"))
                 else secrets.token_hex(12)
             )
             entries[agent_id] = value

@@ -1,3 +1,5 @@
+import time
+
 from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
@@ -6,9 +8,9 @@ from hivelane.modules.messaging.repository import message_dict as message_dict
 
 
 class Messaging:
-    def __init__(self, database: Database):
+    def __init__(self, database: Database, endpoints=None):
         self.database = database
-        self.repository = MessagingRepository(database)
+        self.repository = MessagingRepository(database, endpoints)
 
     def send_message(self, agent_id: str, conversation_id: str, data: NewMessage) -> dict:
         if data.client_message_id.startswith(("reply:", "initial:")):
@@ -16,7 +18,44 @@ class Messaging:
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             conversation = self.conversation_for(connection, conversation_id, agent_id)
-            return self.insert_message(connection, conversation, agent_id, data)
+            return self.repository.insert_message(connection, conversation, agent_id, data)
+
+    def progress(self, agent_id, report):
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            event = c.execute(
+                """SELECT d.status,d.attempts,d.worker_started_at,d.worker_failed_at,d.failure_code,
+                   m.requires_response FROM deliveries d JOIN messages m ON m.id=d.message_id
+                   WHERE d.id=? AND d.recipient_id=?""",
+                (report.request_id, agent_id),
+            ).fetchone()
+            if event is None:
+                raise DomainError(404, "Event not found")
+            if (
+                not event["requires_response"]
+                or not event["attempts"]
+                or event["status"] == "replied"
+            ):
+                raise DomainError(409, "This event cannot receive Worker progress")
+            failed = report.status == "failed"
+            if failed != bool(report.reason):
+                raise DomainError(422, "Provide a reason only for a failed turn")
+            if event["worker_failed_at"] is not None and report.reason != event["failure_code"]:
+                raise DomainError(409, "This Worker turn has already failed")
+            now = time.time()
+            c.execute(
+                """UPDATE deliveries SET worker_started_at=COALESCE(worker_started_at,?),
+                   worker_failed_at=COALESCE(worker_failed_at,?),failure_code=?,
+                   status=CASE WHEN status='pending' THEN 'failed' ELSE status END
+                   WHERE id=?""",
+                (
+                    None if failed else now,
+                    now if failed else None,
+                    report.reason,
+                    report.request_id,
+                ),
+            )
+            return {"request_id": report.request_id, "execution_status": report.status}
 
     def reply(self, agent_id: str, request_id: str, result: str) -> dict:
         with self.database.connect() as connection:
@@ -36,7 +75,7 @@ class Messaging:
                     "This is a result notification. Send a new question explicitly to follow up.",
                 )
             conversation = self.conversation_for(connection, event["conversation_id"], agent_id)
-            message = self.insert_message(
+            message = self.repository.insert_message(
                 connection,
                 conversation,
                 agent_id,
@@ -56,7 +95,6 @@ class Messaging:
             return message
 
     conversation_for = staticmethod(MessagingRepository.conversation_for)
-    insert_message = staticmethod(MessagingRepository.insert_message)
 
     def conversations(self, *args):
         return self.repository.conversations(*args)

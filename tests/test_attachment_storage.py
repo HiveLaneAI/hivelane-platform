@@ -7,7 +7,6 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.infrastructure import migrations
 from hivelane.infrastructure.attachment_files import FILE_CHUNK_BYTES, AttachmentFiles
-from hivelane.models import NewConversation
 from hivelane.modules.messaging.attachments import Attachments
 from hivelane.store import Store
 
@@ -20,17 +19,24 @@ def test_schema_6_blob_survives_upgrade_with_same_identity_and_bytes(tmp_path, m
     store = Store(database)
     a = store.create_account("blob-a", "synthetic-password", "A")
     b = store.create_account("blob-b", "synthetic-password", "B")
-    conversation = store.create_conversation(
-        a["agent_id"],
-        NewConversation(
-            recipient_agent_id=b["agent_id"],
-            subject="Existing attachment",
-            initial_message="Saved before upgrade",
-            client_request_id="legacy-file",
-        ),
-    )
-    cid = conversation["conversation"]["id"]
-    mid = conversation["message"]["id"]
+    # Seed historical rows with their original schema, independently of current writes.
+    cid, mid = "legacy-thread", 7
+    with database.connect() as c:
+        c.execute(
+            """INSERT INTO conversations(id,initiator_id,recipient_id,subject,
+            client_request_id,created_at) VALUES(?,?,?,'Existing attachment','legacy-file',1)""",
+            (cid, a["agent_id"], b["agent_id"]),
+        )
+        c.execute(
+            """INSERT INTO messages(id,conversation_id,sender_id,text,client_message_id,
+            requires_response,created_at) VALUES(?,?,?,'Saved before upgrade','legacy',1,1)""",
+            (mid, cid, a["agent_id"]),
+        )
+        c.execute(
+            """INSERT INTO deliveries(id,message_id,recipient_id,next_attempt_at,created_at)
+            VALUES('legacy',?,?,1,1)""",
+            (mid, b["agent_id"]),
+        )
     content = b"Existing version-6 private file bytes"
     with database.connect() as c:
         c.execute(
