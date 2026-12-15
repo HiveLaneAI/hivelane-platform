@@ -839,7 +839,12 @@ def test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply(h
 
         def visible():
             rows = client.get("/api/v1/services", headers=people["bob"]["owner"]).json()["services"]
-            return any(row["id"] == service_id for row in rows)
+            listed = any(row["id"] == service_id for row in rows)
+            directory = "/api/v1/directory/services"
+            anonymous = client.get(directory).json()["services"]
+            assert client.get(directory, headers=BROWSER).json()["services"] == anonymous
+            assert any(row["id"] == service_id for row in anonymous) == listed
+            return listed
 
         assert not visible()
         assert client.put(
@@ -875,6 +880,8 @@ def test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply(h
 
         await mcp_session(client, other["access_token"], foreign_edit)
         assert visible()
+        withdrawn = await sdk.call_tool("offer_service", {**publish, "active": False})
+        assert not withdrawn.is_error and not visible()
 
     asyncio.run(mcp_session(client, token["access_token"], onboard))
 

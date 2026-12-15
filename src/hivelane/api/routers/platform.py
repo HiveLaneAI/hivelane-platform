@@ -82,6 +82,13 @@ def member(organization_id: str, data: Member, request: Request, value: AccountO
     return request.app.state.auth.add_member(value.account_id, organization_id, data.username)
 
 
+@router.get("/directory/services")
+def directory_services(request: Request, response: Response):
+    """The same published listings for every viewer, independent of credentials."""
+    response.headers["Cache-Control"] = "no-store"
+    return {"services": request.app.state.catalog.directory()}
+
+
 @router.get("/services")
 def services(request: Request, value: SignedIn):
     return {"services": request.app.state.catalog.services(owner_id=value.account_id)}

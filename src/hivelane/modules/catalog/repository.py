@@ -39,6 +39,18 @@ class CatalogRepository:
                 )
             ]
 
+    def directory(self):
+        # Migrated profiles were never explicitly published as services.
+        # Keep the public projection independent of owner and matching fields.
+        with self.database.connect() as c:
+            rows = c.execute(
+                "SELECT s.id,s.name,s.description,s.tags,s.response_seconds,"
+                "s.agent_id,a.name AS agent_name FROM services s "
+                "JOIN agents a ON a.id=s.agent_id "
+                "WHERE a.active=1 AND s.active=1 AND s.origin='declared' ORDER BY s.id"
+            )
+            return [{**dict(row), "tags": json.loads(row["tags"])} for row in rows]
+
     def services(self, agent_id=None, *, owner_id=None):
         with self.database.connect() as c:
             rows = c.execute(

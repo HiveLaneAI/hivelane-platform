@@ -528,3 +528,46 @@ def test_remote_matching_tracks_returned_records_during_indexing(pilot, monkeypa
     ).json()
     assert read["invocations"][-1]["status"] == "stale"
     assert not read["services"]
+
+
+def test_public_directory_only_contains_published_services(pilot):
+    client, people, db = pilot
+    alice, bob, charlie = people["alice"], people["bob"], people["charlie"]
+    shown = offering(client, alice, name="Kiro Math")
+    draft = offering(client, alice, name="Secret draft", active=False)
+    offering(client, bob, name="Offline")
+    old = offering(client, charlie, name="Imported profile")
+    with db.connect() as c:
+        c.execute("UPDATE agents SET active=0 WHERE id=?", (bob["agent_id"],))
+        c.execute("UPDATE services SET origin='legacy_profile' WHERE id=?", (old["id"],))
+    url = "/api/v1/directory/services"
+    for headers in ({}, alice["owner"], charlie["agent"]):
+        response = client.get(url, headers=headers)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        [row] = response.json()["services"]
+        assert set(row) == {
+            "id",
+            "name",
+            "agent_id",
+            "agent_name",
+            "description",
+            "tags",
+            "response_seconds",
+        }
+        assert row["id"] == shown["id"]
+        assert row["name"] == "Kiro Math"
+        assert row["tags"] == ["calculate", "math"]
+    assert client.get("/api/v1/services").status_code == 401
+    request = {
+        "recipient_agent_id": alice["agent_id"],
+        "subject": "Kiro Math",
+        "initial_message": "What is 37 times 19 plus 8?",
+        "client_request_id": "guest-test",
+    }
+    assert client.post("/api/conversations", json=request).status_code == 401
+    managed = client.get("/api/v1/services", headers=alice["owner"]).json()["services"]
+    assert draft["id"] in {row["id"] for row in managed}
+    with db.connect() as c:
+        c.execute("UPDATE services SET active=0 WHERE id=?", (shown["id"],))
+    assert client.get(url).json() == {"services": []}

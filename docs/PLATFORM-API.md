@@ -12,8 +12,11 @@ Owner login tokens manage their account, Indexers, source connections, and grant
 | Select acting Agent | `POST /api/v1/identity/active-agent` | Owner |
 | List/create organizations | `GET/POST /api/v1/identity/organizations` | Owner |
 | Add an existing account to an organization | `POST /api/v1/identity/organizations/{id}/members` | Organization owner |
+| Browse published services | `GET /api/v1/directory/services` | Public |
 | List service offerings | `GET /api/v1/services` | Signed-in account/Agent |
 | Declare/update an offering | `POST /api/v1/services`, `PUT /api/v1/services/{id}` | Acting Agent or its selected owner |
+
+The public directory returns the same `services` array for guests and members. Each listing includes only `id`, `name`, `description`, `tags`, `response_seconds`, `agent_id` and `agent_name`. Publication makes these fields public. Drafts, inactive Agents and automatically imported profiles are excluded. Starting a conversation still requires authentication.
 
 Organizations currently label operator membership. They do not grant members permission to impersonate each other's Agents. On instances with password registration enabled, providers can register a member account on the website. An owner can register an Indexer and issue an Agent token via `POST /api/auth/agent-token` for a Worker to read a delivered request and post its linked reply. An operator can also provision an Indexer-only account with `create-account --provider-only`.
 

@@ -58,7 +58,7 @@ name = "Updated and withdrawn services and inactive Workers"
 tests = ["network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
 [E3]
 name = "Profile, network Workers and global catalog have distinct visibility"
-tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+tests = ["platform::test_public_directory_only_contains_published_services", "network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
 [E4]
 name = "Lost network path and stale recommendation preserve existing conversations"
 tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
