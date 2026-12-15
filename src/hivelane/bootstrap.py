@@ -14,7 +14,7 @@ from fastapi.responses import (
 from hivelane.adapters.facebook_profile import FacebookProfile
 from hivelane.adapters.google_people import GooglePeople
 from hivelane.adapters.indexers.remote import RemoteEngine
-from hivelane.adapters.web_client import mount_web_client
+from hivelane.adapters.web_client import apply_cache_policy, mount_web_client
 from hivelane.api import router
 from hivelane.auth import Auth
 from hivelane.config import Settings
@@ -193,10 +193,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if origin and origin not in allowed_origins:
             return JSONResponse(
-                status_code=403, content={"detail": "Cross-site requests are not allowed"}
+                status_code=403,
+                content={"detail": "Cross-site requests are not allowed"},
+                headers={"Cache-Control": "no-store"},
             )
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
+        apply_cache_policy(request, response)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         if request.url.path not in {
