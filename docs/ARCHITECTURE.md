@@ -84,7 +84,7 @@ The owner-operated runner dispatches MCP source reads through the [enabled conne
 1. Matching stores the original query, chosen published version, constraints and remote-disclosure consent.
 2. It saves an invocation before doing network work. The reference engine runs locally; a third party receives a bounded HTTPS request with an authorized snapshot.
 3. An engine returns clarification, recommendations or no match. Clarification answers become separate turns in the same matching session.
-4. The platform checks candidate/service/evidence IDs, uniqueness and response constraints. It rechecks engine and data availability after the call. Changed grants/catalog data invalidate stale results.
+4. The platform checks candidate/service/evidence IDs, uniqueness and response constraints. After matching, when reading a result and before opening a conversation, the platform checks the Indexer, all returned Agents and services, and the entire authorized evidence set, including grant revisions. Unrelated catalog updates leave a recommendation usable. Results with no candidates and older full-directory snapshots still require an unchanged view.
 5. A chooses a candidate and writes its own first message. `PlatformContact` rechecks the current snapshot under a writer lock, then saves contact lineage with the conversation/message/outbox in one transaction.
 6. Matching does not control task decomposition/execution and never contacts a candidate automatically.
 

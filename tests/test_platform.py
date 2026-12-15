@@ -485,3 +485,46 @@ def test_revoking_and_regranting_evidence_does_not_revalidate_old_snapshot(pilot
     ).json()
     assert current["invocations"][-1]["status"] == "stale"
     assert current["invocations"][-1]["result"] is None
+
+
+def test_remote_matching_tracks_returned_records_during_indexing(pilot, monkeypatch):
+    from hivelane.engines.reference.engine import ReferenceEngine
+
+    client, people, _ = pilot
+    alice, bob = people["alice"], people["bob"]
+    service = offering(client, bob)
+    identifier = engine(client, bob)
+    remote = client.app.state.indexers.remote
+    monkeypatch.setattr(remote, "match", lambda e, t, r: ReferenceEngine().match(r))
+    publish(client, bob, identifier)
+
+    def change_directory(endpoint, token, request):
+        result = ReferenceEngine().match(request)
+        # A new offer from the same Worker was never part of the result.
+        offering(client, bob, name="Editing", description="Edit audio", tags=["audio"])
+        return result
+
+    monkeypatch.setattr(remote, "match", change_directory)
+    matched = start(client, alice, engine_id=identifier, allow_remote=True)
+    invocation = matched["invocations"][-1]
+    assert invocation["status"] == "completed"
+    assert [s["id"] for s in matched["services"]] == [service["id"]]
+
+    def change_offer(endpoint, token, request):
+        result = ReferenceEngine().match(request)
+        update = {k: service[k] for k in ("name", "description", "tags", "response_seconds")}
+        update["description"] = "Changed while the Indexer was working"
+        client.put(
+            "/api/v1/services/" + service["id"], headers=bob["agent"], json=update
+        ).raise_for_status()
+        return result
+
+    monkeypatch.setattr(remote, "match", change_offer)
+    changed = start(client, alice, key="changed-offer", engine_id=identifier, allow_remote=True)
+    assert changed["invocations"][-1]["status"] == "failed"
+    assert changed["invocations"][-1]["result"] is None
+    read = client.get(
+        "/api/v1/matching/sessions/" + matched["session"]["id"], headers=alice["agent"]
+    ).json()
+    assert read["invocations"][-1]["status"] == "stale"
+    assert not read["services"]
