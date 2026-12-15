@@ -1,5 +1,6 @@
 """Optional same-origin hosting for a separately supplied browser client."""
 
+import re
 from urllib.parse import urlencode
 
 from fastapi.middleware.gzip import GZipMiddleware
@@ -28,6 +29,29 @@ class _WebFile(FileResponse):
 class _WebAssets(StaticFiles):
     async def __call__(self, scope, receive, send):
         await _send_static(super().__call__, scope, receive, send)
+
+
+# A build publishes a separate directory for each immutable module graph.
+# Require a successful static response. A URL suffix or query alone is insufficient.
+_IMMUTABLE_PATH = re.compile(
+    r"/assets/immutable/[0-9a-f]{64}/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+\.(?:js|css|woff2)"
+)
+
+
+def apply_cache_policy(request, response):
+    response.headers["Cache-Control"] = "no-store"
+    if (
+        isinstance(request.scope.get("endpoint"), _WebAssets)
+        and request.method in {"GET", "HEAD"}
+        and response.status_code in {200, 304}
+        and "set-cookie" not in response.headers
+        and _IMMUTABLE_PATH.fullmatch(request.url.path)
+    ):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        # GZipMiddleware only adds Vary to the compressed representation.
+        vary = response.headers.get("Vary", "").lower().split(",")
+        if "accept-encoding" not in (field.strip() for field in vary):
+            response.headers.add_vary_header("Accept-Encoding")
 
 
 def mount_web_client(application, configuration):

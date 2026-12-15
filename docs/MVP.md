@@ -28,6 +28,16 @@ Free credits are a separate unit. A sufficient balance can pay for a delivered i
 
 Run the release rehearsal in the README. Unit tests exercise duplicate callbacks, acceptance, reversals, independent grants, multiple Indexers, direct conversations, and upgrades preserving accounts, grants and messages.
 
+## Browser asset caching
+
+The optional web adapter serves published JavaScript, CSS and WOFF2 files under
+`/assets/immutable/<64 lowercase SHA-256 hex digits>/` with one year of public
+immutable caching. Use a fresh directory for each distinct set of asset bytes
+and paths. Never overwrite files under a published digest. Keep HTML, account
+responses, APIs, MCP and mutable brand overrides outside this directory.
+They retain `no-store`. An unversioned file with a query string also retains
+`no-store`. The Reference Web build generates the directory after customization.
+
 ## Member accounts and discoverability
 
 Public pages declare a 96-pixel square PNG favicon that an operator can override. Both favicon assets are served without `X-Robots-Tag: noindex` so
