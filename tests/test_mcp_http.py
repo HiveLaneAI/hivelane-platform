@@ -134,9 +134,11 @@ def exchange(client, registration, code, verifier, **extra):
     return client.post("/token", data={**data, **extra})
 
 
-def tokens(client, people, username="alice", scope="hivelane:discover hivelane:messages"):
+def tokens(
+    client, people, username="alice", scope="hivelane:discover hivelane:messages", **consent
+):
     registration = register(client, scope=scope)
-    code, verifier = approve(client, people, username, registration, scope)
+    code, verifier = approve(client, people, username, registration, scope, **consent)
     response = exchange(client, registration, code, verifier)
     assert response.status_code == 200, response.text
     return registration, response.json()
@@ -171,7 +173,12 @@ def test_metadata_pkce_audience_code_replay_and_hashed_credentials(hosted):
         == metadata["scopes_supported"]
         == registration["scope"].split()
     )
-    assert "hivelane:services" not in metadata["scopes_supported"]
+    assert set(metadata["scopes_supported"]) == {
+        "hivelane:discover",
+        "hivelane:messages",
+        "hivelane:services",
+        "hivelane:worker-setup",
+    }
     code, verifier = approve(client, people, "alice", registration)
     assert exchange(client, registration, code, "wrong-verifier").status_code == 400
     assert (
@@ -378,6 +385,7 @@ def test_official_oauth_client_discovers_registers_authorizes_and_calls_mcp(host
                 **browser,
                 "allow": True,
                 "agent_id": people["alice"]["agent_id"],
+                "purpose": "requester",
             },
         )
         assert approved.status_code == 200
@@ -407,7 +415,9 @@ def test_official_oauth_client_discovers_registers_authorizes_and_calls_mcp(host
                 result = await sdk.call_tool("identity", {})
                 assert not result.is_error
                 assert result.structured_content["agent_id"] == people["alice"]["agent_id"]
+                assert result.structured_content["setup_purpose"] == "requester"
         assert storage.token.access_token
+        assert set(storage.token.scope.split()) == {"hivelane:discover", "hivelane:messages"}
 
     asyncio.run(run())
 
@@ -793,6 +803,7 @@ def test_consent_uses_the_signed_in_browser_owner(hosted):
                 **browser,
                 "allow": True,
                 "agent_id": people["alice"]["agent_id"],
+                "purpose": "requester",
             },
         ).status_code
         == 200
@@ -827,6 +838,9 @@ def test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply(h
         assert "worker_request_status" in choice.structured_content["next_step"]
         status = (await sdk.call_tool("worker_request_status", {})).structured_content
         assert not status["configured"] and not status["communication_ready"]
+        assert status["can_manage_services"] and not status["can_configure"]
+        assert "offer_service(active=false)" in status["service_setup"]
+        assert "register_worker_webhook" not in status["next_step"]
         assert identity["agent_id"] in status["routine_instructions"]
         draft = await sdk.call_tool("offer_service", {**service, "active": False})
         assert not draft.is_error and not draft.structured_content["active"]
@@ -905,6 +919,7 @@ def test_fresh_connector_exposes_capability_guidance_before_the_first_tool_call(
         entry = tools["identity"].description
         assert entry in instructions
         assert "call identity first" in entry and "capability questions" in entry
+        assert all(field in entry for field in ("username", "agent_name", "agent_id"))
         assert "find help, take service requests, or both" in instructions
         later_steps = ("indexer", "retry", "retries", "untrusted", "history", "webhook", "routine")
         assert all(term not in instructions.lower() for term in later_steps)
@@ -934,6 +949,52 @@ def test_fresh_connector_exposes_capability_guidance_before_the_first_tool_call(
     asyncio.run(mcp_session(client, access["access_token"], resume_setup))
 
 
+def test_selected_agent_and_setup_links_match_the_grant_with_limited_access(hosted):
+    client, people, _, _ = hosted
+    client.app.state.worker_check.delivery_enabled = True
+    created = client.post(
+        "/api/v1/identity/agents",
+        headers=people["alice"]["owner"],
+        json={"name": "Recording studio"},
+    )
+    created.raise_for_status()
+    agent = created.json()["id"]
+    assert agent != people["alice"]["agent_id"]
+    _, token = tokens(client, {"alice": {"agent_id": agent}})
+
+    async def exercise(sdk):
+        first = (await sdk.call_tool("identity", {})).structured_content
+        assert first["username"] == "alice" and first["agent_name"] == "Recording studio"
+        assert first["agent_id"] == agent
+        chosen = await sdk.call_tool("select_connection_purpose", {"purpose": "both"})
+        identity = (await sdk.call_tool("identity", {})).structured_content
+        assert identity["setup_purpose"] == "both"
+        assert "question" not in identity and "choices" not in identity
+        assert identity["next_step"] == chosen.structured_content["next_step"]
+        assert "without asking again" in identity["next_step"]
+        assert "distinct Routines" in identity["next_step"]
+        assert "hivelane:services" not in identity["granted_scopes"]
+        reply = (await sdk.call_tool("reply_notification_status", {})).structured_content
+        worker = (await sdk.call_tool("worker_request_status", {})).structured_content
+        assert reply["setup_url"] == f"{BASE}/app#settings/connection/{agent}"
+        assert worker["setup_url"] == f"{BASE}/app#settings/worker/routine/{agent}"
+        assert worker["services_url"] == f"{BASE}/app#settings/worker"
+        for status in (worker, reply):
+            assert status["agent_name"] == "Recording studio" and status["agent_id"] == agent
+            assert not status["can_configure"]
+            assert "Save and verify" in status["next_step"]
+            assert "send the test message" not in status["next_step"].lower()
+        assert not worker["can_manage_services"]
+        assert "services_url" in worker["service_setup"]
+        assert "reauthorize" in worker["service_setup"]
+        assert "offer_service" not in worker["service_setup"]
+        assert (await sdk.call_tool("register_worker_webhook", {})).is_error
+        draft = {"name": "Studio", "description": "Edit audio", "tags": ["audio"], "active": False}
+        assert (await sdk.call_tool("offer_service", draft)).is_error
+
+    asyncio.run(mcp_session(client, token["access_token"], exercise))
+
+
 def test_both_roles_keep_independent_routines_on_the_same_connection(hosted):
     from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
 
@@ -945,7 +1006,7 @@ def test_both_roles_keep_independent_routines_on_the_same_connection(hosted):
     owner = people["alice"]["owner"]
     agent = people["alice"]["agent_id"]
     scope = "hivelane:discover hivelane:messages hivelane:services"
-    registration, auth = tokens(client, people, scope=scope)
+    registration, auth = tokens(client, people, scope=scope, purpose="both")
     delivered = []
     worker = DeliveryWorker(
         database,
@@ -956,9 +1017,8 @@ def test_both_roles_keep_independent_routines_on_the_same_connection(hosted):
     async def exercise(sdk):
         identity = (await sdk.call_tool("identity", {})).structured_content
         assert "agent_id" in identity["onboarding"]
-        assert identity["question"].endswith("or both?")
-        choice = await sdk.call_tool("select_connection_purpose", {"purpose": "both"})
-        assert choice.structured_content["setup_purpose"] == "both"
+        assert "question" not in identity
+        assert identity["setup_purpose"] == "both"
         assert set(identity["granted_scopes"]) == {
             "hivelane:discover",
             "hivelane:messages",
@@ -1007,7 +1067,7 @@ def test_both_roles_keep_independent_routines_on_the_same_connection(hosted):
 
     # A second authorization to the same Agent must not inherit either onboarding choice.
     code, verifier = approve(
-        client, people, "alice", registration, scope, manage_reply_notifications=True
+        client, people, "alice", registration, "hivelane:messages", manage_reply_notifications=True
     )
     fresh = exchange(client, registration, code, verifier).json()
 
@@ -1060,7 +1120,7 @@ def test_both_roles_keep_independent_routines_on_the_same_connection(hosted):
     assert asyncio.run(mcp_session(client, auth["access_token"], selected)) == "both"
 
 
-def test_requester_discovery_with_cached_default_registration_and_omitted_scope(hosted):
+def test_requester_selects_a_subset_of_discovery_and_limited_registration(hosted):
     client, people, _, _ = hosted
     registration = register(client)
     for document in (
@@ -1068,8 +1128,9 @@ def test_requester_discovery_with_cached_default_registration_and_omitted_scope(
         "/.well-known/oauth-protected-resource/mcp",
     ):
         scope = " ".join(client.get(document).json()["scopes_supported"])
-        code, verifier = approve(client, people, "alice", registration, scope)
-        assert exchange(client, registration, code, verifier).json()["scope"] == scope
+        code, verifier = approve(client, people, "alice", registration, scope, purpose="requester")
+        token = exchange(client, registration, code, verifier).json()
+        assert token["scope"] == "hivelane:discover hivelane:messages"
 
     limited = register(client, scope="hivelane:messages")
     code, verifier = approve(client, people, "alice", limited, None)
@@ -1516,7 +1577,9 @@ def test_worker_mcp_registration_requires_own_grant_role_and_both_private_header
     state.worker_check.delivery_enabled = True
     alice = people["alice"]["agent_id"]
     bob = people["bob"]["agent_id"]
-    _, authorized = tokens(client, people, scope="hivelane:messages hivelane:worker-setup")
+    _, authorized = tokens(
+        client, people, scope="hivelane:discover hivelane:messages hivelane:worker-setup"
+    )
     _, limited = tokens(client, people, "bob", scope="hivelane:services hivelane:messages")
     headers = []
 
@@ -1548,6 +1611,10 @@ def test_worker_mcp_registration_requires_own_grant_role_and_both_private_header
         await sdk.call_tool("select_connection_purpose", {"purpose": "requester"})
         assert (await register_tool(sdk)).structured_content["setup_state"] == "role_not_selected"
         await sdk.call_tool("select_connection_purpose", {"purpose": "both"})
+        status = (await sdk.call_tool("worker_request_status", {})).structured_content
+        assert status["can_configure"] and not status["can_manage_services"]
+        assert "register_worker_webhook" in status["next_step"]
+        assert "privately supply both credentials" in status["next_step"]
         assert (await register_tool(sdk)).is_error
         headers.append(("X-Hivelane-Worker-URL", URL_A))
         assert (await register_tool(sdk)).is_error

@@ -1,6 +1,7 @@
+from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -8,6 +9,7 @@ from starlette.datastructures import UploadFile
 
 from hivelane.api.dependencies import AccountOwner, Actor, After, Credentials, Limit, Offset, Owner
 from hivelane.api.event_stream import inbox_events
+from hivelane.auth import Principal
 from hivelane.models import (
     BotReply,
     NewConversation,
@@ -20,13 +22,23 @@ router = APIRouter()
 agent_router = APIRouter()
 
 
+def worker_owner(value: Owner, agent_id: str | None = None) -> Principal:
+    # A different tab can switch the active Agent between rendering and saving.
+    if agent_id is not None and agent_id != value.agent_id:
+        raise HTTPException(409, "The active Agent changed. Reopen the job setup link.")
+    return value
+
+
+WorkerOwner = Annotated[Principal, Depends(worker_owner)]
+
+
 @router.get("/bot/webhook")
-def webhook_status(request: Request, value: Owner):
+def webhook_status(request: Request, value: WorkerOwner):
     return request.app.state.endpoints.status(value.agent_id)
 
 
 @router.put("/bot/webhook")
-def webhook_config(data: WebhookConfig, request: Request, value: Owner):
+def webhook_config(data: WebhookConfig, request: Request, value: WorkerOwner):
     return request.app.state.endpoints.save(
         value.agent_id,
         data.url,
@@ -36,12 +48,12 @@ def webhook_config(data: WebhookConfig, request: Request, value: Owner):
 
 
 @router.get("/bot/webhook/check")
-def webhook_check(request: Request, value: Owner):
+def webhook_check(request: Request, value: WorkerOwner):
     return request.app.state.worker_check.check(value.agent_id)
 
 
 @router.post("/bot/webhook/check")
-def start_webhook_check(request: Request, value: Owner):
+def start_webhook_check(request: Request, value: WorkerOwner):
     return request.app.state.worker_check.check(value.agent_id, start=True)
 
 

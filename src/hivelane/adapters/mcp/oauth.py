@@ -20,7 +20,7 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from hivelane.errors import DomainError
-from hivelane.modules.authorization.oauth import DEFAULT_SCOPES, SCOPES
+from hivelane.modules.authorization.oauth import SCOPES
 from hivelane.security import token_digest
 
 
@@ -62,14 +62,13 @@ class Provider:
             raise AuthorizeError("invalid_request", "The Hivelane MCP resource is required")
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", params.code_challenge):
             raise AuthorizeError("invalid_request", "A valid S256 PKCE challenge is required")
-        scopes = params.scopes
-        if scopes is None:
-            registered = (client.scope or "").split()
-            scopes = [scope for scope in DEFAULT_SCOPES if scope in registered]
-        if not set(scopes) <= SCOPES.keys():
+        registered = set((client.scope or "").split())
+        requested = registered if params.scopes is None else set(params.scopes)
+        if not requested or not requested <= registered & SCOPES.keys():
             raise AuthorizeError("invalid_scope", "Unsupported Hivelane permission")
         data = params.model_dump(mode="json")
-        data["scopes"] = scopes
+        data["explicit_scopes"] = params.scopes is not None
+        data["scopes"] = [scope for scope in SCOPES if scope in requested]
         try:
             ticket = self.store.begin(client.client_id, data)
         except DomainError as error:

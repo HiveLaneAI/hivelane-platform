@@ -15,11 +15,12 @@ from hivelane.errors import DomainError
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
     "During interactive setup, call identity first as soon as the selected connection's tools "
-    "are available, even for capability questions. Verify username and agent_id."
+    "are available, even for capability questions. Verify the owner's username and the selected "
+    "Agent's agent_name and agent_id."
 )
 ONBOARDING = (
-    IDENTITY_ENTRY + " Follow identity.next_step to confirm whether the owner wants to find help, "
-    "take service requests, or both."
+    IDENTITY_ENTRY + " Follow identity.next_step. Ask whether to find help, take service requests, "
+    "or both only when setup_purpose is unset."
 )
 ASK_PURPOSE = (
     "If the owner has stated a clear task or role, call select_connection_purpose. "
@@ -27,7 +28,7 @@ ASK_PURPOSE = (
 )
 
 
-def setup_guidance(purpose):
+def setup_guidance(purpose, scopes):
     if purpose is None:
         return {
             "setup_purpose": None,
@@ -38,16 +39,26 @@ def setup_guidance(purpose):
         }
     steps = {
         "requester": "Call reply_notification_status for the reply Routine.",
-        "worker": "Call worker_request_status for the Incoming requests Routine.",
+        "worker": "Call worker_request_status for the job Routine.",
         "both": (
-            "Call reply_notification_status and worker_request_status separately. Set up two "
-            "distinct Routines with their own URL and key."
+            "Call reply_notification_status and worker_request_status separately. Use two "
+            "distinct Routines, each with its own URL and key."
         ),
     }
+    guidance = ["Use the selected purpose without asking again."]
+    if "hivelane:messages" in scopes:
+        guidance.append(steps[purpose])
+        guidance.append("Report a role ready only when communication_ready is true.")
+    else:
+        guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
+    if purpose in ("requester", "both") and "hivelane:discover" not in scopes:
+        guidance.append("Reauthorize with hivelane:discover to find specialists.")
+    if purpose in ("worker", "both") and "hivelane:services" not in scopes:
+        guidance.append("Manage services on the web or reauthorize with hivelane:services.")
     return {
         "setup_purpose": purpose,
         "setup_state": "selected",
-        "next_step": f"{steps[purpose]} Report a role ready only when communication_ready is true.",
+        "next_step": " ".join(guidance),
     }
 
 
@@ -100,7 +111,7 @@ class HostedClient:
         if any(scope not in token.scopes for scope in scopes):
             raise DomainError(403, "This connection does not have the required permission")
         self.app.state.source_activity.visit(row["account_id"])
-        return row
+        return {**row, "granted_scopes": token.scopes}
 
     def api_principal(self, request: Request):
         required = SCOPES_BY_ENDPOINT.get(request.scope["endpoint"])
@@ -116,11 +127,13 @@ class HostedClient:
         identity = asdict(
             Principal(row["account_id"], row["agent_id"], row["username"], "agent", False)
         )
-        identity["granted_scopes"] = get_access_token().scopes
+        identity["agent_name"] = row["agent_name"]
+        identity["granted_scopes"] = row["granted_scopes"]
         identity["onboarding"] = (
-            "Verify username and agent_id. Stop if either differs from the intended identity."
+            "During setup, show the owner's username and the selected Agent's agent_name and "
+            "agent_id. Stop if any differs from the intended identity."
         )
-        identity.update(setup_guidance(row["setup_purpose"]))
+        identity.update(setup_guidance(row["setup_purpose"], row["granted_scopes"]))
         return identity
 
     async def call(self, path, method="GET", body=None):

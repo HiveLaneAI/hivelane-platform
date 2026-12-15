@@ -40,7 +40,7 @@ def add_notification_tools(server, client):
         purpose = row["setup_purpose"]
         if purpose in (role, "both"):
             return None
-        guidance = setup_guidance(purpose)
+        guidance = setup_guidance(purpose, row["granted_scopes"])
         if purpose is not None:
             guidance["setup_state"] = "role_not_selected"
             guidance["next_step"] += (
@@ -61,10 +61,10 @@ def add_notification_tools(server, client):
     def select_connection_purpose(
         purpose: Literal["requester", "worker", "both"],
     ) -> dict[str, Any]:
-        """Record the owner's chosen role for this grant. Use both when adding the other role."""
+        """Record a missing or explicitly changed purpose. This never adds OAuth permissions."""
         row = client.grant()
-        client.oauth.select_setup_purpose(row["grant_id"], purpose)
-        return {"agent_id": row["agent_id"], **setup_guidance(purpose)}
+        client.oauth.select_setup_purpose(row["grant_id"], purpose, row["granted_scopes"])
+        return {"agent_id": row["agent_id"], **setup_guidance(purpose, row["granted_scopes"])}
 
     def delivery_check(agent_id, *, start=False):
         result = state.worker_check.check(agent_id, reply=True, start=start, reuse_verified=True)
@@ -89,8 +89,8 @@ def add_notification_tools(server, client):
                 "connection and agent_id, or create it once. Give it this MCP connection and "
                 "the routine_instructions below. Leave Worker Routines alone. If your host can "
                 "privately register both credentials and can_configure is true, use "
-                "register_reply_webhook. Otherwise give the owner setup_url to enter the URL "
-                "and key from the Routine directly. Saving starts verification. Never ask "
+                "register_reply_webhook. Otherwise give the owner setup_url to enter the Routine "
+                "URL and key together. Save and verify starts the test automatically. Never ask "
                 "for either value in chat. If your host cannot create Routines, say so."
             )
         elif not status["enabled"]:
@@ -113,6 +113,7 @@ def add_notification_tools(server, client):
             )
         return {
             "agent_id": agent,
+            "agent_name": row["agent_name"],
             "can_configure": bool(row["manage_reply_notifications"]),
             "configured": status["configured"],
             "enabled": status["enabled"],
@@ -130,11 +131,14 @@ def add_notification_tools(server, client):
     @server.tool(structured_output=True)
     @notification_errors()
     def worker_request_status() -> dict[str, Any]:
-        """For taking work, check the Incoming requests Routine and its own verification."""
+        """For taking work, check the job Routine and its own verification."""
         row = client.grant("hivelane:messages")
         if blocked := setup_gate(row, "worker"):
             return blocked
         agent = row["agent_id"]
+        services_url = f"{client.oauth.origin}/app#settings/worker"
+        can_configure = "hivelane:worker-setup" in row["granted_scopes"]
+        can_manage_services = "hivelane:services" in row["granted_scopes"]
         endpoint = state.endpoints.status(agent)
         delivery = state.worker_check.check(agent)
         verified = delivery["state"] == "verified" and row["identity_verified_at"] is not None
@@ -146,17 +150,23 @@ def add_notification_tools(server, client):
             step = (
                 "For a self-hosted Worker, start its webhook receiver at an approved URL. "
                 "For a Routine-based host, create or reuse a dedicated Incoming requests "
-                "Routine with this MCP connection and routine_instructions. Give the owner "
-                "setup_url. In Become a worker, select the matching Agent, save the URL and "
-                "key together in Incoming requests, and send the test message. A host with "
-                "hivelane:worker-setup can instead call register_worker_webhook with both "
-                "private headers to register and start verification. Keep credentials out of chat."
+                "Routine with this MCP connection and routine_instructions. "
+            )
+            if can_configure:
+                step += (
+                    "If the host can privately supply both credentials, call "
+                    "register_worker_webhook to start verification. Otherwise use setup_url. "
+                )
+            step += (
+                "For manual setup, give the owner setup_url to confirm the selected Agent "
+                "and enter the URL and key together. Save and verify starts the test "
+                "automatically. Keep credentials out of chat."
             )
         elif not endpoint["enabled"]:
-            step = "The owner paused Incoming requests. Show setup_url to resume it."
+            step = "The owner paused job delivery. Show setup_url to resume it."
         elif verified:
             step = (
-                "The last Incoming requests test passed. Confirm the matching Routine still "
+                "The last job delivery test passed. Confirm the matching Routine still "
                 "exists in the host before reusing it. Ask the owner before replacing a shared "
                 "or deleted Routine."
             )
@@ -164,17 +174,21 @@ def add_notification_tools(server, client):
             step = "Verification is running. Recheck worker_request_status for the linked reply."
         else:
             step = (
-                "Reuse the saved Incoming requests Routine. Review its run history, open "
-                "setup_url for the matching Agent, and use Send test message to verify."
+                "Reuse the saved job Routine. Review its run history and open setup_url "
+                "for the matching Agent to retry verification."
             )
         return {
             "agent_id": agent,
+            "agent_name": row["agent_name"],
+            "can_configure": can_configure,
+            "can_manage_services": can_manage_services,
             "configured": endpoint["configured"],
             "enabled": endpoint["enabled"],
             "delivery": {k: v for k, v in delivery.items() if k != "reply"},
             "communication_ready": verified,
             "next_step": step,
-            "setup_url": f"{client.oauth.origin}/app#settings/worker",
+            "setup_url": f"{services_url}/routine/{quote(agent, safe='')}",
+            "services_url": services_url,
             "routine_instructions": (
                 receive_instructions(agent) + "For a new service request requiring a response, "
                 "call report_progress with that request_id and status=running before work. "
@@ -183,10 +197,12 @@ def add_notification_tools(server, client):
                 "Skip requests already answered and messages with requires_response=false."
             ),
             "service_setup": (
-                "Ask what service to offer. With hivelane:services, save an unlisted draft "
-                "using offer_service(active=false). After Incoming requests is verified and "
-                "the owner approves publication, publish the same service_id. The owner can "
-                "also manage the listing in Become a worker if this grant lacks service access."
+                "Ask what service to offer. Save a draft using offer_service(active=false). "
+                "Publish the same service_id only after verification and owner approval."
+                if can_manage_services
+                else "Service management is unavailable on this connection. Give the owner "
+                "services_url to manage listings for the selected Agent on the web, or "
+                "reauthorize with hivelane:services."
             ),
         }
 
