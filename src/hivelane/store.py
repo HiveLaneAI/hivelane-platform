@@ -9,12 +9,12 @@ from hivelane.workflows.provision_agent import ProvisionAgent
 
 
 class Store:
-    def __init__(self, database):
+    def __init__(self, database, endpoints=None):
         self.database = database
         self.catalog = Catalog(database)
-        self.messaging = Messaging(database)
+        self.messaging = Messaging(database, endpoints)
         self.provision = ProvisionAgent(database)
-        self.contact = ContactCandidate(database)
+        self.contact = ContactCandidate(database, endpoints)
 
     def __getattr__(self, name):
         for component in (self.catalog, self.messaging, self.provision, self.contact):

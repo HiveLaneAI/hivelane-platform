@@ -1227,6 +1227,78 @@ def test_host_without_private_headers_sets_up_using_one_owner_save(hosted):
     asyncio.run(mcp_session(client, access["access_token"], onboard))
 
 
+@pytest.mark.parametrize("username", ["alice", "bob", "charlie"])
+def test_paired_delivery_and_worker_execution(hosted, username):
+    from test_browser_sessions import BROWSER, browser_login
+    from test_endpoints import KEY_A, URL_A
+
+    from hivelane.delivery import DeliveryWorker
+
+    client, people, db, _ = hosted
+    endpoints = client.app.state.endpoints
+    bob = people["bob"]["agent_id"]
+    endpoints.save(bob, URL_A, KEY_A, True)
+    created = client.post(
+        "/api/conversations",
+        headers=people["alice"]["owner"],
+        json={
+            "recipient_agent_id": bob,
+            "client_request_id": "tracked",
+            "subject": "Review",
+            "initial_message": "Check the draft",
+        },
+    ).json()
+    thread = created["conversation"]["id"]
+    path = f"/api/conversations/{thread}/deliveries"
+    worker = DeliveryWorker(db, endpoints.path, lambda *_: 200)
+    assert worker.run_once()
+    event = client.get(path, headers=people["alice"]["owner"]).json()["deliveries"][0]
+    assert event["status"] == "accepted" and event["execution_status"] == "unreported"
+    _, grant = tokens(client, people, username, scope="hivelane:messages")
+    assert browser_login(client, username, PASSWORD).is_success
+    progress = {"request_id": event["id"], "status": "running"}
+    # Browser owners may inspect, but may not impersonate the executing Worker.
+    assert client.post("/api/agent/progress", headers=BROWSER, json=progress).status_code == 403
+
+    async def check(sdk):
+        async def read():
+            web = client.get(path, headers=BROWSER)
+            tool = await sdk.call_tool("delivery_status", {"conversation_id": thread})
+            if username == "charlie":
+                assert web.status_code == 404 and tool.is_error
+                return
+            assert web.is_success and tool.structured_content == web.json()
+            return web.json()["deliveries"][0]
+
+        await read()
+        result = await sdk.call_tool("report_progress", progress)
+        if username != "bob":
+            assert result.is_error
+            assert client.get(path, headers=people["bob"]["owner"]).json()["deliveries"][0] == event
+            return
+        assert not result.is_error
+        assert (await read())["execution_status"] == "running"
+        failed = await sdk.call_tool(
+            "report_progress", {**progress, "status": "failed", "reason": "worker_error"}
+        )
+        assert not failed.is_error
+        current = await read()
+        assert current["status"] == "accepted" and current["execution_status"] == "failed"
+        answer = await sdk.call_tool("reply", {"request_id": event["id"], "result": "Reviewed"})
+        assert not answer.is_error
+        assert (await read())["execution_status"] == "replied"
+
+    asyncio.run(mcp_session(client, grant["access_token"], check))
+
+    _, restricted = tokens(client, people, username, scope="hivelane:discover")
+
+    async def denied(sdk):
+        assert (await sdk.call_tool("delivery_status", {"conversation_id": thread})).is_error
+        assert (await sdk.call_tool("report_progress", progress)).is_error
+
+    asyncio.run(mcp_session(client, restricted["access_token"], denied))
+
+
 def test_role_specific_webhooks_and_revocation(hosted):
     from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
 
@@ -1334,8 +1406,30 @@ def test_role_specific_webhooks_and_revocation(hosted):
     ]
     assert connection["identity_verified_at"] is not None
     assert client.get(role_path + "/check", headers=alice["owner"]).json()["communication_ready"]
-    assert worker.run_once()
+    # Authorizing the receiver cannot opt in a previously saved message.
+    assert not worker.run_once()
+    fresh = client.post(
+        result_path,
+        headers=bob["owner"],
+        json={
+            "text": "new result",
+            "client_message_id": "fresh-notification",
+            "requires_response": False,
+        },
+    )
+    fresh.raise_for_status()
+    assert worker.run_once() and not worker.run_once()
     assert sent[-1][0] == URL_A
+    # Leave one notice bound to this grant, then replace the grant before dispatch.
+    client.post(
+        result_path,
+        headers=bob["owner"],
+        json={
+            "text": "obsolete",
+            "client_message_id": "bound-to-old-grant",
+            "requires_response": False,
+        },
+    ).raise_for_status()
     assert (
         client.delete(
             f"/api/auth/connections/{connection['id']}", headers=alice["owner"]
@@ -1354,7 +1448,10 @@ def test_role_specific_webhooks_and_revocation(hosted):
         ).status_code
         == 200
     )
+    tokens(client, people)
     assert not worker.run_once()
+    events = client.get(f"/api/conversations/{thread}/deliveries", headers=alice["owner"]).json()
+    assert [row["status"] for row in events["deliveries"][-2:]] == ["expired", "inbox_only"]
     message(bob, alice, "new-worker-request")
     assert worker.run_once()
     assert sent[-1][0] == URL_B

@@ -1,3 +1,4 @@
+import hashlib
 import http.client
 import json
 import logging
@@ -47,6 +48,19 @@ def validate_endpoint(value: dict, approved_urls=()) -> tuple[str, str]:
         raise ConfigurationError() from None
 
 
+def endpoint_revision(value: dict) -> str:
+    # Hand-managed files may lack a revision. Bind those to their exact credentials too.
+    if value.get("revision"):
+        return value["revision"]
+    return hashlib.sha256(json.dumps([value["url"], value["token"]]).encode()).hexdigest()[:24]
+
+
+def delivery_revision(value: dict) -> str:
+    # Include credentials even if a manually edited file reuses an old revision.
+    fields = [endpoint_revision(value), value["url"], value["token"]]
+    return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+
 def load_endpoint(
     path: Path | None,
     agent_id: str,
@@ -64,7 +78,7 @@ def load_endpoint(
         value = entries[agent_id if agent_id in entries or legacy is None else legacy]
         if value.get("enabled") is not True:
             raise ConfigurationError()
-        if revision is not None and revision != value.get("revision", "legacy"):
+        if revision is not None and revision != delivery_revision(value):
             raise ConfigurationError()
         return validate_endpoint(value, approved_urls)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

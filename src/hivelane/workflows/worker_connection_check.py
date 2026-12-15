@@ -21,12 +21,12 @@ class WorkerConnectionCheck:
         self.database = database
         self.endpoints = endpoints
         self.delivery_enabled = delivery_enabled
-        self.contact = ContactCandidate(database)
+        self.contact = ContactCandidate(database, endpoints)
 
     @staticmethod
     def latest(connection, agent_id, key_pattern):
         return connection.execute(
-            """SELECT c.created_at,d.status,d.http_status,r.text AS reply,
+            """SELECT c.created_at,d.status,d.http_status,d.worker_failed_at,r.text AS reply,
                a.error AS attempt_error,a.http_status AS attempt_http_status
                FROM conversations c JOIN messages m ON m.conversation_id=c.id
                JOIN deliveries d ON d.message_id=m.id AND d.recipient_id=c.recipient_id
@@ -44,7 +44,11 @@ class WorkerConnectionCheck:
         status = row["status"]
         if status == "replied" and row["attempt_http_status"] == 200 and row["reply"] is not None:
             return {"state": "verified", "reply": row["reply"], "started_at": row["created_at"]}
-        if status == "failed" or (status == "replied" and row["attempt_error"]):
+        if (
+            row["worker_failed_at"] is not None
+            or status in ("failed", "expired", "inbox_only")
+            or (status == "replied" and row["attempt_error"])
+        ):
             return {
                 "state": "failed",
                 "http_status": row["http_status"] or row["attempt_http_status"],

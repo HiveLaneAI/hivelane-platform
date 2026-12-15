@@ -63,6 +63,8 @@ SCOPES_BY_ENDPOINT = {
     messaging.conversations: ("hivelane:messages",),
     messaging.messages: ("hivelane:messages",),
     messaging.send_message: ("hivelane:messages",),
+    messaging.delivery_status: ("hivelane:messages",),
+    messaging.worker_progress: ("hivelane:messages",),
     messaging.reply: ("hivelane:messages",),
     platform.create_service: ("hivelane:services",),
     platform.save_service: ("hivelane:services",),

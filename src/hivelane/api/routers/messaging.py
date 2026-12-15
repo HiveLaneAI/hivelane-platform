@@ -13,6 +13,7 @@ from hivelane.models import (
     NewConversation,
     NewMessage,
     WebhookConfig,
+    WorkerProgress,
 )
 
 router = APIRouter()
@@ -213,7 +214,7 @@ def download_attachment(conversation_id: str, attachment_id: str, request: Reque
     )
 
 
-@router.get("/conversations/{conversation_id}/deliveries")
+@agent_router.get("/conversations/{conversation_id}/deliveries")
 def delivery_status(conversation_id: str, request: Request, value: Actor):
     return {
         "deliveries": request.app.state.messaging.delivery_status(value.agent_id, conversation_id)
@@ -223,6 +224,13 @@ def delivery_status(conversation_id: str, request: Request, value: Actor):
 @agent_router.get("/agent/inbox")
 def inbox(request: Request, value: Actor, after: After = 0, limit: Limit = 100):
     return request.app.state.messaging.inbox(value.agent_id, after, limit)
+
+
+@agent_router.post("/agent/progress")
+def worker_progress(data: WorkerProgress, request: Request, value: Actor):
+    if value.kind != "agent":
+        raise HTTPException(403, "Progress requires an agent token")
+    return request.app.state.messaging.progress(value.agent_id, data)
 
 
 @agent_router.post("/agent/replies")

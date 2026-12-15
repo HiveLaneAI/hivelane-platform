@@ -36,6 +36,11 @@ def access(request: Request, owner: AccountOwner):
     return {"allowed": administrator(request, owner)}
 
 
+@router.get("/deliveries/summary", dependencies=[Depends(require_admin)])
+def delivery_summary(request: Request):
+    return {"groups": request.app.state.operations.delivery_summary()}
+
+
 @router.get("/deliveries", dependencies=[Depends(require_admin)])
 def delivery(request: Request, event_id: ShortText | None = None):
     return request.app.state.operations.delivery(event_id)

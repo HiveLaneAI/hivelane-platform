@@ -12,7 +12,8 @@ from hivelane.modules.messaging.repository import MessagingRepository
 class Attachments:
     """Store the immutable file before committing its message, metadata and outbox."""
 
-    def __init__(self, database):
+    def __init__(self, database, endpoints=None):
+        self.repository = MessagingRepository(database, endpoints)
         self.database = database
         self.files = AttachmentFiles(database.path.parent / "attachments")
 
@@ -57,7 +58,7 @@ class Attachments:
                 conversation = MessagingRepository.conversation_for(
                     connection, conversation_id, agent_id
                 )
-                result = MessagingRepository.insert_message(
+                result = self.repository.insert_message(
                     connection,
                     conversation,
                     agent_id,

@@ -76,7 +76,14 @@ name = "Two tasks, three interleaved rounds and sign-in recovery"
 tests = ["network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login", "conversations::test_three_rounds_two_threads_and_resume_after_restart"]
 [F3]
 name = "Idempotency, bounded retries, receipts and loop prevention"
-tests = ["conversations::test_idempotent_creation_messages_callbacks_and_conflicts", "conversations::test_concurrent_retries_write_one_message_and_one_event", "delivery::test_transient_failures_retry_three_times_with_history_and_survive_restart", "delivery::test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_retry", "conversations::test_result_notification_cannot_trigger_automatic_reply_loop"]
+tests = ["delivery_lifecycle::test_no_route_is_inbox_only_and_connecting_does_not_replay",
+"delivery_lifecycle::test_queued_messages_do_not_cross_endpoint_or_age_boundaries",
+"delivery_lifecycle::test_worker_progress_is_idempotent_and_cannot_trigger_redelivery",
+"delivery_lifecycle::test_upgrade_quarantines_historical_queue_without_changing_receipts",
+"delivery_lifecycle::test_admin_breakdown_separates_probes_notices_and_unknown_work",
+"mcp_http::test_role_specific_webhooks_and_revocation",
+"mcp_http::test_paired_delivery_and_worker_execution",
+"conversations::test_idempotent_creation_messages_callbacks_and_conflicts", "conversations::test_concurrent_retries_write_one_message_and_one_event", "delivery::test_transient_failures_retry_three_times_with_history_and_survive_restart", "delivery::test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_retry", "conversations::test_result_notification_cannot_trigger_automatic_reply_loop"]
 [F4]
 name = "Social visibility never grants access to private tasks"
 tests = ["conversations::test_only_members_can_read_write_or_view_delivery_records", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]

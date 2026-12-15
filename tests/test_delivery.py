@@ -8,7 +8,7 @@ from hivelane.delivery import ConfigurationError, DeliveryWorker, load_endpoint
 
 
 def bot_config(tmp_path, people):
-    path = tmp_path / "bots.json"
+    path = tmp_path / "data" / "bot-endpoints.json"
     path.write_text(
         json.dumps(
             {
@@ -26,8 +26,8 @@ def bot_config(tmp_path, people):
 
 def test_transient_failures_retry_three_times_with_history_and_survive_restart(pilot, tmp_path):
     client, people, database = pilot
-    conversation = start_conversation(client, people)
     config = bot_config(tmp_path, people)
+    conversation = start_conversation(client, people)
     calls = []
 
     def failed_sender(url, token, payload):
@@ -57,8 +57,9 @@ def test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_r
     pilot, tmp_path
 ):
     client, people, database = pilot
+    config = bot_config(tmp_path, people)
     conversation = start_conversation(client, people)
-    worker = DeliveryWorker(database, bot_config(tmp_path, people), sender=lambda *args: 200)
+    worker = DeliveryWorker(database, config, sender=lambda *args: 200)
     assert worker.run_once()
     assert not worker.run_once()
     status = client.get(
@@ -88,6 +89,7 @@ def test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_r
 
 def test_fast_callback_during_send_does_not_get_overwritten(pilot, tmp_path):
     client, people, database = pilot
+    config = bot_config(tmp_path, people)
     conversation = start_conversation(client, people)
 
     def real_http_contract_mock(url, token, event):
@@ -108,7 +110,7 @@ def test_fast_callback_during_send_does_not_get_overwritten(pilot, tmp_path):
         )
         return 200
 
-    worker = DeliveryWorker(database, bot_config(tmp_path, people), sender=real_http_contract_mock)
+    worker = DeliveryWorker(database, config, sender=real_http_contract_mock)
     assert worker.run_once()
     deliveries = client.get(
         f"/api/conversations/{conversation}/deliveries", headers=people["alice"]["agent"]
@@ -119,8 +121,9 @@ def test_fast_callback_during_send_does_not_get_overwritten(pilot, tmp_path):
 
 def test_expired_claim_is_recovered_and_claim_cannot_be_owned_twice(pilot, tmp_path):
     client, people, database = pilot
+    config = bot_config(tmp_path, people)
     start_conversation(client, people)
-    worker = DeliveryWorker(database, bot_config(tmp_path, people), sender=lambda *args: 200)
+    worker = DeliveryWorker(database, config, sender=lambda *args: 200)
     abandoned = worker.claim()
     assert worker.claim() is None
     with database.connect() as connection:
@@ -143,7 +146,9 @@ def test_unconfigured_or_unsafe_endpoints_do_not_send(pilot, tmp_path):
     assert not worker.run_once()
     assert calls == []
     with database.connect() as c:
-        assert c.execute("SELECT status,attempts FROM deliveries").fetchone()["status"] == "pending"
+        assert (
+            c.execute("SELECT status,attempts FROM deliveries").fetchone()["status"] == "inbox_only"
+        )
     path = bot_config(tmp_path, people)
     value = json.loads(path.read_text())
     value[people["bob"]["agent_id"]]["url"] = "http://127.0.0.1/private"
@@ -159,6 +164,7 @@ def test_unconfigured_or_unsafe_endpoints_do_not_send(pilot, tmp_path):
 
 def test_webhook_worker_does_not_claim_other_adapters_events(pilot, tmp_path):
     client, people, database = pilot
+    config = bot_config(tmp_path, people)
     start_conversation(client, people)
     client.post(
         "/api/conversations",
@@ -170,11 +176,11 @@ def test_webhook_worker_does_not_claim_other_adapters_events(pilot, tmp_path):
             "client_request_id": "other-adapter",
         },
     )
-    worker = DeliveryWorker(database, bot_config(tmp_path, people), sender=lambda *args: 200)
+    worker = DeliveryWorker(database, config, sender=lambda *args: 200)
     assert worker.run_once() and not worker.run_once()
     with database.connect() as c:
         row = c.execute(
             "SELECT status,attempts FROM deliveries WHERE recipient_id=?",
             (people["charlie"]["agent_id"],),
         ).fetchone()
-        assert dict(row) == {"status": "pending", "attempts": 0}
+        assert dict(row) == {"status": "inbox_only", "attempts": 0}

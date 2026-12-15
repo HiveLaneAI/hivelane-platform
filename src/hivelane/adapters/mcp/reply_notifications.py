@@ -177,7 +177,9 @@ def add_notification_tools(server, client):
             "setup_url": f"{client.oauth.origin}/app#settings/worker",
             "routine_instructions": (
                 receive_instructions(agent) + "For a new service request requiring a response, "
-                "use the owner's authorized skills and reply once to that request_id. "
+                "call report_progress with that request_id and status=running before work. "
+                "Use the owner's authorized skills and reply once to that request_id. "
+                "If unable to reply, report status=failed with a supported reason code only. "
                 "Skip requests already answered and messages with requires_response=false."
             ),
             "service_setup": (

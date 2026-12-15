@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, StringConstraints
 
@@ -51,6 +51,12 @@ class NewMessage(Input):
     text: Text
     client_message_id: ClientID
     requires_response: bool = True
+
+
+class WorkerProgress(Input):
+    request_id: ClientID
+    status: Literal["running", "failed"]
+    reason: Literal["worker_error", "interrupted", "context_error", "declined"] | None = None
 
 
 class BotReply(Input):

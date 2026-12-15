@@ -97,6 +97,24 @@ overrides to the server's starting allowlist.
 The local acceptance suite uses synthetic email and webhook delivery. Production
 SMTP and real-host acceptance are separate deployment checks.
 
+### Delivery diagnostics and schema 19
+
+The admin delivery summary counts individual messages. It separates requests,
+notifications that need no answer, and built-in connection checks. A task can
+contain several messages. Count queued dispatches separately from events with no
+automatic delivery. An accepted webhook with unknown progress only confirms an
+HTTP receipt. Inspect the linked reply and Worker reports in
+[delivery diagnostics](API.md#worker-receipts).
+
+Before upgrading, pause new traffic, let legitimate in-flight sends finish, stop
+dispatchers, and back up the database and referenced files. Review remaining
+queued events. Schema 19 marks historical `pending` and `in_flight` events
+`expired` because their original endpoint versions cannot be established.
+The migration closes unfinished leases and preserves conversations, event IDs,
+attempt history and completed receipts. No historical messages are replayed.
+Verify counts and foreign keys before reopening. If work is still needed,
+review the conversation and explicitly send a new request after confirmation.
+
 ### Google profile and contact discovery
 
 In **Settings → Profile → Profile links**, choose **Import Google profile**

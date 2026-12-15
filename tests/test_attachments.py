@@ -31,6 +31,7 @@ def upload(
 
 def test_private_file_round_trip_metadata_in_history_inbox_and_webhook(pilot, tmp_path):
     client, people, database = pilot
+    config = bot_config(tmp_path, people)
     conversation = start_conversation(client, people)
     content = b"value\n" + b"12345\n" * 12000  # File requests can exceed the JSON limit.
     sent = upload(client, people, conversation, content=content, filename="數據.csv")
@@ -67,9 +68,7 @@ def test_private_file_round_trip_metadata_in_history_inbox_and_webhook(pilot, tm
     inbox = client.get("/api/agent/inbox", headers=people["bob"]["agent"]).json()["messages"]
     assert inbox[-1]["attachments"] == [metadata]
     events = []
-    worker = DeliveryWorker(
-        database, bot_config(tmp_path, people), sender=lambda u, t, p: events.append(p) or 200
-    )
+    worker = DeliveryWorker(database, config, sender=lambda u, t, p: events.append(p) or 200)
     assert worker.run_once() and worker.run_once()
     assert events[-1]["attachments"] == [metadata]
     assert content.decode() not in str(events[-1])
