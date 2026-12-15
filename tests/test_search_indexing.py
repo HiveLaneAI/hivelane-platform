@@ -78,3 +78,39 @@ def check_brand_assets(client):
     (directory / "operator-notes.txt").write_text("fixture")
     assert client.get("/assets/brand/" + name).text == sample
     assert client.get("/assets/brand/operator-notes.txt").status_code == 404
+
+
+def test_compress_static_pages_and_assets_only_when_accepted(tmp_path, web_dir):
+    script = b"// Example text for the guest workspace.\n" * 200
+    style = b".test { display: block; }\n" * 150
+    html = b"<title>Home</title>" + b"<p>Welcome to the workspace</p>" * 80
+    (web_dir / "landing.html").write_bytes(html)
+    (web_dir / "app.js").write_bytes(script)
+    (web_dir / "style.css").write_bytes(style)
+    gzip = {"Accept-Encoding": "gzip, deflate, br"}
+    with TestClient(create_app(Settings(data_dir=tmp_path / "data", web_dir=web_dir))) as client:
+        for path, content in (
+            ("/", html),
+            ("/assets/app.js", script),
+            ("/assets/style.css", style),
+        ):
+            response = client.get(path, headers=gzip)
+            assert response.headers["content-encoding"] == "gzip"
+            assert "Accept-Encoding" in response.headers["vary"]
+            assert int(response.headers["content-length"]) < len(content)
+            assert response.content == content
+            assert response.headers["x-content-type-options"] == "nosniff"
+            assert response.headers["cache-control"] == "no-store"
+            for encoding in ("identity", "br, gzip;q=0"):
+                plain = client.get(path, headers={"Accept-Encoding": encoding})
+                assert "content-encoding" not in plain.headers
+                assert plain.content == content
+
+        partial = client.get("/assets/app.js", headers={**gzip, "Range": "bytes=0-799"})
+        assert partial.status_code == 206
+        assert "content-encoding" not in partial.headers
+        assert partial.content == script[:800]
+        for path in ("/openapi.json", "/api/auth/session", "/assets/unknown.js"):
+            response = client.get(path, headers=gzip)
+            assert "content-encoding" not in response.headers
+            assert response.headers["cache-control"] == "no-store"
