@@ -108,6 +108,9 @@ class Catalog:
     def owned_agents(self, account_id):
         return self.repository.owned_agents(account_id)
 
+    def directory(self):
+        return self.repository.directory()
+
     def services(self, agent_id=None, *, owner_id=None):
         return self.repository.services(agent_id, owner_id=owner_id)
 
