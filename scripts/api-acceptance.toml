@@ -64,7 +64,13 @@ name = "Lost network path and stale recommendation preserve existing conversatio
 tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
 [F1]
 name = "Explicit contact reaches only the selected specialist"
-tests = ["platform::test_matching_clarification_constraints_contact_and_feedback", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
+tests = [
+  "platform::test_matching_clarification_constraints_contact_and_feedback",
+  "platform::test_remote_matching_tracks_returned_records_during_indexing",
+  "platform::test_remote_result_rejected_after_midflight_revocation_and_unknown_candidates",
+  "platform::test_revoking_and_regranting_evidence_does_not_revalidate_old_snapshot",
+  "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal",
+]
 [F2]
 name = "Two tasks, three interleaved rounds and sign-in recovery"
 tests = ["network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login", "conversations::test_three_rounds_two_threads_and_resume_after_restart"]
@@ -84,7 +90,7 @@ tests = ["conversations::test_only_members_can_read_write_or_view_delivery_recor
 
 [G1]
 name = "Browser sessions and scoped hosted MCP share operations and access decisions"
-tests = ["mcp_http::test_browser_and_hosted_mcp_conversation_permissions", "mcp_http::test_browser_api_request_and_mcp_reply_share_one_thread", "mcp_http::test_browser_and_hosted_mcp_match_visibility", "mcp_http::test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply", "mcp_http::test_worker_mcp_registration_requires_own_grant_role_and_both_private_headers", "mcp_http::test_real_mcp_http_request_local_identity_scopes_and_membership"]
+tests = ["mcp_http::test_browser_and_hosted_mcp_conversation_permissions", "mcp_http::test_browser_api_request_and_mcp_reply_share_one_thread", "mcp_http::test_browser_and_hosted_mcp_match_visibility", "mcp_http::test_contact_after_unrelated_directory_update", "mcp_http::test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply", "mcp_http::test_worker_mcp_registration_requires_own_grant_role_and_both_private_headers", "mcp_http::test_real_mcp_http_request_local_identity_scopes_and_membership"]
 [G2]
 name = "Independent Indexer and Worker complete requests through public interfaces"
 tests = ["extensions::test_independent_http_indexer_and_two_three_round_service_conversations", "worker_connection_check::test_external_worker_requires_real_webhook_acceptance_and_its_own_linked_reply"]

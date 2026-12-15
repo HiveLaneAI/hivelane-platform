@@ -9,6 +9,29 @@ from hivelane.modules.evidence.service import fingerprint
 from hivelane.modules.identity.community import Community
 
 
+def recommendation_fingerprint(view, result):
+    """Bind an actionable result to its candidates and the full authorized evidence."""
+    candidates = result.get("candidates", [])
+    if not candidates:
+        return view["fingerprint"]
+    agents = {candidate["agent_id"] for candidate in candidates}
+    services = {candidate["service_id"] for candidate in candidates}
+    # An Indexer can use evidence it does not cite. Keep grant revisions and all
+    # authorized records in the check, even when a result cites no evidence IDs.
+    return "recommendation:" + fingerprint(
+        {
+            "agents": [row for row in view["agents"] if row["id"] in agents],
+            "services": [row for row in view["services"] if row["id"] in services],
+            "evidence": view["evidence"],
+        }
+    )
+
+
+def is_current_recommendation(stored, view, result):
+    # Existing full-directory snapshots remain subject to their original check.
+    return stored == view["fingerprint"] or stored == recommendation_fingerprint(view, result)
+
+
 class Matching:
     def __init__(self, database, indexers, data):
         self.database = database
@@ -138,7 +161,6 @@ class Matching:
         try:
             engine = self.indexers.resolve(session["engine_id"], session["version"])
             view = self.data.view(principal.account_id, principal.agent_id, session["engine_id"])
-            digest = view["fingerprint"]
             with self.database.connect() as c:
                 turns = [
                     row["input_text"]
@@ -190,12 +212,10 @@ class Matching:
                     raise DomainError(502, "Indexer violated the requested response constraint")
             # Current policy wins over an earlier snapshot, including during an external call.
             self.indexers.resolve(session["engine_id"], session["version"])
-            if (
-                self.data.view(principal.account_id, principal.agent_id, session["engine_id"])[
-                    "fingerprint"
-                ]
-                != digest
-            ):
+            snapshot = result.model_dump()
+            digest = recommendation_fingerprint(view, snapshot)
+            current = self.data.view(principal.account_id, principal.agent_id, session["engine_id"])
+            if not is_current_recommendation(digest, current, snapshot):
                 raise DomainError(
                     409, "Authorized data changed during matching; start a new request"
                 )
@@ -244,12 +264,15 @@ class Matching:
         current = self.data.view(principal.account_id, principal.agent_id, session["engine_id"])
         for item in rows:
             if item["result"]:
-                if not valid or item["view_fingerprint"] != current["fingerprint"]:
+                result = json.loads(item["result"])
+                if not valid or not is_current_recommendation(
+                    item["view_fingerprint"], current, result
+                ):
                     item["result"] = None
                     item["status"] = "stale"
                     item["error"] = "Engine or authorized data changed; start a new session"
                 else:
-                    item["result"] = json.loads(item["result"])
+                    item["result"] = result
             item.pop("view_fingerprint", None)
         # Indexers see the authorized directory. Return only records named in a current result.
         candidates = [
