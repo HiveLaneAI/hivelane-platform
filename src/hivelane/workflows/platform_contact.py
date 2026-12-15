@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 from hivelane.errors import DomainError
-from hivelane.modules.matching.service import Matching
+from hivelane.modules.matching.service import Matching, is_current_recommendation
 
 
 class PlatformContact:
@@ -40,7 +40,7 @@ class PlatformContact:
             view = self.matching.data.view(
                 principal.account_id, principal.agent_id, session["engine_id"]
             )
-            if saved["view_fingerprint"] != view["fingerprint"]:
+            if not is_current_recommendation(saved["view_fingerprint"], view, invocation["result"]):
                 raise DomainError(409, "Authorized data changed; request a new recommendation")
             result = self.contact.create_conversation(principal.agent_id, data, connection=c)
             old = c.execute(

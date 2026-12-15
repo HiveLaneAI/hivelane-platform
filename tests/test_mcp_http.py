@@ -1481,3 +1481,79 @@ def test_worker_mcp_registration_requires_own_grant_role_and_both_private_header
     asyncio.run(
         mcp_session(client, authorized["access_token"], exercise, event_hooks={"request": [attach]})
     )
+
+
+@pytest.mark.parametrize("username", ["alice", "charlie"], ids=["owner", "other-member"])
+def test_contact_after_unrelated_directory_update(hosted, username):
+    from test_browser_sessions import BROWSER, browser_login
+
+    client, people, _, _ = hosted
+    route = "/api/v1/matching/sessions"
+    bob = people["bob"]
+    service = {
+        "name": "Calculation",
+        "description": "Calculate numbers",
+        "tags": ["calculate"],
+    }
+    offered = client.post("/api/v1/services", headers=bob["owner"], json=service)
+    offered.raise_for_status()
+    assert browser_login(client, "alice", PASSWORD).is_success
+    match = client.post(
+        route, headers=BROWSER, json={"query": "calculate numbers", "client_key": "original"}
+    ).json()
+    session = match["session"]["id"]
+    invocation = match["invocations"][-1]
+    assert invocation["result"]["candidates"][0]["service_id"] == offered.json()["id"]
+    # A different owner creates a visible Agent while the requester reviews a draft.
+    client.post(
+        "/api/v1/identity/agents", headers=people["charlie"]["owner"], json={"name": "New studio"}
+    ).raise_for_status()
+    _, grant = tokens(client, people, username)
+    assert browser_login(client, username, PASSWORD).is_success
+    conversation = {
+        "recipient_agent_id": bob["agent_id"],
+        "subject": "Calculation",
+        "initial_message": "Calculate 31 + 28",
+        "client_request_id": "retained-draft",
+    }
+
+    async def check(sdk):
+        async def attempt():
+            rest = client.post(
+                f"{route}/{session}/contacts",
+                headers=BROWSER,
+                json={"invocation_id": invocation["id"], "conversation": conversation},
+            )
+            tool = await sdk.call_tool(
+                "contact",
+                {"session_id": session, "invocation_id": invocation["id"], **conversation},
+            )
+            return rest, tool
+
+        web = client.get(f"{route}/{session}", headers=BROWSER)
+        tool = await sdk.call_tool("matching_status", {"session_id": session})
+        if username != "alice":
+            assert web.status_code == 404 and tool.is_error
+            denied, err = await attempt()
+            assert denied.status_code == 404 and err.is_error
+            return
+        for result in (web.json(), tool.structured_content):
+            assert result["invocations"][-1] == invocation
+            assert result["catalog"] == match["catalog"]
+        contact, sent = await attempt()
+        assert contact.is_success and not sent.is_error
+        assert sent.structured_content["conversation"]["id"] == contact.json()["conversation"]["id"]
+        # Replaying the contact through another transport does not duplicate the message.
+        thread = "/api/conversations/" + contact.json()["conversation"]["id"] + "/messages"
+        assert len(client.get(thread, headers=BROWSER).json()["messages"]) == 1
+        client.put(
+            "/api/v1/services/" + offered.json()["id"],
+            headers=bob["owner"],
+            json={**service, "active": False},
+        ).raise_for_status()
+        conversation["client_request_id"] = "withdrawn"
+        denied, err = await attempt()
+        assert denied.status_code == 409 and err.is_error
+        assert len(client.get(thread, headers=BROWSER).json()["messages"]) == 1
+
+    asyncio.run(mcp_session(client, grant["access_token"], check))
