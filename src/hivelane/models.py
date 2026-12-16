@@ -40,6 +40,7 @@ class Card(Input):
 
 
 class NewConversation(Input):
+    service_id: ShortText | None = None
     recipient_agent_id: str = Field(min_length=1, max_length=100)
     subject: ShortText
     initial_message: Text

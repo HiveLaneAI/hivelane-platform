@@ -69,6 +69,7 @@ def calculator_round_trip(api, accounts, base_url, base_env, directory):
         {
             "invocation_id": invocation["id"],
             "conversation": {
+                "service_id": candidate["service_id"],
                 "recipient_agent_id": candidate["agent_id"],
                 "subject": "First calculation",
                 "initial_message": expression,

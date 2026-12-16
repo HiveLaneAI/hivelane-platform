@@ -141,7 +141,12 @@ def messages(
 
 @agent_router.post("/conversations/{conversation_id}/messages")
 def send_message(conversation_id: str, data: NewMessage, request: Request, value: Actor):
-    return request.app.state.messaging.send_message(value.agent_id, conversation_id, data)
+    return request.app.state.messaging.send_message(
+        value.agent_id,
+        conversation_id,
+        data,
+        requester_grant=getattr(request.state, "requester_grant", None),
+    )
 
 
 @router.post(
@@ -249,5 +254,10 @@ def worker_progress(data: WorkerProgress, request: Request, value: Actor):
 def reply(data: BotReply, request: Request, value: Actor):
     if value.kind != "agent":
         raise HTTPException(403, "Replies require an agent token")
-    message = request.app.state.messaging.reply(value.agent_id, data.request_id, data.result)
+    message = request.app.state.messaging.reply(
+        value.agent_id,
+        data.request_id,
+        data.result,
+        requester_grant=getattr(request.state, "requester_grant", None),
+    )
     return {"received": True, "duplicate": message["duplicate"], "message": message}

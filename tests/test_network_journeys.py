@@ -209,6 +209,7 @@ def test_chosen_worker_only_and_private_thread_after_withdrawal(pilot):
     payload = {
         "invocation_id": invocation["id"],
         "conversation": {
+            "service_id": service["id"],
             "recipient_agent_id": bob["agent_id"],
             "subject": "Pilot forecasts",
             "initial_message": "Which pilots converted?",

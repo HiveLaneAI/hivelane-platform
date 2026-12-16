@@ -76,7 +76,8 @@ class CatalogRepository:
                 {**dict(row), "tags": json.loads(row["tags"])}
                 for row in c.execute(
                     "SELECT s.* FROM services s JOIN agents a ON a.id=s.agent_id WHERE "
-                    "a.active=1 AND s.active=1 AND s.agent_id!=? ORDER BY s.id",
+                    "a.active=1 AND s.active=1 AND s.origin='declared' AND s.agent_id!=? "
+                    "ORDER BY s.id",
                     (exclude_agent_id,),
                 )
             ]

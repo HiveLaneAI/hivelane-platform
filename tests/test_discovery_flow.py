@@ -1,3 +1,5 @@
+from conftest import publish_job
+
 from hivelane.delivery import DeliveryWorker
 
 MATH_CARD = {
@@ -63,6 +65,7 @@ def test_registration_search_contact_notification_and_reply_form_one_flow(pilot)
         assert connection.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0] == 0
 
     contact = {
+        "service_id": publish_job(client, provider),
         "recipient_agent_id": selected["id"],
         "subject": "Discover an arithmetic assistant for this request",
         "initial_message": "Calculate 23*17. Reply with only the number.",
@@ -108,12 +111,9 @@ def test_registration_search_contact_notification_and_reply_form_one_flow(pilot)
     assert returned.status_code == 200 and returned.json()["received"]
     duplicate = client.post("/api/agent/replies", headers=provider["agent"], json=reply).json()
     assert duplicate["duplicate"]
-    assert worker.run_once()
-    url, answer_event = notifications[-1]
-    assert url == endpoints[caller["agent_id"]]
-    assert answer_event["requires_response"] is False
-    assert answer_event["in_reply_to_message_id"] == initial["id"]
+    # The requester only set up a Worker route. A reply cannot wake it.
     assert not worker.run_once()
+    assert len(notifications) == 1
 
     history = client.get(
         f"/api/conversations/{conversation_id}/messages", headers=caller["agent"]

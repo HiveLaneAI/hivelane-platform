@@ -70,9 +70,6 @@ class EndpointStore:
                     result[key] = DeliveryRoute(
                         key, delivery_revision(entry), endpoint_revision(entry)
                     )
-                    reply_key = f"reply:{key}"
-                    if not key.startswith("reply:") and reply_key not in entries:
-                        result[reply_key] = result[key]
             except (ConfigurationError, AttributeError):
                 continue
         return result

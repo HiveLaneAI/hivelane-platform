@@ -36,6 +36,7 @@ def test_order_uses_selected_service_indexer_operator_and_settles_only_once(pilo
         json={
             "invocation_id": invocations[-1],
             "conversation": {
+                "service_id": service["id"],
                 "recipient_agent_id": worker["agent_id"],
                 "subject": "Compute",
                 "initial_message": "12*8",

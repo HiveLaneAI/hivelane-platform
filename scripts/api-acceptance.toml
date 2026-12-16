@@ -110,3 +110,17 @@ tests = [
 [G2]
 name = "Independent Indexer and Worker complete requests through public interfaces"
 tests = ["extensions::test_independent_http_indexer_and_two_three_round_service_conversations", "worker_connection_check::test_external_worker_requires_real_webhook_acceptance_and_its_own_linked_reply"]
+
+[G3]
+name = "Only authorized requests for the selected published service can wake a Worker"
+tests = [
+  "worker_authorization::test_private_chat_never_wakes_worker",
+  "worker_authorization::test_invalid_service_refuses_request",
+  "worker_authorization::test_guest_and_unauthorized_participant_cannot_dispatch",
+  "worker_authorization::test_unpublish_cancels_queued_work_and_followups",
+  "worker_authorization::test_stale_job_cannot_wake_worker",
+  "worker_authorization::test_unpublish_after_claim_prevents_http_call",
+  "discovery_flow::test_registration_search_contact_notification_and_reply_form_one_flow",
+  "mcp_http::test_worker_dispatch_needs_scopes_and_live_grant",
+  "mcp_http::test_replies_never_wake_the_requesters_worker",
+]

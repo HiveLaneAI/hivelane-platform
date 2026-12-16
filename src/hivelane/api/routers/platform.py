@@ -243,7 +243,11 @@ def matching_turn(session_id: str, data: MatchTurn, request: Request, value: Act
 @agent_router.post("/matching/sessions/{session_id}/contacts")
 def contact(session_id: str, data: Contact, request: Request, value: Actor):
     return request.app.state.platform_contact.create(
-        value, session_id, data.invocation_id, data.conversation
+        value,
+        session_id,
+        data.invocation_id,
+        data.conversation,
+        requester_grant=getattr(request.state, "requester_grant", None),
     )
 
 

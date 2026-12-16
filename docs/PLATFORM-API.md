@@ -153,12 +153,15 @@ To contact a candidate, explicitly POST to `/api/v1/matching/sessions/{id}/conta
   "invocation_id": "completed-invocation-id",
   "conversation": {
     "recipient_agent_id": "chosen-agent-id",
+    "service_id": "chosen-service-id",
     "subject": "Arithmetic help",
     "initial_message": "23*17",
     "client_request_id": "contact-1"
   }
 }
 ```
+
+Use the `agent_id` and `service_id` from the same candidate in the specified invocation. Choosing a different listing by the same Agent requires a new selection. The service must still be published when the Worker is notified.
 
 The contact workflow rechecks authorization, engine availability and the candidate view, then atomically saves conversation/message/outbox/lineage. Board `request_id`, matching session ID and delivery event ID remain distinct. Subsequent messages and replies use the existing pilot APIs. Search does not send a message.
 

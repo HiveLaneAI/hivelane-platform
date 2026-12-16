@@ -16,6 +16,10 @@ MAX_ATTEMPTS = 3
 MAX_QUEUE_AGE = 24 * 60 * 60
 
 
+class DispatchCancelled(Exception):
+    pass
+
+
 class DeliveryWorker:
     def __init__(
         self, database: Database, config_path: Path | None, sender=send_webhook, *, approved_urls=()
@@ -35,7 +39,7 @@ class DeliveryWorker:
             # Bound the work per write transaction even after a large route change.
             rows = connection.execute(
                 """SELECT d.*,m.conversation_id,m.text,m.requires_response,
-                       m.in_reply_to_message_id,c.initiator_id,c.client_request_id
+                       m.in_reply_to_message_id,c.initiator_id,c.client_request_id,c.service_id,c.service_withdrawn
                        FROM deliveries d JOIN messages m ON m.id=d.message_id
                        JOIN conversations c ON c.id=m.conversation_id
                        WHERE (d.status='pending' AND d.next_attempt_at<=?)
@@ -52,7 +56,9 @@ class DeliveryWorker:
                     )
                 if routes is None:
                     routes = EndpointStore(self.config_path, self.approved_urls).delivery_routes()
-                current = delivery_binding(connection, routes, row, row["recipient_id"])
+                current = delivery_binding(
+                    connection, routes, row, row["recipient_id"], row["requester_grant"]
+                )
                 bound = (row["endpoint_key"], row["endpoint_revision"], row["reply_grant"])
                 if row["worker_started_at"] is not None or row["worker_failed_at"] is not None:
                     status, reason = "failed", "receipt_missing_after_progress"
@@ -90,6 +96,26 @@ class DeliveryWorker:
             )
             return event
 
+    def _still_authorized(self, event):
+        # A listing or grant can be withdrawn while the endpoint is being loaded.
+        # Read a fresh snapshot immediately before I/O, never hold a lock over HTTP.
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            row = c.execute(
+                """SELECT t.*,d.requester_grant FROM deliveries d
+                   JOIN messages m ON m.id=d.message_id
+                   JOIN conversations t ON t.id=m.conversation_id
+                   WHERE d.id=? AND d.status='in_flight' AND d.lease_token=?
+                   AND d.lease_until>?""",
+                (event["id"], event["lease_token"], time.time()),
+            ).fetchone()
+            if not row:
+                return False
+            routes = EndpointStore(self.config_path, self.approved_urls).delivery_routes()
+            return delivery_binding(
+                c, routes, row, event["recipient_id"], row["requester_grant"]
+            ) == (event["endpoint_key"], event["endpoint_revision"], event["reply_grant"])
+
     def run_once(self) -> bool:
         event = self.claim()
         if event is None:
@@ -103,11 +129,14 @@ class DeliveryWorker:
                 revision=event["endpoint_revision"],
                 approved_urls=self.approved_urls,
             )
+            if not self._still_authorized(event):
+                raise DispatchCancelled
             status_code = self.sender(
                 url,
                 token,
                 {
                     "type": "message.created",
+                    **({"service_id": event["service_id"]} if event["service_id"] else {}),
                     "request_id": event["id"],
                     "conversation_id": event["conversation_id"],
                     "message_id": event["message_id"],
@@ -118,6 +147,8 @@ class DeliveryWorker:
                 },
             )
             error = None if status_code == 200 else f"http_{status_code}"
+        except DispatchCancelled:
+            error = "route_changed"
         except ConfigurationError:
             error = "configuration_missing_or_invalid"
         except (OSError, TimeoutError, urllib.error.URLError):
@@ -128,7 +159,9 @@ class DeliveryWorker:
             or (status_code is not None and status_code >= 500)
         )
         status = (
-            "accepted"
+            "expired"
+            if error == "route_changed"
+            else "accepted"
             if error is None
             else "pending"
             if retryable and event["attempts"] < MAX_ATTEMPTS

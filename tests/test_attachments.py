@@ -1,7 +1,7 @@
 import hashlib
 
 import pytest
-from conftest import start_conversation
+from conftest import start_conversation, start_job
 from test_delivery import bot_config
 
 from hivelane.delivery import DeliveryWorker
@@ -32,7 +32,7 @@ def upload(
 def test_private_file_round_trip_metadata_in_history_inbox_and_webhook(pilot, tmp_path):
     client, people, database = pilot
     config = bot_config(tmp_path, people)
-    conversation = start_conversation(client, people)
+    conversation = start_job(client, people)
     content = b"value\n" + b"12345\n" * 12000  # File requests can exceed the JSON limit.
     sent = upload(client, people, conversation, content=content, filename="數據.csv")
     assert sent.status_code == 200, sent.text
