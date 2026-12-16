@@ -171,6 +171,7 @@ def test_independent_http_indexer_and_two_three_round_service_conversations(
                         json={
                             "invocation_id": invocation["id"],
                             "conversation": {
+                                "service_id": candidate["service_id"],
                                 "recipient_agent_id": candidate["agent_id"],
                                 "subject": f"Task {i}",
                                 "initial_message": text,

@@ -182,6 +182,17 @@ def test_one_webhook_two_turns_on_one_live_stream_and_replay_after_disconnect(tm
             wake_secret,
             True,
         )
+        with httpx2.Client(base_url=base, headers=worker_headers, timeout=8) as provider:
+            service_id = api(
+                provider,
+                "POST",
+                "/api/v1/services",
+                json={
+                    "name": "Arithmetic",
+                    "description": "Calculate numbers",
+                    "tags": ["math"],
+                },
+            )["id"]
         probe = ProbeWorker(base, worker_headers)
         stopped = threading.Event()
         listener = jobs.submit(webhook.serve_forever, poll_interval=0.05)
@@ -214,6 +225,7 @@ def test_one_webhook_two_turns_on_one_live_stream_and_replay_after_disconnect(tm
                     "POST",
                     "/api/conversations",
                     json={
+                        "service_id": service_id,
                         "recipient_agent_id": worker_id,
                         "subject": "Wake and stream probe",
                         "client_request_id": "wake-and-stream",

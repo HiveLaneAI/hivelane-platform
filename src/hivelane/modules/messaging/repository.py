@@ -1,4 +1,5 @@
 import time
+from dataclasses import dataclass
 from uuid import uuid4
 
 from hivelane.errors import DomainError
@@ -7,7 +8,13 @@ from hivelane.models import NewMessage
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
 
 
-def delivery_binding(connection, routes, conversation, recipient):
+@dataclass(frozen=True)
+class DispatchGrant:
+    id: str
+    can_dispatch: bool
+
+
+def delivery_binding(connection, routes, conversation, recipient, requester_grant=None):
     check = conversation["initiator_id"] == CONNECTION_CHECK_AGENT_ID
     reply = recipient == conversation["initiator_id"] or (
         check and conversation["client_request_id"].startswith("reply.")
@@ -23,7 +30,34 @@ def delivery_binding(connection, routes, conversation, recipient):
         "SELECT 1 FROM agents WHERE id=? AND active=1", (recipient,)
     ).fetchone():
         return None
-    if not key.startswith("reply:"):
+    if not reply:
+        # A direct message, board post or old conversation is never a job. Recheck
+        # the same listing and sender at enqueue and at every delivery attempt.
+        if not connection.execute(
+            """SELECT 1 FROM services s JOIN agents a ON a.id=?
+               WHERE s.id=? AND s.agent_id=? AND s.active=1 AND s.origin='declared'
+               AND a.active=1 AND ?=0""",
+            (
+                conversation["initiator_id"],
+                conversation["service_id"],
+                recipient,
+                conversation["service_withdrawn"],
+            ),
+        ).fetchone():
+            return None
+        if (
+            requester_grant is not None
+            and not connection.execute(
+                """SELECT 1 FROM oauth_grants g WHERE g.id=? AND g.agent_id=?
+               AND g.revoked_at IS NULL AND g.setup_purpose IS NOT 'worker' AND EXISTS (
+                 SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:messages'
+               ) AND EXISTS (
+                 SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:discover'
+               )""",
+                (requester_grant, conversation["initiator_id"]),
+            ).fetchone()
+        ):
+            return None
         return key, revision, None
     grant = connection.execute(
         """SELECT o.id FROM oauth_grants o JOIN json_each(o.scopes) s
@@ -98,7 +132,17 @@ class MessagingRepository:
         message: NewMessage,
         in_reply_to_message_id: int | None = None,
         attachment: dict | None = None,
+        requester_grant: DispatchGrant | None = None,
     ) -> dict:
+        if (
+            requester_grant is not None
+            and not requester_grant.can_dispatch
+            and sender_id == conversation["initiator_id"]
+            and conversation["service_id"] is not None
+        ):
+            raise DomainError(
+                403, "Authorize finding help and sending messages before sending a task"
+            )
         previous = connection.execute(
             "SELECT * FROM messages WHERE sender_id=? AND client_message_id=?",
             (sender_id, message.client_message_id),
@@ -163,10 +207,12 @@ class MessagingRepository:
                 routes = self.endpoints.delivery_routes() if self.endpoints else {}
             except DomainError:
                 routes = {}
-            binding = delivery_binding(connection, routes, conversation, recipient)
+            grant_id = requester_grant.id if requester_grant else None
+            binding = delivery_binding(connection, routes, conversation, recipient, grant_id)
             connection.execute(
                 """INSERT INTO deliveries(id,message_id,recipient_id,next_attempt_at,created_at,
-                   status,endpoint_key,endpoint_revision,reply_grant) VALUES(?,?,?,?,?,?,?,?,?)""",
+                   status,endpoint_key,endpoint_revision,reply_grant,requester_grant)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
                 (
                     str(uuid4()),
                     cursor.lastrowid,
@@ -175,6 +221,7 @@ class MessagingRepository:
                     now,
                     "pending" if binding else "inbox_only",
                     *(binding or (None, None, None)),
+                    grant_id,
                 ),
             )
         return {

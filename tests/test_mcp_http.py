@@ -9,6 +9,7 @@ import secrets
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from conftest import publish_job
 from fastapi.testclient import TestClient
 
 pytest.importorskip("mcp")
@@ -621,6 +622,7 @@ def test_remote_mcp_two_independent_three_round_conversations(hosted):
                     payload = {
                         "session_id": match["session"]["id"],
                         "invocation_id": invocation["id"],
+                        "service_id": candidate["service_id"],
                         "recipient_agent_id": candidate["agent_id"],
                         "subject": f"Subject {index}",
                         "initial_message": question,
@@ -1310,6 +1312,7 @@ def test_paired_delivery_and_worker_execution(hosted, username):
         "/api/conversations",
         headers=people["alice"]["owner"],
         json={
+            "service_id": publish_job(client, people["bob"]),
             "recipient_agent_id": bob,
             "client_request_id": "tracked",
             "subject": "Review",
@@ -1431,6 +1434,7 @@ def test_role_specific_webhooks_and_revocation(hosted):
             "/api/conversations",
             headers=sender["owner"],
             json={
+                "service_id": publish_job(client, recipient),
                 "recipient_agent_id": recipient["agent_id"],
                 "subject": "Synthetic",
                 "client_request_id": key,
@@ -1657,8 +1661,15 @@ def test_worker_mcp_registration_requires_own_grant_role_and_both_private_header
 @pytest.mark.parametrize("username", ["alice", "charlie"], ids=["owner", "other-member"])
 def test_contact_after_unrelated_directory_update(hosted, username):
     from test_browser_sessions import BROWSER, browser_login
+    from test_endpoints import KEY_A, URL_A
 
-    client, people, _, _ = hosted
+    from hivelane.delivery import DeliveryWorker
+
+    client, people, db, _ = hosted
+    endpoints = client.app.state.endpoints
+    endpoints.save(people["bob"]["agent_id"], URL_A, KEY_A, True)
+    calls = []
+    worker = DeliveryWorker(db, endpoints.path, lambda u, k, e: calls.append(e) or 200)
     route = "/api/v1/matching/sessions"
     bob = people["bob"]
     service = {
@@ -1679,9 +1690,11 @@ def test_contact_after_unrelated_directory_update(hosted, username):
     client.post(
         "/api/v1/identity/agents", headers=people["charlie"]["owner"], json={"name": "New studio"}
     ).raise_for_status()
+    other = publish_job(client, bob)
     _, grant = tokens(client, people, username)
     assert browser_login(client, username, PASSWORD).is_success
     conversation = {
+        "service_id": offered.json()["id"],
         "recipient_agent_id": bob["agent_id"],
         "subject": "Calculation",
         "initial_message": "Calculate 31 + 28",
@@ -1707,13 +1720,25 @@ def test_contact_after_unrelated_directory_update(hosted, username):
             assert web.status_code == 404 and tool.is_error
             denied, err = await attempt()
             assert denied.status_code == 404 and err.is_error
+            assert not worker.run_once() and not calls
             return
         for result in (web.json(), tool.structured_content):
             assert result["invocations"][-1] == invocation
             assert result["catalog"] == match["catalog"]
+        # A different live service by the same Agent was never recommended.
+        requested = conversation.pop("service_id")
+        for bad in (None, other):
+            if bad:
+                conversation["service_id"] = bad
+            denied, err = await attempt()
+            assert denied.status_code == 400 and err.is_error
+            assert not worker.run_once() and not calls
+        conversation["service_id"] = requested
         contact, sent = await attempt()
         assert contact.is_success and not sent.is_error
         assert sent.structured_content["conversation"]["id"] == contact.json()["conversation"]["id"]
+        assert worker.run_once() and not worker.run_once()
+        assert [event["service_id"] for event in calls] == [requested]
         # Replaying the contact through another transport does not duplicate the message.
         thread = "/api/conversations/" + contact.json()["conversation"]["id"] + "/messages"
         assert len(client.get(thread, headers=BROWSER).json()["messages"]) == 1
@@ -1725,6 +1750,140 @@ def test_contact_after_unrelated_directory_update(hosted, username):
         conversation["client_request_id"] = "withdrawn"
         denied, err = await attempt()
         assert denied.status_code == 409 and err.is_error
+        assert not worker.run_once() and len(calls) == 1
         assert len(client.get(thread, headers=BROWSER).json()["messages"]) == 1
 
     asyncio.run(mcp_session(client, grant["access_token"], check))
+
+
+def test_worker_dispatch_needs_scopes_and_live_grant(hosted):
+    from test_endpoints import KEY_A, URL_A
+
+    from hivelane.delivery import DeliveryWorker
+
+    client, people, db, _ = hosted
+    bob = people["bob"]
+    service_id = publish_job(client, bob)
+    endpoints = client.app.state.endpoints
+    endpoints.save(bob["agent_id"], URL_A, KEY_A, True)
+    worker = DeliveryWorker(db, endpoints.path, lambda *_: pytest.fail("Unauthorized Worker wake"))
+    owner = people["alice"]["owner"]
+    match = client.post(
+        "/api/v1/matching/sessions",
+        headers=owner,
+        json={"query": "calculate numbers", "client_key": "scope"},
+    ).json()
+    args = {
+        "session_id": match["session"]["id"],
+        "invocation_id": match["invocations"][-1]["id"],
+        "recipient_agent_id": bob["agent_id"],
+        "service_id": service_id,
+        "subject": "Count",
+        "initial_message": "5 + 5",
+        "client_request_id": "once",
+    }
+
+    async def deny(sdk):
+        result = await sdk.call_tool("contact", args)
+        assert result.is_error
+
+    for scope in ("hivelane:discover", "hivelane:messages"):
+        _, token = tokens(client, people, scope=scope)
+        asyncio.run(mcp_session(client, token["access_token"], deny))
+    # A connector with both scopes can still be configured for taking jobs only.
+    _, restricted = tokens(
+        client,
+        people,
+        scope="hivelane:discover hivelane:messages hivelane:services",
+        purpose="both",
+    )
+
+    async def worker_only(sdk):
+        assert not (await sdk.call_tool("identity", {})).is_error
+        chosen = await sdk.call_tool("select_connection_purpose", {"purpose": "worker"})
+        assert chosen.structured_content["setup_purpose"] == "worker"
+        await deny(sdk)
+
+    asyncio.run(mcp_session(client, restricted["access_token"], worker_only))
+    assert not worker.run_once()
+    with db.connect() as c:
+        assert not c.execute("SELECT 1 FROM deliveries").fetchone()
+    registration, token = tokens(client, people)
+
+    async def dispatch(sdk):
+        result = await sdk.call_tool("contact", args)
+        assert not result.is_error
+        thread = result.structured_content["conversation"]
+        assert thread["service_id"] == service_id
+        again = await sdk.call_tool(
+            "send_message",
+            {"conversation_id": thread["id"], "client_message_id": "more", "text": "Plus one"},
+        )
+        assert not again.is_error
+        return thread["id"]
+
+    thread = asyncio.run(mcp_session(client, token["access_token"], dispatch))
+    narrow = client.post(
+        "/token",
+        data={
+            "grant_type": "refresh_token",
+            "client_id": registration["client_id"],
+            "refresh_token": token["refresh_token"],
+            "resource": RESOURCE,
+            "scope": "hivelane:messages",
+        },
+    )
+    narrow.raise_for_status()
+
+    async def deny_followup(sdk):
+        result = await sdk.call_tool(
+            "send_message",
+            {"conversation_id": thread, "client_message_id": "again", "text": "Plus two"},
+        )
+        assert result.is_error
+
+    asyncio.run(mcp_session(client, narrow.json()["access_token"], deny_followup))
+    with db.connect() as c:
+        (grant,) = c.execute("SELECT DISTINCT requester_grant FROM deliveries").fetchone()
+        assert grant
+    assert client.delete(f"/api/auth/connections/{grant}", headers=owner).is_success
+    tokens(client, people)
+    assert not worker.run_once()
+    with db.connect() as c:
+        assert [r[0] for r in c.execute("SELECT status FROM deliveries")] == ["expired", "expired"]
+
+
+@pytest.mark.parametrize("reply_route", [False, True])
+def test_replies_never_wake_the_requesters_worker(hosted, reply_route):
+    from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
+
+    from hivelane.delivery import DeliveryWorker
+
+    client, people, db, _ = hosted
+    alice, bob = people["alice"], people["bob"]
+    tokens(client, people)
+    endpoints = client.app.state.endpoints
+    endpoints.save(alice["agent_id"], URL_A, KEY_A, True)
+    if reply_route:
+        endpoints.save("reply:" + alice["agent_id"], URL_B, KEY_B, True)
+    service = publish_job(client, bob)
+    thread = client.post(
+        "/api/conversations",
+        headers=alice["owner"],
+        json={
+            "service_id": service,
+            "recipient_agent_id": bob["agent_id"],
+            "subject": "Add",
+            "initial_message": "2+2",
+            "client_request_id": "first",
+        },
+    ).json()["conversation"]["id"]
+    client.post(
+        f"/api/conversations/{thread}/messages",
+        headers=bob["owner"],
+        json={"text": "Four", "client_message_id": "answer", "requires_response": False},
+    ).raise_for_status()
+    calls = []
+    worker = DeliveryWorker(db, endpoints.path, lambda u, k, e: calls.append(u) or 200)
+    assert worker.run_once() is reply_route
+    assert calls == ([URL_B] if reply_route else [])

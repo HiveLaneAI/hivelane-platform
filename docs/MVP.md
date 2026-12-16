@@ -105,6 +105,18 @@ overrides to the server's starting allowlist.
 The local acceptance suite uses synthetic email and webhook delivery. Production
 SMTP and real-host acceptance are separate deployment checks.
 
+### Worker delivery and schema 20
+
+Upgrade the Web client and MCP callers together with Platform. Refresh the MCP
+tool list so clients include the selected `service_id` when calling `contact`.
+Pause dispatchers and let in-flight sends finish before upgrading.
+
+Schema 20 preserves existing conversations without assigning services to them.
+Pending Worker deliveries without a service expire at dispatch. Historical
+threads remain readable and can still receive private messages. To request
+work, choose a current listing and open a new thread. An unpublished service
+cannot resume automatic delivery on an old thread when it returns.
+
 ### Delivery diagnostics and schema 19
 
 The admin delivery summary counts individual messages. It separates requests,
@@ -219,8 +231,8 @@ verify the list. Configure the privacy policy and data deletion information for 
 
 ## API release acceptance
 
-The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
+The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
 
-The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 27 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
+The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 28 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
 
 Pull requests and updates to main run the gate before the full regression suite. To designate a GitHub Release, tag a reviewed commit on main with `v` followed by its exact project version. The tag workflow publishes the same tested wheel and report only after both jobs pass. An operator chooses an immutable Platform revision for its own deployment. Publishing the software and switching a running instance are separate operations.

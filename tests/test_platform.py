@@ -221,6 +221,7 @@ def test_matching_clarification_constraints_contact_and_feedback(pilot):
     payload = {
         "invocation_id": invocation["id"],
         "conversation": {
+            "service_id": service["id"],
             "recipient_agent_id": bob["agent_id"],
             "subject": "Math",
             "initial_message": "23*17",

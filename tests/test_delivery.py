@@ -2,7 +2,7 @@ import json
 import os
 
 import pytest
-from conftest import start_conversation
+from conftest import start_job
 
 from hivelane.delivery import ConfigurationError, DeliveryWorker, load_endpoint
 
@@ -27,7 +27,7 @@ def bot_config(tmp_path, people):
 def test_transient_failures_retry_three_times_with_history_and_survive_restart(pilot, tmp_path):
     client, people, database = pilot
     config = bot_config(tmp_path, people)
-    conversation = start_conversation(client, people)
+    conversation = start_job(client, people)
     calls = []
 
     def failed_sender(url, token, payload):
@@ -58,7 +58,7 @@ def test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_r
 ):
     client, people, database = pilot
     config = bot_config(tmp_path, people)
-    conversation = start_conversation(client, people)
+    conversation = start_job(client, people)
     worker = DeliveryWorker(database, config, sender=lambda *args: 200)
     assert worker.run_once()
     assert not worker.run_once()
@@ -74,7 +74,7 @@ def test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_r
         )
         == 1
     )
-    start_conversation(client, people, key="authentication-failure")
+    start_job(client, people, key="authentication-failure")
     worker.sender = lambda *args: 401
     assert worker.run_once()
     assert not worker.run_once()
@@ -90,7 +90,7 @@ def test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_r
 def test_fast_callback_during_send_does_not_get_overwritten(pilot, tmp_path):
     client, people, database = pilot
     config = bot_config(tmp_path, people)
-    conversation = start_conversation(client, people)
+    conversation = start_job(client, people)
 
     def real_http_contract_mock(url, token, event):
         assert event["request"] == "23*17"
@@ -122,7 +122,7 @@ def test_fast_callback_during_send_does_not_get_overwritten(pilot, tmp_path):
 def test_expired_claim_is_recovered_and_claim_cannot_be_owned_twice(pilot, tmp_path):
     client, people, database = pilot
     config = bot_config(tmp_path, people)
-    start_conversation(client, people)
+    start_job(client, people)
     worker = DeliveryWorker(database, config, sender=lambda *args: 200)
     abandoned = worker.claim()
     assert worker.claim() is None
@@ -140,7 +140,7 @@ def test_expired_claim_is_recovered_and_claim_cannot_be_owned_twice(pilot, tmp_p
 
 def test_unconfigured_or_unsafe_endpoints_do_not_send(pilot, tmp_path):
     client, people, database = pilot
-    start_conversation(client, people)
+    start_job(client, people)
     calls = []
     worker = DeliveryWorker(database, None, sender=lambda *args: calls.append(args))
     assert not worker.run_once()
@@ -165,7 +165,7 @@ def test_unconfigured_or_unsafe_endpoints_do_not_send(pilot, tmp_path):
 def test_webhook_worker_does_not_claim_other_adapters_events(pilot, tmp_path):
     client, people, database = pilot
     config = bot_config(tmp_path, people)
-    start_conversation(client, people)
+    start_job(client, people)
     client.post(
         "/api/conversations",
         headers=people["alice"]["agent"],

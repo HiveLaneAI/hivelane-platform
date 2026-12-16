@@ -10,7 +10,7 @@ class PlatformContact:
         self.matching = matching
         self.contact = contact
 
-    def create(self, principal, session_id, invocation_id, data):
+    def create(self, principal, session_id, invocation_id, data, *, requester_grant=None):
         # The snapshot check also suppresses results after data revocation.
         current = self.matching.get(principal, session_id)
         invocation = next(
@@ -18,10 +18,10 @@ class PlatformContact:
         )
         if not invocation or invocation["status"] != "completed" or not invocation["result"]:
             raise DomainError(409, "A current completed recommendation is required")
-        if data.recipient_agent_id not in {
-            item["agent_id"] for item in invocation["result"]["candidates"]
+        if (data.recipient_agent_id, data.service_id) not in {
+            (item["agent_id"], item["service_id"]) for item in invocation["result"]["candidates"]
         }:
-            raise DomainError(400, "Choose a candidate from this recommendation")
+            raise DomainError(400, "Choose a candidate and its service from this recommendation")
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             session = Matching.owned(c, principal.agent_id, session_id)
@@ -42,7 +42,9 @@ class PlatformContact:
             )
             if not is_current_recommendation(saved["view_fingerprint"], view, invocation["result"]):
                 raise DomainError(409, "Authorized data changed; request a new recommendation")
-            result = self.contact.create_conversation(principal.agent_id, data, connection=c)
+            result = self.contact.create_conversation(
+                principal.agent_id, data, connection=c, requester_grant=requester_grant
+            )
             old = c.execute(
                 "SELECT invocation_id FROM matching_contacts WHERE session_id=? AND "
                 "conversation_id=?",

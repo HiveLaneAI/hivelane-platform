@@ -16,7 +16,6 @@ from hivelane.bootstrap import create_app
 from hivelane.config import Settings
 from hivelane.db import Database
 from hivelane.infrastructure.jobs.delivery import DeliveryWorker
-from hivelane.infrastructure.secrets import EndpointStore
 
 
 class Receiver:
@@ -148,38 +147,57 @@ def benchmark(data_dir, mode, startup_delay, rounds):
         }
         stopped = threading.Event()
 
-        def dispatch(side, endpoint_store):
+        # This transport benchmark uses a local synthetic requester authorization.
+        with database.connect() as c:
+            c.execute("INSERT INTO oauth_clients VALUES ('bench', '{}', NULL, 0)")
+            c.execute(
+                """INSERT INTO oauth_grants
+                   (id,client_id,account_id,agent_id,scopes,resource,created_at)
+                   SELECT 'bench','bench',account_id,id,'["hivelane:messages"]','local',0
+                   FROM agents WHERE id=?""",
+                (participants["A"][0],),
+            )
+        routes = {}
+
+        def dispatch():
             with httpx2.Client(timeout=3) as client:
 
-                def send(_url, token, event):
+                def send(url, token, event):
+                    side = routes[url]
+                    if receivers[side].listening.is_set():
+                        return 200
                     return client.post(
                         f"http://127.0.0.1:{callback.server_port}/{side}",
                         headers={"Authorization": "Bearer " + token},
                         json=event,
                     ).status_code
 
-                worker = DeliveryWorker(database, endpoint_store.path, send)
+                worker = DeliveryWorker(database, app.state.endpoints.path, send)
                 while not stopped.is_set():
-                    if not receivers[side].listening.is_set():
-                        worker.run_once()
+                    worker.run_once()
                     stopped.wait(0.5)
 
         for index, (side, (identifier, auth)) in enumerate(participants.items(), 1):
             use_stream = mode == "hybrid" or (mode == "mixed" and side == "B")
             receivers[side] = Receiver(base, auth, side, use_stream, startup_delay, rounds)
-            config = EndpointStore(data_dir / f"webhook-{side}.json")
-            config.save(
-                identifier,
-                f"https://api2.cursor.sh/automations/webhook/00000000-0000-0000-0000-{index:012}",
-                secret,
-                True,
-            )
+            url = f"https://api2.cursor.sh/automations/webhook/00000000-0000-0000-0000-{index:012}"
+            routes[url] = side
+            key = f"reply:{identifier}" if side == "A" else identifier
+            app.state.endpoints.save(key, url, secret, True)
+        with httpx2.Client(base_url=base, headers=participants["B"][1], timeout=8) as provider:
+            service_id = api(
+                provider,
+                "POST",
+                "/api/v1/services",
+                json={
+                    "name": "Arithmetic",
+                    "description": "Calculate numbers",
+                    "tags": ["math"],
+                },
+            )["id"]
         listener = pool.submit(callback.serve_forever, poll_interval=0.05)
         jobs = [pool.submit(receiver.run) for receiver in receivers.values()]
-        dispatchers = [
-            pool.submit(dispatch, side, EndpointStore(data_dir / f"webhook-{side}.json"))
-            for side in participants
-        ]
+        dispatcher = pool.submit(dispatch)
         observations = []
         try:
             sender_id, sender_auth = participants["A"]
@@ -190,6 +208,7 @@ def benchmark(data_dir, mode, startup_delay, rounds):
                     "POST",
                     "/api/conversations",
                     json={
+                        "service_id": service_id,
                         "recipient_agent_id": target_id,
                         "subject": "Bilateral benchmark",
                         "client_request_id": "bench",
@@ -253,8 +272,7 @@ def benchmark(data_dir, mode, startup_delay, rounds):
             stopped.set()
             callback.shutdown()
             listener.result(timeout=5)
-            for dispatcher in dispatchers:
-                dispatcher.result(timeout=5)
+            dispatcher.result(timeout=5)
 
 
 def summarize(runs):

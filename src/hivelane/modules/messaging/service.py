@@ -12,13 +12,17 @@ class Messaging:
         self.database = database
         self.repository = MessagingRepository(database, endpoints)
 
-    def send_message(self, agent_id: str, conversation_id: str, data: NewMessage) -> dict:
+    def send_message(
+        self, agent_id: str, conversation_id: str, data: NewMessage, *, requester_grant=None
+    ) -> dict:
         if data.client_message_id.startswith(("reply:", "initial:")):
             raise DomainError(400, "This idempotency key prefix is reserved by the platform")
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             conversation = self.conversation_for(connection, conversation_id, agent_id)
-            return self.repository.insert_message(connection, conversation, agent_id, data)
+            return self.repository.insert_message(
+                connection, conversation, agent_id, data, requester_grant=requester_grant
+            )
 
     def progress(self, agent_id, report):
         with self.database.connect() as c:
@@ -57,7 +61,7 @@ class Messaging:
             )
             return {"request_id": report.request_id, "execution_status": report.status}
 
-    def reply(self, agent_id: str, request_id: str, result: str) -> dict:
+    def reply(self, agent_id: str, request_id: str, result: str, *, requester_grant=None) -> dict:
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             event = connection.execute(
@@ -85,6 +89,7 @@ class Messaging:
                     requires_response=False,
                 ),
                 in_reply_to_message_id=event["message_id"],
+                requester_grant=requester_grant,
             )
             connection.execute(
                 "UPDATE deliveries SET status='replied',lease_token=NULL,"

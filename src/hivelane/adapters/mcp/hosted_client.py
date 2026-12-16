@@ -11,6 +11,7 @@ from hivelane.api.dependencies import principal
 from hivelane.api.routers import messaging, platform
 from hivelane.auth import Principal
 from hivelane.errors import DomainError
+from hivelane.modules.messaging.repository import DispatchGrant
 
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
@@ -118,6 +119,11 @@ class HostedClient:
         if not required:
             raise DomainError(403, "MCP operation not available")
         row = self.grant(*required)
+        request.state.requester_grant = DispatchGrant(
+            row["grant_id"],
+            row["setup_purpose"] != "worker"
+            and set(SCOPES_BY_ENDPOINT[platform.contact]) <= set(row["granted_scopes"]),
+        )
         return Principal(row["account_id"], row["agent_id"], row["username"], "agent", False)
 
     def verify_identity(self):

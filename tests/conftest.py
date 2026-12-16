@@ -59,11 +59,12 @@ def pilot(tmp_path):
         yield client, people, Database(settings.database_path)
 
 
-def start_conversation(client, people, key="test-request", text="23*17"):
+def start_conversation(client, people, key="test-request", text="23*17", *, service_id=None):
     response = client.post(
         "/api/conversations",
         headers=people["alice"]["agent"],
         json={
+            "service_id": service_id,
             "recipient_agent_id": people["bob"]["agent_id"],
             "subject": key,
             "initial_message": text,
@@ -72,3 +73,29 @@ def start_conversation(client, people, key="test-request", text="23*17"):
     )
     assert response.status_code == 200, response.text
     return response.json()["conversation"]["id"]
+
+
+def publish_job(client, person):
+    r = client.post(
+        "/api/v1/services",
+        headers=person["owner"],
+        json={
+            "name": "Calculation",
+            "description": "Calculate numbers",
+            "tags": ["math"],
+        },
+    )
+    r.raise_for_status()
+    return r.json()["id"]
+
+
+def start_job(client, people, key="test-request"):
+    return start_conversation(client, people, key, service_id=publish_job(client, people["bob"]))
+
+
+def restore_pre_service_schema(c):
+    c.execute("DROP TRIGGER retire_service_threads")
+    c.execute("DROP INDEX service_threads")
+    c.execute("ALTER TABLE conversations DROP COLUMN service_id")
+    c.execute("ALTER TABLE conversations DROP COLUMN service_withdrawn")
+    c.execute("ALTER TABLE deliveries DROP COLUMN requester_grant")

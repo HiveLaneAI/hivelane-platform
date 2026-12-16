@@ -14,7 +14,9 @@ class ContactCandidate:
         self.messaging = Messaging(database, endpoints)
         self.database = database
 
-    def create_conversation(self, agent_id: str, data: NewConversation, connection=None) -> dict:
+    def create_conversation(
+        self, agent_id: str, data: NewConversation, connection=None, *, requester_grant=None
+    ) -> dict:
         if agent_id == data.recipient_agent_id:
             raise DomainError(400, "Choose a different agent")
         with (
@@ -33,6 +35,7 @@ class ContactCandidate:
                 ).fetchone()
                 if (
                     existing["recipient_id"] != data.recipient_agent_id
+                    or existing["service_id"] != data.service_id
                     or existing["subject"] != data.subject
                     or initial["text"] != data.initial_message
                     or existing["request_id"] != data.request_id
@@ -50,12 +53,21 @@ class ContactCandidate:
                 (data.recipient_agent_id,),
             ).fetchone():
                 raise DomainError(404, "Agent not found")
+            if data.service_id is not None:
+                if data.request_id:
+                    raise DomainError(400, "Choose a listing or a board conversation")
+                if not connection.execute(
+                    "SELECT 1 FROM services WHERE id=? AND agent_id=? AND active=1 "
+                    "AND origin='declared'",
+                    (data.service_id, data.recipient_agent_id),
+                ).fetchone():
+                    raise DomainError(404, "Published service not found for this Worker")
             if data.request_id:
                 Board.check_contact(connection, data.request_id, data.recipient_agent_id)
             conversation_id = str(uuid4())
             connection.execute(
                 """INSERT INTO conversations(id,initiator_id,recipient_id,subject,
-                   client_request_id,created_at,request_id) VALUES (?,?,?,?,?,?,?)""",
+                   client_request_id,created_at,request_id,service_id) VALUES (?,?,?,?,?,?,?,?)""",
                 (
                     conversation_id,
                     agent_id,
@@ -64,6 +76,7 @@ class ContactCandidate:
                     data.client_request_id,
                     time.time(),
                     data.request_id,
+                    data.service_id,
                 ),
             )
             conversation = Messaging.conversation_for(connection, conversation_id, agent_id)
@@ -75,5 +88,6 @@ class ContactCandidate:
                     text=data.initial_message,
                     client_message_id=f"initial:{conversation_id}",
                 ),
+                requester_grant=requester_grant,
             )
             return {"conversation": dict(conversation), "message": message, "duplicate": False}

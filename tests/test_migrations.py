@@ -103,8 +103,11 @@ def test_upgrade_preserves_existing_source_grant_and_unordered_chat(pilot, monke
     identifier = source(client, alice)
     grant(client, alice, identifier, "reference")
     thread = start_conversation(client, people)
-    # Drop the new, empty tables to represent a populated v16 fixture.
+    # Reconstruct the populated v16 fixture, including its original chat columns.
     with db.connect() as c:
+        from conftest import restore_pre_service_schema
+
+        restore_pre_service_schema(c)
         for table in (
             "connector_sync_settings",
             "payment_events",

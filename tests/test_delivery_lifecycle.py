@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from conftest import start_conversation
+from conftest import start_job
 from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
 
 from hivelane.delivery import DeliveryWorker
@@ -19,10 +19,10 @@ def test_no_route_is_inbox_only_and_connecting_does_not_replay(pilot):
     client, people, db = pilot
     endpoints = client.app.state.endpoints
     bob = people["bob"]
-    old = start_conversation(client, people)
+    old = start_job(client, people)
     assert receipts(client, people, old)[0]["status"] == "inbox_only"
     endpoints.save(bob["agent_id"], URL_A, KEY_A, True)
-    current = start_conversation(client, people, key="fresh")
+    current = start_job(client, people, key="fresh")
     events = []
     worker = DeliveryWorker(db, endpoints.path, lambda u, k, e: events.append(e) or 200)
     assert worker.run_once() and not worker.run_once()
@@ -47,7 +47,7 @@ def test_queued_messages_do_not_cross_endpoint_or_age_boundaries(pilot, change):
     endpoints = client.app.state.endpoints
     bob = people["bob"]["agent_id"]
     endpoints.save(bob, URL_A, KEY_A, True)
-    thread = start_conversation(client, people)
+    thread = start_job(client, people)
     worker = DeliveryWorker(db, endpoints.path, lambda *_: pytest.fail("stale webhook"))
     if change == "timeout":
         with db.connect() as c:
@@ -77,7 +77,7 @@ def test_worker_progress_is_idempotent_and_cannot_trigger_redelivery(pilot):
     endpoints = client.app.state.endpoints
     bob = people["bob"]
     endpoints.save(bob["agent_id"], URL_A, KEY_A, True)
-    thread = start_conversation(client, people)
+    thread = start_job(client, people)
     request = receipts(client, people, thread)[0]["id"]
 
     def report(status, **extra):
@@ -107,7 +107,13 @@ def test_worker_progress_is_idempotent_and_cannot_trigger_redelivery(pilot):
     assert event["worker_failed_at"] >= event["worker_started_at"]
     diagnostic = client.app.state.operations.delivery(None)
     assert diagnostic["id"] == request and diagnostic["execution_status"] == "failed"
-    assert not {"endpoint_key", "endpoint_revision", "reply_grant", "text"}.intersection(diagnostic)
+    assert not {
+        "endpoint_key",
+        "endpoint_revision",
+        "reply_grant",
+        "requester_grant",
+        "text",
+    }.intersection(diagnostic)
     assert client.post(
         "/api/agent/replies", headers=bob["agent"], json={"request_id": request, "result": "391"}
     ).is_success
@@ -205,14 +211,14 @@ def test_admin_breakdown_separates_probes_notices_and_unknown_work(pilot, monkey
     diagnostic = state.operations.delivery(probe["request_id"])
     assert diagnostic["worker_started_at"] is None and diagnostic["worker_failed_at"]
     assert client.get(check, headers=bob["owner"]).json()["state"] == "failed"
-    thread = start_conversation(client, people)
+    thread = start_job(client, people)
     assert worker.run_once()
     client.post(
         f"/api/conversations/{thread}/messages",
         headers=bob["owner"],
         json={"text": "private", "requires_response": False, "client_message_id": "notice"},
     ).raise_for_status()
-    start_conversation(client, people, key="waiting")
+    start_job(client, people, key="waiting")
     response = client.get(url, headers=people["charlie"]["owner"])
     response.raise_for_status()
     assert {

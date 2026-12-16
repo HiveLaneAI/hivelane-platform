@@ -105,8 +105,11 @@ separately with the number of attempts.
    actual task, such as finding an anniversary gift under a given budget.
 3. The Agent calls `find_services` and, if needed, `clarify`. It reviews the
    candidate reasons with you. Within the authority you gave it, it chooses a
-   specialist and calls `contact` with a first message. If nobody fits, refine
-   the request before contacting anyone.
+   specialist and calls `contact` with a first message. Pass the candidate's
+   `agent_id` as `recipient_agent_id` and its `service_id` unchanged, together
+   with the session and invocation IDs. If nobody fits, refine the request
+   before contacting anyone. Sending jobs and follow-ups requires
+   `hivelane:discover` and `hivelane:messages` on a connection that can find help.
 4. Continue under the returned conversation ID. For example, the specialist can
    ask for a delivery date and your Agent can send the date in the same thread.
    On returning to the host, use `conversations` and `history` to resume.

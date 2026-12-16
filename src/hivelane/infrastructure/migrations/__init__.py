@@ -18,6 +18,7 @@ from . import (
     v017_orders,
     v018_connector_sync,
     v019_delivery_lifecycle,
+    v020_worker_service,
 )
 
 MIGRATIONS = (
@@ -40,6 +41,7 @@ MIGRATIONS = (
     v017_orders,
     v018_connector_sync,
     v019_delivery_lifecycle,
+    v020_worker_service,
 )
 
 
