@@ -142,6 +142,19 @@ def turn_off_google_contacts(request: Request, value: AccountOwner):
     request.app.state.google_import.remove(value.account_id, contacts_only=True)
 
 
+class ContactSyncAction(Input):
+    action: Literal["refresh", "pause", "resume"]
+
+
+@router.post("/google/contacts/sync", status_code=204)
+def update_contact_sync(
+    data: ContactSyncAction, request: Request, value: AccountOwner, browser: BrowserClient
+):
+    if not browser:
+        raise HTTPException(403, "Manage contact sync in your browser.")
+    request.app.state.google_import.sync.configure(value.account_id, data.action)
+
+
 @router.put("/contacts/discoverability", status_code=204)
 def discoverability(data: ContactDiscoverability, request: Request, value: AccountOwner):
     request.app.state.google_import.set_discoverable(value.account_id, data.discoverable)

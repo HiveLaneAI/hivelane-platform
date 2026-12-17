@@ -292,3 +292,51 @@ def test_stopping_and_reenabling_sync_preserves_friends_and_replaces_suggestions
         "/api/account/google/complete", json={"state": state, "code": "reauthorized"}
     ).raise_for_status()
     assert suggestions() == ["second"]
+
+
+def test_pause_keeps_matches_blocks_visits_and_invalidates_inflight_refresh(enabled, monkeypatch):
+    client, owner, account, emails, calls, revoked = enabled
+    path = "/api/account/google/contacts/sync"
+
+    def act(action):
+        return client.post(path, json={"action": action})
+
+    before = cache_state(owner, account)
+    assert act("refresh").status_code == 204
+    assert act("refresh").status_code == 204
+    original = owner.provider.contacts
+
+    def paused(token):
+        assert act("pause").status_code == 204
+        return original(token)
+
+    emails[:] = ["new@example.invalid"]
+    monkeypatch.setattr(owner.provider, "contacts", paused)
+    assert owner.sync.process_one()
+    after = cache_state(owner, account, age=DAY + 60)
+    assert after["fingerprints"] == before["fingerprints"]
+    assert after["credential"] and not after["claim"] and not revoked
+    assert act("refresh").status_code == 409
+    owner.sync.visit(account)
+    assert not owner.sync.process_one()
+    info = client.get("/api/account/google").json()
+    assert not info["sync_active"] and info["sync_paused"] and info["imported"]["contacts_included"]
+    monkeypatch.setattr(owner.provider, "contacts", original)
+    assert act("resume").status_code == 204
+    assert owner.sync.process_one() and not owner.sync.process_one()
+    assert cache_state(owner, account)["fingerprints"] != before["fingerprints"]
+    client.delete("/api/account/google/contacts").raise_for_status()
+    assert act("resume").status_code == 409
+    assert not owner.sync.process_one()
+    assert revoked == ["synthetic-refresh-credential"]
+
+
+def test_cannot_reactivate_expired_contacts(enabled):
+    client, owner, account, *_ = enabled
+    cache_state(owner, account, inactivity=91 * DAY)
+    for action in ["resume", "refresh"]:
+        assert (
+            client.post("/api/account/google/contacts/sync", json={"action": action}).status_code
+            == 409
+        )
+    assert not owner.sync.process_one()
