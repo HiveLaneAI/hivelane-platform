@@ -94,6 +94,8 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    c.execute("DROP TABLE browser_sessions")
+    c.execute("DROP TABLE account_preferences")
     c.execute("DROP TRIGGER retire_service_threads")
     c.execute("DROP INDEX service_threads")
     c.execute("ALTER TABLE conversations DROP COLUMN service_id")
