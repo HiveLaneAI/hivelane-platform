@@ -184,6 +184,46 @@ def test_friends_read_profile_edits_service_edits_and_catalog_independently(pilo
     assert read(client, CONTACTS, a)["contacts"][0]["id"] == key
 
 
+def test_friends_only_worker_revokes_access_after_unfriending(pilot):
+    client, people, _ = pilot
+    a, b, c = [people[k]["owner"] for k in ("alice", "bob", "charlie")]
+    for owner in (a, b, c):
+        visible(client, owner)
+    befriend(client, a, "charlie", c)
+    befriend(client, c, "bob", b)
+    service = offering(client, people["bob"], audience="friends")
+    member = NETWORK + "/members/bob"
+
+    def service_ids(path, viewer):
+        return {row["id"] for row in read(client, path, viewer)["services"]}
+
+    def check(viewer, *, direct):
+        network = read(client, NETWORK, viewer)
+        assert (service["agent_id"] in network["workers"]) is direct
+        assert (service["id"] in service_ids(member, viewer)) is direct
+        assert (service["id"] in service_ids("/api/v1/services", viewer)) is direct
+        assert read(client, member, viewer)["bio"] == ("Audio editor" if direct else "")
+
+    client.put(
+        "/api/account/profile", headers=b, json={"display_name": "Bob", "bio": "Audio editor"}
+    ).raise_for_status()
+    assert service["id"] not in service_ids("/api/v1/directory/services", {})
+    check(a, direct=False)
+    request = invite(client, a, "bob")
+    check(a, direct=False)
+    client.post(f"{CONTACTS}/{request}/accept", headers=b).raise_for_status()
+    check(a, direct=True)
+    check(c, direct=True)
+
+    client.delete(f"{CONTACTS}/{request}", headers=a).raise_for_status()
+    # Bob is still discoverable via Charlie, but friendship privileges are gone.
+    assert read(client, NETWORK, a)["suggestions"] == [
+        {"username": "bob", "display_name": "Bob", "via": ["charlie"]}
+    ]
+    check(a, direct=False)
+    check(c, direct=True)
+
+
 def test_chosen_worker_only_and_private_thread_after_withdrawal(pilot):
     client, p, _ = pilot
     alice, bob, charlie = [p[k] for k in ("alice", "bob", "charlie")]

@@ -44,6 +44,17 @@ class Database:
             with connection:
                 yield connection
 
+    @contextmanager
+    def observe_commits(self):
+        # data_version is local to one connection. An SSE stream samples it
+        # serially on pool threads, without holding a transaction between polls.
+        with closing(
+            sqlite3.connect(
+                self.path.resolve().as_uri() + "?mode=ro", uri=True, check_same_thread=False
+            )
+        ) as connection:
+            yield lambda: connection.execute("PRAGMA data_version").fetchone()[0]
+
     def check(self) -> None:
         # Read-only health checks must not recreate a missing database.
         with closing(

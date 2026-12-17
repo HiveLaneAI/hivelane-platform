@@ -102,19 +102,22 @@ def create_conversation(data: NewConversation, request: Request, value: Actor):
     return request.app.state.contact.create_conversation(value.agent_id, data)
 
 
-@agent_router.get("/conversations")
-def conversations(
-    request: Request, value: Actor, limit: Limit = 50, offset: Offset = 0, owned: bool = False
-):
+def task_owner(request: Request, value: Actor, owned: bool = False) -> str | None:
     if owned and not getattr(request.state, "owner_session", False):
         raise HTTPException(403, "All tasks require an owner browser session")
+    return value.account_id if owned else None
+
+
+TaskOwner = Annotated[str | None, Depends(task_owner)]
+
+
+@agent_router.get("/conversations")
+def conversations(
+    request: Request, value: Actor, owner_id: TaskOwner, limit: Limit = 50, offset: Offset = 0
+):
     return {
         "conversations": request.app.state.messaging.conversations(
-            value.agent_id,
-            limit,
-            offset,
-            value.account_id if owned else None,
-            value.kind == "owner",
+            value.agent_id, limit, offset, owner_id, value.kind == "owner"
         )
     }
 
@@ -133,6 +136,7 @@ def conversation_events(
     request: Request,
     value: Actor,
     credentials: Credentials,
+    owner_id: TaskOwner,
     after: int | None = Query(default=None, ge=0),
 ):
     previous = request.headers.get("last-event-id")
@@ -141,7 +145,7 @@ def conversation_events(
             raise HTTPException(400, "Invalid event cursor")
         after = int(previous)
     return StreamingResponse(
-        inbox_events(request, value, credentials.credentials, after),
+        inbox_events(request, value, credentials.credentials, after, owner_id=owner_id),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )

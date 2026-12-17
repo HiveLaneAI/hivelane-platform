@@ -71,7 +71,12 @@ name = "Updated and withdrawn services and inactive Workers"
 tests = ["network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
 [E3]
 name = "Profile, network Workers and global catalog have distinct visibility"
-tests = ["platform::test_public_directory_only_contains_published_services", "network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently"]
+tests = [
+  "platform::test_public_directory_only_contains_published_services",
+  "network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers",
+  "network_journeys::test_friends_read_profile_edits_service_edits_and_catalog_independently",
+  "network_journeys::test_friends_only_worker_revokes_access_after_unfriending",
+]
 [E4]
 name = "Lost network path and stale recommendation preserve existing conversations"
 tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_published_workers", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
@@ -86,7 +91,14 @@ tests = [
 ]
 [F2]
 name = "Two tasks, three interleaved rounds and sign-in recovery"
-tests = ["network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login", "conversations::test_three_rounds_two_threads_and_resume_after_restart"]
+tests = [
+  "network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login",
+  "conversations::test_three_rounds_two_threads_and_resume_after_restart",
+  "live_updates::test_completion_notifies_an_open_stream_without_advancing_the_message_cursor",
+  "live_updates::test_owned_task_updates_are_explicit_and_do_not_expand_message_access",
+  "live_updates::test_idle_stream_skips_history_reads_without_skipping_replay_pages",
+  "live_updates::test_stream_notifies_only_owned_conversations_and_rechecks_revocation",
+]
 [F3]
 name = "Idempotency, bounded retries, receipts and loop prevention"
 tests = ["delivery_lifecycle::test_no_route_is_inbox_only_and_connecting_does_not_replay",
@@ -99,7 +111,11 @@ tests = ["delivery_lifecycle::test_no_route_is_inbox_only_and_connecting_does_no
 "conversations::test_idempotent_creation_messages_callbacks_and_conflicts", "conversations::test_concurrent_retries_write_one_message_and_one_event", "delivery::test_transient_failures_retry_three_times_with_history_and_survive_restart", "delivery::test_accepted_notification_is_not_a_completed_reply_and_auth_errors_do_not_retry", "conversations::test_result_notification_cannot_trigger_automatic_reply_loop"]
 [F4]
 name = "Social visibility never grants access to private tasks"
-tests = ["conversations::test_only_members_can_read_write_or_view_delivery_records", "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal"]
+tests = [
+  "conversations::test_only_members_can_read_write_or_view_delivery_records",
+  "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal",
+  "live_updates::test_task_stream_ignores_nonparticipants_and_hidden_worker_requests",
+]
 
 [G1]
 name = "Browser sessions and scoped hosted MCP share operations and access decisions"

@@ -1,4 +1,5 @@
 import time
+from contextlib import contextmanager
 
 from hivelane.db import Database
 from hivelane.errors import DomainError
@@ -10,6 +11,8 @@ from hivelane.modules.messaging.repository import (
     delivery_binding,
 )
 from hivelane.modules.messaging.repository import message_dict as message_dict
+
+EVENT_PAGE_SIZE = 100
 
 
 class Messaging:
@@ -167,6 +170,34 @@ class Messaging:
 
     def conversations(self, *args):
         return self.repository.conversations(*args)
+
+    @contextmanager
+    def watch_events(self, agent_id, owner_id=None, owner_review=False):
+        """Read only the caller's changes after commits, including writes by other processes."""
+        with self.database.observe_commits() as version:
+            # Sample before reading so a concurrent write will trigger another poll.
+            seen = version()
+            tasks = self.repository.task_snapshot(agent_id, owner_id, owner_review)
+            caught_up = self.latest_message_id(agent_id, owner_review)
+
+            def poll(after):
+                nonlocal seen, tasks, caught_up
+                current = version()
+                if current == seen and after == caught_up:
+                    return [], False
+                rows = self.updates(agent_id, after, EVENT_PAGE_SIZE, owner_review)
+                # A full page can still have unread messages even without a new commit.
+                caught_up = rows[-1]["id"] if rows else after
+                if len(rows) == EVENT_PAGE_SIZE:
+                    caught_up = None
+                if current == seen:
+                    return rows, False
+                seen = current
+                previous = tasks
+                tasks = self.repository.task_snapshot(agent_id, owner_id, owner_review)
+                return rows, tasks != previous
+
+            yield caught_up, poll
 
     def messages(self, *args):
         return self.repository.messages(*args)
