@@ -37,7 +37,7 @@ class GoogleImport:
                 (account_id,),
             ).fetchone()
             cache = connection.execute(
-                "SELECT fingerprints,synced_at,queued,credential IS NOT NULL AS active "
+                "SELECT fingerprints,synced_at,queued,paused,credential IS NOT NULL AS active "
                 "FROM contacts_cache.imports WHERE account_id=? AND last_visit>?",
                 (account_id, time.time() - INACTIVITY),
             ).fetchone()
@@ -85,7 +85,8 @@ class GoogleImport:
                 }
         return {
             "enabled": enabled,
-            "sync_active": bool(cache and cache["active"]),
+            "sync_active": bool(cache and cache["active"] and not cache["paused"]),
+            "sync_paused": bool(cache and cache["paused"]),
             "sync_pending": bool(cache and cache["queued"]),
             "has_verified_email": profile is not None,
             "google_discovery_email": profile["google_discovery_email"] if profile else None,
