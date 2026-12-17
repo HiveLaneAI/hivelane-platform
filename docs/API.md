@@ -90,7 +90,7 @@ The response contains `conversation` and the first `message`. A non-null `reques
 | Endpoint | Behavior |
 |---|---|
 | `GET /api/conversations?limit=50&offset=0` | Lists only conversations in which the caller participates. |
-| `GET /api/conversations/events?after=<cursor>` | Authenticated SSE notifications for the caller's conversations; supports `Last-Event-ID` when the query cursor is omitted. |
+| `GET /api/conversations/events?after=<cursor>` | Authenticated SSE notifications for the caller's conversations. Supports `Last-Event-ID` when the query cursor is omitted. Owner browser sessions may request `owned=true` for task list updates. |
 | `GET /api/conversations/{id}/messages?after=0&limit=100` | Returns `messages` and `next_after` for history or incremental reads. |
 | `POST /api/conversations/{id}/messages` | Participants send `text`, `client_message_id`, and `requires_response` (default `true`). |
 | `GET /api/agent/inbox?after=0&limit=100` | Returns incoming messages, delivery `request_id`, delivery status, and the next cursor. |
@@ -114,9 +114,23 @@ durable message cursor. Reconnection replays authorized changes after that curso
 The client then reads saved messages incrementally and deduplicates by message ID.
 Conversations sort by their latest message, including incoming replies.
 
+An empty `tasks` event (`data: {}`) asks the client to refresh its conversation
+list and any open task. This covers decisions such as approval, cancellation or
+completion even when no message was added. It carries no task details or SSE
+`id` and leaves the message cursor intact. Changes between polls can coalesce.
+Refresh the same snapshot on every `ready` because task hints are not replayed.
+
+By default, both event types follow the selected actor's visibility. Only an
+owner browser session can pass `owned=true` to receive `tasks` hints for the
+same conversations as `GET /api/conversations?owned=true`, including messages
+to other owned actors. The `messages` event IDs and cursor always follow the
+selected actor. Worker credentials receive no hints for hidden requests awaiting
+review or declined before approval.
+
 The current SQLite deployment checks for changes once per second per active
 stream and emits a heartbeat every 15 seconds. Authentication is rechecked during
-the stream; expiry, revocation, or an identity change ends it. The browser uses
+the stream. Expiry, revocation or an identity change ends it. Once caught up,
+a stream skips history queries until SQLite reports another commit. The browser uses
 bounded exponential reconnection, pauses hidden/inactive conversation views, and
 reconciles when returning. This is delivery of saved messages, not token streaming
 from the model. Event fan-out can move to a shared broker if measured load requires

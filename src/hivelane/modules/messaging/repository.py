@@ -8,6 +8,24 @@ from hivelane.modules.catalog.access import can_request
 
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
 
+# The list and its live notifications must observe the same visibility rules.
+VISIBLE_THREADS = """
+    WITH actors(id) AS (
+      SELECT :actor WHERE :owner IS NULL UNION ALL
+      SELECT id FROM agents WHERE account_id=:owner
+    ), threads AS (
+      SELECT c.*,CASE WHEN initiator_id IN actors THEN initiator_id
+                      ELSE recipient_id END AS acting_agent_id
+      FROM conversations c
+      WHERE (initiator_id IN actors OR recipient_id IN actors) AND initiator_id!=:check
+    ), visible AS (
+      SELECT c.*,j.state AS job_status FROM threads c
+      LEFT JOIN service_jobs j ON j.conversation_id=c.id
+      WHERE :review OR c.initiator_id=c.acting_agent_id OR j.state IS NULL
+          OR j.state NOT IN ('pending','declined')
+    )
+"""
+
 
 @dataclass(frozen=True)
 class DispatchGrant:
@@ -283,30 +301,18 @@ class MessagingRepository:
                     "archived": bool(row["acting_agent_retired"] or row["archived"]),
                 }
                 for row in connection.execute(
-                    """WITH actors(id) AS (
-                         SELECT :actor WHERE :owner IS NULL UNION ALL
-                         SELECT id FROM agents WHERE account_id=:owner
-                       ), threads AS (
-                         SELECT c.*,CASE WHEN initiator_id IN actors THEN initiator_id
-                                         ELSE recipient_id END AS acting_agent_id
-                         FROM conversations c
-                         WHERE (initiator_id IN actors OR recipient_id IN actors)
-                            AND initiator_id!=:check
-                       )
-                       SELECT c.*,g.name AS other_agent_name,j.state AS job_status,
+                    VISIBLE_THREADS
+                    + """SELECT c.*,g.name AS other_agent_name,
                        self.name AS acting_agent_name, (self.active=0 AND self.id NOT IN
                           (SELECT actor_id FROM web_identities)) AS acting_agent_retired,
                        (g.active=0 AND g.id NOT IN
                           (SELECT actor_id FROM web_identities)) AS archived,
                        (SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=c.id)
                            AS last_message_id
-                       FROM threads c JOIN agents self ON self.id=c.acting_agent_id
+                       FROM visible c JOIN agents self ON self.id=c.acting_agent_id
                        JOIN agents g ON g.id=CASE
                            WHEN c.initiator_id=c.acting_agent_id THEN c.recipient_id
                            ELSE c.initiator_id END
-                       LEFT JOIN service_jobs j ON j.conversation_id=c.id
-                       WHERE :review OR c.initiator_id=c.acting_agent_id OR j.state IS NULL
-                            OR j.state NOT IN ('pending','declined')
                        ORDER BY last_message_id DESC,c.id LIMIT :limit OFFSET :offset""",
                     {
                         "actor": agent_id,
@@ -318,6 +324,30 @@ class MessagingRepository:
                     },
                 )
             ]
+
+    def task_snapshot(self, agent_id: str, owner_id=None, owner_review=False):
+        # Track open tasks individually because two tasks can swap states between
+        # polls. Terminal tasks cannot change again. Only the all-actors list
+        # needs to notice messages outside the selected actor's message cursor.
+        with self.database.connect() as connection:
+            return connection.execute(
+                VISIBLE_THREADS
+                + """SELECT job_status,
+                        CASE WHEN job_status IN ('pending','accepted','replied')
+                             THEN c.id END AS open_task,
+                        COUNT(*),
+                        MAX((SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=c.id))
+                            FILTER (WHERE :owner IS NOT NULL)
+                     FROM visible c
+                     WHERE :owner IS NOT NULL OR job_status IS NOT NULL
+                     GROUP BY job_status,open_task ORDER BY job_status,open_task""",
+                {
+                    "actor": agent_id,
+                    "owner": owner_id,
+                    "check": CONNECTION_CHECK_AGENT_ID,
+                    "review": owner_review,
+                },
+            ).fetchall()
 
     def latest_message_id(self, agent_id: str, owner_review=False) -> int:
         with self.database.connect() as connection:

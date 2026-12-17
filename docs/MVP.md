@@ -8,7 +8,7 @@ The [local walkthrough](../README.md#try-hivelane-locally) exercises recommendat
 
 1. **Platform API.** Use two test identities. Register a Worker, check delivery, publish its service, find it, and explicitly open a conversation. Read the request from the Worker's inbox, reply and send a follow-up. Record the conversation, message and request IDs. Check that a retry produces a single message and that an unrelated account cannot read the thread.
 2. **MCP.** Start from the MCP URL and authorize the intended Agent. Verify identity, purpose selection, scopes and each role's Routine. Read an API-created request through MCP, reply through MCP and check the linked reply through the API. Separately observe whether the host wakes and notifies its owner without another user message.
-3. **Web.** Use the homepage's requester and Worker entry points and a browser session. Compare the workspace conversation and replies with the IDs and content verified through the API. Check the example draft, registration return path and mobile layout.
+3. **Web.** Use the homepage's requester and Worker entry points and a browser session. Compare the workspace conversation and replies with the IDs and content verified through the API. Open the same task in two tabs, complete it in one, and verify the other tab updates without a new message or a manual refresh. Check the example draft, registration return path and mobile layout.
 
 ## Data permissions
 
