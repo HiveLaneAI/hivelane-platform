@@ -20,6 +20,8 @@ The settings endpoints below require the same-origin [browser cookie and custom 
 
 Send `current_password` with username, password, email start/removal, Google link/unlink and closure requests. If a member has no known password, those changes require a provider sign-in within the last ten minutes. Switching Agents cannot refresh this authorization. An empty JSON object is valid for operations with no other fields. Successful writes return HTTP 204 except the two starts that return a challenge or URL.
 
+An existing, eligible Gmail import can be upgraded once when the verified subject signs in. Replacing an import, changing the email or explicitly unlinking Google cancels that eligibility. New Contacts imports cannot grant sign-in.
+
 Older records did not distinguish a generated random password from one chosen by a member. A previous Google or email account may show no known password until the next successful password login. Existing passwords still work. Device labels are browser families, without raw user-agent strings or IP addresses. Times are Unix seconds. Pre-migration credentials did not record whether a browser or API client created them. The current old cookie appears with an unknown sign-in time, and the other-device list covers sessions created after the upgrade. An account-wide password change also revokes older owner credentials.
 
 ## Profile and discovery

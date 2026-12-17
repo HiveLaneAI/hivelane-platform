@@ -186,8 +186,7 @@ class OwnerSettings:
                 raise DomainError(409, "Google sign-in is not linked.")
             c.execute("DELETE FROM google_signin_requests WHERE account_id=?", (self.id,))
             c.execute(
-                """INSERT INTO account_preferences(account_id,google_unlinked)
-                   VALUES (?,1) ON CONFLICT(account_id) DO UPDATE SET google_unlinked=1""",
+                "UPDATE account_preferences SET legacy_google_login=0 WHERE account_id=?",
                 (self.id,),
             )
 
@@ -199,6 +198,9 @@ class OwnerSettings:
 
     def set_email(self, c, email):
         self.current(c)
+        c.execute(
+            "UPDATE account_preferences SET legacy_google_login=0 WHERE account_id=?", (self.id,)
+        )
         if (
             email
             and c.execute(
@@ -269,6 +271,7 @@ class OwnerSettings:
             for table in (
                 "account_profiles",
                 "account_links",
+                "web_identities",
                 "profile_imports",
                 "account_preferences",
                 "google_identities",

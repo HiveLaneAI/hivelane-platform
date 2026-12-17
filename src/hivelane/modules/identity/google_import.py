@@ -179,6 +179,10 @@ class GoogleImport:
             )
             if not deleted.rowcount:
                 raise DomainError(409, "This Google import was canceled or replaced.")
+            connection.execute(
+                "UPDATE account_preferences SET legacy_google_login=0 WHERE account_id=?",
+                (account_id,),
+            )
             if data["contacts_included"]:
                 self.sync.save(connection, account_id, emails, refresh, now)
                 self.replace_discovery_email(connection, account_id, verified_gmail)

@@ -125,6 +125,7 @@ def google_complete(
         value.account_id if value else None,
         data.state,
         data.code,
+        session_token=token,
     )
     response.delete_cookie(
         GOOGLE_BROWSER_COOKIE,

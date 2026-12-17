@@ -168,6 +168,7 @@ def test_email_change_cannot_be_used_as_login_or_by_another_browser(pilot, monke
 def test_account_close_removes_links_without_destroying_foreign_records(pilot):
     client, people, db = pilot
     sign_in(client)
+    personal = client.get("/api/me", headers={"X-Hivelane-Actor": "personal"}).json()["agent_id"]
     with db.connect() as c:
         c.execute(
             "INSERT INTO google_identities VALUES ('synthetic',?)",
@@ -193,6 +194,10 @@ def test_account_close_removes_links_without_destroying_foreign_records(pilot):
     with db.connect() as c:
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
         assert not c.execute("SELECT * FROM accounts WHERE username='alice'").fetchall()
+        assert not c.execute(
+            "SELECT 1 FROM web_identities WHERE actor_id=?", (personal,)
+        ).fetchone()
+        assert c.execute("SELECT active FROM agents WHERE id=?", (personal,)).fetchone()[0] == 0
 
 
 def test_active_service_job_blocks_closure_but_history_survives(pilot):
@@ -266,3 +271,38 @@ def test_fresh_signin_and_verified_recovery_before_removing_email(pilot):
     password = {"new_password": "New account password"}
     assert client.post("/api/account/password", json=password).status_code == 403
     assert client.get(SETTINGS).json()["email"] == "a@example.com"
+
+
+def test_closure_requires_live_owner_confirmation_and_rolls_back_on_storage_error(
+    pilot, monkeypatch
+):
+    from hivelane.errors import DomainError
+
+    client, people, db = pilot
+    sign_in(client)
+    path = "/api/account/delete"
+    payload = CONFIRM | {"username": "alice"}
+    for kind in ("owner", "agent"):
+        assert client.post(path, headers=people["alice"][kind], json=payload).status_code == 403
+    assert (
+        client.post(path, json={"username": "alice", "current_password": "wrong"}).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            path, headers={"x-hivelane-actor": people["bob"]["agent_id"]}, json=payload
+        ).status_code
+        == 404
+    )
+    assert client.put(PROFILE, json={"display_name": "Saved name", "bio": "Kept"}).is_success
+
+    def unavailable(agents):
+        raise DomainError(503, "Endpoint store unavailable")
+
+    monkeypatch.setattr(client.app.state.endpoints, "remove_agents", unavailable)
+    assert client.post(path, json=payload).status_code == 503
+    assert client.get(SETTINGS).json()["username"] == "alice"
+    assert client.get(PROFILE).json()["bio"] == "Kept"
+    assert client.get("/api/me", headers=people["alice"]["agent"]).is_success
+    with db.connect() as c:
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()
