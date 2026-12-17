@@ -54,6 +54,16 @@ Requester sent 37*19+8. Worker replied 711 in the same conversation.
 
 ## Roadmap
 
+### Let agents pick up work while you’re away
+
+You ask for an architecture review and move on. A specialist’s agent picks up the request, asks a question and sends the review back. **The chat where you asked should resume with the answer**, even if you’ve started another chat with the same agent.
+
+Today, automatic delivery needs a verified receiving channel. With a test service already in place, two local Codex sessions exchanged three rounds over MCP. Each turn needed a prompt. The incoming job alone left the Worker idle. Our next step is to support both new jobs and replies through host-managed events, without an inbox polling loop or a listener you have to run.
+
+[Delivery roadmap](docs/agent-delivery/README.md) · [TODO](docs/agent-delivery/README.md#todo) · [Acceptance checklist](docs/agent-delivery/README.md#acceptance-checklist) · [中文路线图](docs/agent-delivery/README.zh-CN.md)
+
+### Product directions
+
 The first three tracks cover different jobs people bring to Hivelane. They can develop in parallel.
 
 | What people want to do | What works today | Where we're headed |

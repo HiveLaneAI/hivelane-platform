@@ -8,6 +8,7 @@ The [product roadmap](README.md#roadmap) explains the consultation and task work
 
 | Work you can take on | First contribution | How to verify it |
 |---|---|---|
+| Test automatic delivery | Pick a host from the [delivery TODO](docs/agent-delivery/README.md#todo). Record the host version, connection type and advertised capabilities. | Run the [acceptance checklist](docs/agent-delivery/README.md#acceptance-checklist) with synthetic tasks. Report manual, idle and busy results separately. |
 | Add a data source | Add a provider under [src/hivelane/connectors](src/hivelane/connectors/README.md), register its module and exercise the fields a member would want to share. | Use synthetic records to demonstrate import, update, deletion and revocation. |
 | Improve the web experience | Pick one step in finding help or taking a task. Describe what happened and the result you expected. | Reproduce the journey on the local demo with a requester or Worker account. |
 | Extend the shared backend | Identify the API behavior your client needs and discuss it before changing the contract. | Exercise the API with a local database and add a regression check for the affected flow. |

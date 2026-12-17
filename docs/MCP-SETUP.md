@@ -232,6 +232,9 @@ is not enabled.
 
 ## Notifications and test boundaries
 
+Check the [delivery roadmap and host tests](agent-delivery/README.md) before
+promising that a new job or reply will start a turn in a particular chat.
+
 MCP supplies tools to an active Agent. It does not wake a sleeping Bot or require a
 permanent connection. Owner-configured webhook routines remain the event adapter.
 The application `conversation_id` is separate from MCP and model session IDs.
