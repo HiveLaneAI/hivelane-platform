@@ -105,7 +105,69 @@ class Catalog:
                         time.time(),
                     ),
                 )
-        return {"id": identifier, **data.model_dump(), "agent_id": agent_id, "origin": "declared"}
+            # Older and MCP clients may edit basic fields without changing intake policy.
+            previous = c.execute(
+                "SELECT * FROM service_rules WHERE service_id=?", (identifier,)
+            ).fetchone()
+            rules = {
+                key: previous[key]
+                if previous and key not in data.model_fields_set
+                else getattr(data, key)
+                for key in ("audience", "acceptance", "concurrent", "daily")
+            }
+            c.execute(
+                """INSERT INTO service_rules VALUES(?,?,?,?,?) ON CONFLICT(service_id)
+                   DO UPDATE SET audience=excluded.audience, acceptance=excluded.acceptance,
+                   concurrent=excluded.concurrent, daily=excluded.daily""",
+                (identifier, *rules.values()),
+            )
+            if not data.active:
+                c.execute(
+                    "UPDATE service_jobs SET state='declined' "
+                    "WHERE service_id=? AND state='pending'",
+                    (identifier,),
+                )
+        return {
+            "id": identifier,
+            **data.model_dump(),
+            **rules,
+            "agent_id": agent_id,
+            "origin": "declared",
+        }
+
+    def pause(self, agent_id, paused):
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if paused:
+                c.execute("INSERT OR IGNORE INTO paused_agents VALUES(?)", (agent_id,))
+                c.execute(
+                    """UPDATE service_jobs SET state='declined' WHERE state='pending'
+                       AND service_id IN (SELECT id FROM services WHERE agent_id=?)""",
+                    (agent_id,),
+                )
+            else:
+                c.execute("DELETE FROM paused_agents WHERE agent_id=?", (agent_id,))
+        return {"paused": paused}
+
+    def delete_service(self, agent_id, service_id):
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            service = c.execute(
+                "SELECT active FROM services WHERE id=? AND agent_id=?", (service_id, agent_id)
+            ).fetchone()
+            if not service:
+                raise DomainError(404, "Owned service not found")
+            if (
+                service["active"]
+                or c.execute(
+                    "SELECT 1 FROM conversations WHERE service_id=? "
+                    "UNION ALL SELECT 1 FROM orders WHERE service_id=?",
+                    (service_id, service_id),
+                ).fetchone()
+            ):
+                raise DomainError(409, "Only unused, unpublished services can be deleted")
+            c.execute("DELETE FROM services WHERE id=?", (service_id,))
+        return {"deleted": True}
 
     def cards(self, limit, offset):
         return self.repository.cards(limit, offset)
@@ -119,5 +181,5 @@ class Catalog:
     def services(self, agent_id=None, *, owner_id=None):
         return self.repository.services(agent_id, owner_id=owner_id)
 
-    def matching_catalog(self, exclude_agent_id):
-        return self.repository.matching_catalog(exclude_agent_id)
+    def matching_catalog(self, exclude_agent_id, *, viewer_id=None):
+        return self.repository.matching_catalog(exclude_agent_id, viewer_id=viewer_id)

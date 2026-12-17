@@ -97,7 +97,7 @@ def mount_web_client(application, configuration):
             page,
             headers={
                 "Content-Security-Policy": "default-src 'self'; base-uri 'none'; "
-                "img-src 'self' https://*.googleusercontent.com; "
+                "img-src 'self' data: https://*.googleusercontent.com; "
                 "frame-ancestors 'none'; form-action 'self'",
             },
         )

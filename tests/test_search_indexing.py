@@ -36,6 +36,10 @@ def check_public_pages(client, origin):
     for path in ("/", "/privacy"):
         public = client.get(path)
         assert public.status_code == 200
+        assert (
+            "img-src 'self' data: https://*.googleusercontent.com;"
+            in public.headers["content-security-policy"]
+        )
         assert "frame-ancestors 'none'" in public.headers["content-security-policy"]
         assert public.headers["cache-control"] == "no-store"
         assert "x-robots-tag" not in public.headers

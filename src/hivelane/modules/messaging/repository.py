@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
+from hivelane.modules.catalog.access import can_request
 
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
 
@@ -33,16 +34,24 @@ def delivery_binding(connection, routes, conversation, recipient, requester_gran
     if not reply:
         # A direct message, board post or old conversation is never a job. Recheck
         # the same listing and sender at enqueue and at every delivery attempt.
+        if conversation["service_withdrawn"] or not can_request(
+            connection, conversation["initiator_id"], conversation["service_id"], ongoing=True
+        ):
+            return None
         if not connection.execute(
-            """SELECT 1 FROM services s JOIN agents a ON a.id=?
-               WHERE s.id=? AND s.agent_id=? AND s.active=1 AND s.origin='declared'
-               AND a.active=1 AND ?=0""",
-            (
-                conversation["initiator_id"],
-                conversation["service_id"],
-                recipient,
-                conversation["service_withdrawn"],
-            ),
+            "SELECT 1 FROM services WHERE id=? AND agent_id=?",
+            (conversation["service_id"], recipient),
+        ).fetchone():
+            return None
+        thread = (
+            conversation["conversation_id"]
+            if "conversation_id" in conversation.keys()
+            else conversation["id"]
+        )
+        if connection.execute(
+            "SELECT 1 FROM service_jobs WHERE conversation_id=? "
+            "AND state IN ('pending','declined','completed')",
+            (thread,),
         ).fetchone():
             return None
         if (
@@ -115,12 +124,20 @@ class MessagingRepository:
         self.database = database
 
     @staticmethod
-    def conversation_for(connection, conversation_id: str, agent_id: str):
+    def conversation_for(connection, conversation_id: str, agent_id: str, owner_review=False):
         row = connection.execute(
             "SELECT * FROM conversations WHERE id=? AND (initiator_id=? OR recipient_id=?)",
             (conversation_id, agent_id, agent_id),
         ).fetchone()
-        if row is None:
+        if row is None or (
+            not owner_review
+            and row["recipient_id"] == agent_id
+            and connection.execute(
+                "SELECT 1 FROM service_jobs WHERE conversation_id=? "
+                "AND state IN ('pending','declined')",
+                (conversation_id,),
+            ).fetchone()
+        ):
             raise DomainError(404, "Conversation not found")
         return row
 
@@ -166,6 +183,26 @@ class MessagingRepository:
             ):
                 raise DomainError(409, "Idempotency key already used for a different message")
             return {**message_dict(previous, connection), "duplicate": True}
+        if connection.execute(
+            """SELECT 1 FROM agents WHERE id IN (?,?) AND active=0 AND id!=?
+               AND id NOT IN (SELECT actor_id FROM web_identities)""",
+            (conversation["initiator_id"], conversation["recipient_id"], CONNECTION_CHECK_AGENT_ID),
+        ).fetchone():
+            raise DomainError(409, "This conversation belongs to a retired Agent")
+        if conversation["service_id"] is not None:
+            job = connection.execute(
+                "SELECT state FROM service_jobs WHERE conversation_id=?", (conversation["id"],)
+            ).fetchone()
+            if job:
+                if job["state"] not in ("accepted", "replied"):
+                    raise DomainError(409, "This task is not open for messages")
+                connection.execute(
+                    "UPDATE service_jobs SET state=? WHERE conversation_id=?",
+                    (
+                        "replied" if sender_id == conversation["recipient_id"] else "accepted",
+                        conversation["id"],
+                    ),
+                )
         now = time.time()
         cursor = connection.execute(
             """INSERT INTO messages(conversation_id,sender_id,text,client_message_id,
@@ -235,46 +272,92 @@ class MessagingRepository:
             "duplicate": False,
         }
 
-    def conversations(self, agent_id: str, limit: int, offset: int) -> list:
+    def conversations(
+        self, agent_id: str, limit: int, offset: int, owner_id=None, owner_review=False
+    ) -> list:
         with self.database.connect() as connection:
             return [
-                dict(row)
+                {
+                    **dict(row),
+                    "acting_agent_retired": bool(row["acting_agent_retired"]),
+                    "archived": bool(row["acting_agent_retired"] or row["archived"]),
+                }
                 for row in connection.execute(
-                    "SELECT c.*,g.name AS other_agent_name,"
-                    "(SELECT MAX(m.id) FROM messages m WHERE "
-                    "m.conversation_id=c.id) AS last_message_id FROM conversations c "
-                    "JOIN agents g ON g.id=CASE WHEN c.initiator_id=? "
-                    "THEN c.recipient_id ELSE c.initiator_id END "
-                    "WHERE (initiator_id=? OR recipient_id=?) AND initiator_id!=? "
-                    "ORDER BY last_message_id DESC,c.id LIMIT ? OFFSET ?",
-                    (agent_id, agent_id, agent_id, CONNECTION_CHECK_AGENT_ID, limit, offset),
+                    """WITH actors(id) AS (
+                         SELECT :actor WHERE :owner IS NULL UNION ALL
+                         SELECT id FROM agents WHERE account_id=:owner
+                       ), threads AS (
+                         SELECT c.*,CASE WHEN initiator_id IN actors THEN initiator_id
+                                         ELSE recipient_id END AS acting_agent_id
+                         FROM conversations c
+                         WHERE (initiator_id IN actors OR recipient_id IN actors)
+                            AND initiator_id!=:check
+                       )
+                       SELECT c.*,g.name AS other_agent_name,j.state AS job_status,
+                       self.name AS acting_agent_name, (self.active=0 AND self.id NOT IN
+                          (SELECT actor_id FROM web_identities)) AS acting_agent_retired,
+                       (g.active=0 AND g.id NOT IN
+                          (SELECT actor_id FROM web_identities)) AS archived,
+                       (SELECT MAX(m.id) FROM messages m WHERE m.conversation_id=c.id)
+                           AS last_message_id
+                       FROM threads c JOIN agents self ON self.id=c.acting_agent_id
+                       JOIN agents g ON g.id=CASE
+                           WHEN c.initiator_id=c.acting_agent_id THEN c.recipient_id
+                           ELSE c.initiator_id END
+                       LEFT JOIN service_jobs j ON j.conversation_id=c.id
+                       WHERE :review OR c.initiator_id=c.acting_agent_id OR j.state IS NULL
+                            OR j.state NOT IN ('pending','declined')
+                       ORDER BY last_message_id DESC,c.id LIMIT :limit OFFSET :offset""",
+                    {
+                        "actor": agent_id,
+                        "owner": owner_id,
+                        "check": CONNECTION_CHECK_AGENT_ID,
+                        "limit": limit,
+                        "offset": offset,
+                        "review": owner_review,
+                    },
                 )
             ]
 
-    def latest_message_id(self, agent_id: str) -> int:
+    def latest_message_id(self, agent_id: str, owner_review=False) -> int:
         with self.database.connect() as connection:
             return connection.execute(
                 "SELECT COALESCE(MAX((SELECT MAX(m.id) FROM messages m WHERE "
                 "m.conversation_id=c.id)),0) FROM conversations c "
-                "WHERE (c.initiator_id=? OR c.recipient_id=?) AND c.initiator_id!=?",
-                (agent_id, agent_id, CONNECTION_CHECK_AGENT_ID),
+                "WHERE (c.initiator_id=? OR c.recipient_id=?) AND c.initiator_id!=? "
+                "AND (? OR c.initiator_id=? OR NOT EXISTS (SELECT 1 FROM service_jobs j "
+                "WHERE j.conversation_id=c.id AND j.state IN ('pending','declined')))",
+                (agent_id, agent_id, CONNECTION_CHECK_AGENT_ID, owner_review, agent_id),
             ).fetchone()[0]
 
-    def updates(self, agent_id: str, after: int, limit: int = 100) -> list:
+    def updates(self, agent_id: str, after: int, limit: int = 100, owner_review=False) -> list:
         with self.database.connect() as connection:
             return [
                 dict(row)
                 for row in connection.execute(
                     "SELECT m.id,m.conversation_id FROM messages m JOIN conversations c "
                     "ON c.id=m.conversation_id WHERE (c.initiator_id=? OR c.recipient_id=?) "
-                    "AND c.initiator_id!=? AND m.id>? ORDER BY m.id LIMIT ?",
-                    (agent_id, agent_id, CONNECTION_CHECK_AGENT_ID, after, limit),
+                    "AND c.initiator_id!=? AND m.id>? "
+                    "AND (? OR c.initiator_id=? OR NOT EXISTS (SELECT 1 FROM service_jobs j "
+                    "WHERE j.conversation_id=c.id AND j.state IN ('pending','declined'))) "
+                    "ORDER BY m.id LIMIT ?",
+                    (
+                        agent_id,
+                        agent_id,
+                        CONNECTION_CHECK_AGENT_ID,
+                        after,
+                        owner_review,
+                        agent_id,
+                        limit,
+                    ),
                 )
             ]
 
-    def messages(self, agent_id: str, conversation_id: str, after: int, limit: int) -> list:
+    def messages(
+        self, agent_id: str, conversation_id: str, after: int, limit: int, owner_review=False
+    ) -> list:
         with self.database.connect() as connection:
-            self.conversation_for(connection, conversation_id, agent_id)
+            self.conversation_for(connection, conversation_id, agent_id, owner_review)
             return [
                 message_dict(row, connection)
                 for row in connection.execute(
@@ -291,15 +374,17 @@ class MessagingRepository:
                     """SELECT m.*,d.id AS request_id,d.status AS delivery_status,
                    d.worker_started_at,d.worker_failed_at,d.failure_code FROM messages m
                    JOIN deliveries d ON d.message_id=m.id WHERE d.recipient_id=? AND m.id>?
+                   AND NOT EXISTS (SELECT 1 FROM service_jobs j WHERE
+                        j.conversation_id=m.conversation_id AND j.state IN ('pending','declined'))
                    ORDER BY m.id LIMIT ?""",
                     (agent_id, after, limit),
                 )
             ]
         return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
 
-    def delivery_status(self, agent_id: str, conversation_id: str) -> list:
+    def delivery_status(self, agent_id: str, conversation_id: str, owner_review=False) -> list:
         with self.database.connect() as connection:
-            self.conversation_for(connection, conversation_id, agent_id)
+            self.conversation_for(connection, conversation_id, agent_id, owner_review)
             return [
                 receipt(row)
                 for row in connection.execute(

@@ -1,10 +1,13 @@
 import json
 
 from hivelane.db import Database
+from hivelane.modules.catalog.access import visible_services
 
 DIRECTORY_VISIBLE = (
+    "agents.id NOT IN (SELECT agent_id FROM paused_agents) AND "
     "(directory_visible=1 OR EXISTS "
-    "(SELECT 1 FROM services s WHERE s.agent_id=agents.id AND s.active=1))"
+    "(SELECT 1 FROM services s LEFT JOIN service_rules r ON s.id=r.service_id "
+    "WHERE s.agent_id=agents.id AND s.active=1 AND COALESCE(r.audience,'everyone')='everyone'))"
 )
 
 
@@ -35,7 +38,9 @@ class CatalogRepository:
             return [
                 card_dict(row)
                 for row in c.execute(
-                    "SELECT * FROM agents WHERE account_id=? ORDER BY id", (account_id,)
+                    "SELECT * FROM agents WHERE account_id=? "
+                    "AND id NOT IN (SELECT actor_id FROM web_identities) ORDER BY id",
+                    (account_id,),
                 )
             ]
 
@@ -47,38 +52,65 @@ class CatalogRepository:
                 "SELECT s.id,s.name,s.description,s.tags,s.response_seconds,"
                 "s.agent_id,a.name AS agent_name FROM services s "
                 "JOIN agents a ON a.id=s.agent_id "
-                "WHERE a.active=1 AND s.active=1 AND s.origin='declared' ORDER BY s.id"
+                "LEFT JOIN service_rules r ON r.service_id=s.id "
+                "WHERE a.active=1 AND s.active=1 AND s.origin='declared' "
+                "AND COALESCE(r.audience,'everyone')='everyone' "
+                "AND a.id NOT IN (SELECT agent_id FROM paused_agents) ORDER BY s.id"
             )
             return [{**dict(row), "tags": json.loads(row["tags"])} for row in rows]
 
     def services(self, agent_id=None, *, owner_id=None):
         with self.database.connect() as c:
+            c.execute("BEGIN")
+            visible = visible_services(c, owner_id)
             rows = c.execute(
-                "SELECT s.*,a.name AS agent_name,a.operator_kind FROM services s JOIN agents a ON "
-                "a.id=s.agent_id WHERE a.active=1 AND (? IS NULL OR s.agent_id=?) "
-                "AND (s.active=1 OR ? IS NULL OR a.account_id=?) ORDER "
-                "BY s.id",
-                (agent_id, agent_id, owner_id, owner_id),
+                """SELECT s.*,a.name AS agent_name,a.operator_kind,a.account_id=? AS own,
+                   COALESCE(r.audience,'everyone') AS audience,
+                   COALESCE(r.acceptance,'auto') AS acceptance,r.concurrent,r.daily,
+                   p.agent_id IS NOT NULL AS paused FROM services s JOIN agents a ON a.id=s.agent_id
+                   LEFT JOIN service_rules r ON r.service_id=s.id
+                   LEFT JOIN paused_agents p ON p.agent_id=a.id
+                   WHERE a.active=1 AND (? IS NULL OR s.agent_id=?) ORDER BY s.id""",
+                (owner_id, agent_id, agent_id),
             )
-            return [{**dict(row), "tags": json.loads(row["tags"])} for row in rows]
+            result = []
+            for row in rows:
+                item = {**dict(row), "tags": json.loads(row["tags"])}
+                own = item.pop("own")
+                if not own and owner_id is not None:
+                    if item["id"] not in visible:
+                        continue
+                    item.pop("daily")
+                    item.pop("concurrent")
+                item["paused"] = bool(item["paused"])
+                result.append(item)
+            return result
 
-    def matching_catalog(self, exclude_agent_id):
+    def matching_catalog(self, exclude_agent_id, *, viewer_id=None):
         with self.database.connect() as c:
-            cards = [
-                card_dict(row)
-                for row in c.execute(
-                    "SELECT id,name,expertise,tags,sources,operator_kind FROM agents "
-                    f"WHERE active=1 AND id!=? AND {DIRECTORY_VISIBLE} ORDER BY id",
-                    (exclude_agent_id,),
-                )
-            ]
+            c.execute("BEGIN")
+            visible = visible_services(c, viewer_id)
             offerings = [
                 {**dict(row), "tags": json.loads(row["tags"])}
                 for row in c.execute(
-                    "SELECT s.* FROM services s JOIN agents a ON a.id=s.agent_id WHERE "
-                    "a.active=1 AND s.active=1 AND s.origin='declared' AND s.agent_id!=? "
-                    "ORDER BY s.id",
+                    "SELECT * FROM services WHERE active=1 AND origin='declared' AND agent_id!=? "
+                    "ORDER BY id",
                     (exclude_agent_id,),
                 )
+                if row["id"] in visible
             ]
+            providers = {item["agent_id"] for item in offerings}
+            cards = [
+                card_dict(row)
+                for row in c.execute(
+                    "SELECT id,name,expertise,tags,sources,operator_kind,directory_visible "
+                    "FROM agents "
+                    "WHERE active=1 AND id!=? AND id NOT IN (SELECT agent_id FROM paused_agents) "
+                    "ORDER BY id",
+                    (exclude_agent_id,),
+                )
+                if row["directory_visible"] or row["id"] in providers
+            ]
+            for card in cards:
+                del card["directory_visible"]
         return {"agents": cards, "services": offerings}

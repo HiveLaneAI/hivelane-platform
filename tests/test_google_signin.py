@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from hivelane.adapters import google_people
 from hivelane.config import Settings
+from hivelane.infrastructure.migrations import v021_owner_settings
 from hivelane.main import create_app
 from hivelane.modules.identity.email_access import create_member
 
@@ -46,7 +47,13 @@ def test_signin_is_browser_bound_and_existing_accounts_require_explicit_link(tmp
 
         def start(path="start"):
             nonlocal nonce
-            response = client.post("/api/auth/google/" + path)
+            if path == "link":
+                assert client.post("/api/auth/google/link").status_code == 403
+                response = client.post(
+                    "/api/auth/google/link", json={"current_password": "changed-password-synthetic"}
+                )
+            else:
+                response = client.post("/api/auth/google/" + path)
             assert response.status_code == 200, response.text
             url = urlsplit(response.json()["authorization_url"])
             query = parse_qs(url.query)
@@ -133,6 +140,8 @@ def test_signin_is_browser_bound_and_existing_accounts_require_explicit_link(tmp
     ("case", "status"),
     [
         ("discovery", 200),
+        ("new_import", 409),
+        ("replacement", 409),
         ("placeholder", 200),
         ("primary", 200),
         ("ambiguous", 409),
@@ -195,7 +204,17 @@ def test_previous_google_import_signs_into_only_the_matching_member(
                 connection.execute(
                     "UPDATE accounts SET must_change_password=1 WHERE id=?", (member,)
                 )
+            if case != "new_import":
+                # Reproduce a database that already had this import at upgrade.
+                connection.execute("DROP TABLE browser_sessions")
+                connection.execute("DROP TABLE account_preferences")
+                for sql in v021_owner_settings.STATEMENTS:
+                    connection.execute(sql)
             member_count = connection.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]
+        if case == "replacement":
+            email = import_email = "other@gmail.com"
+            new_url = imported.start(member, True)["authorization_url"]
+            imported.complete(member, parse_qs(urlsplit(new_url).query)["state"][0], "later-import")
 
         def signin():
             start = client.post("/api/auth/google/start")
@@ -213,7 +232,22 @@ def test_previous_google_import_signs_into_only_the_matching_member(
                 "Google profile" if case == "placeholder" else "Existing profile"
             )
             assert client.get("/api/auth/google/link").json()["linked"] is True
+            assert not client.get("/api/account/settings").json()["has_password"]
+            assert client.post("/api/account/google/unlink", json={}).status_code == 409
+            if case == "discovery":
+                # Explicit unlink must not be undone by the import-based upgrade.
+                password = "synthetic-member-password"
+                assert client.post(
+                    "/api/account/password", json={"new_password": password}
+                ).is_success
+                assert client.post(
+                    "/api/account/google/unlink", json={"current_password": password}
+                ).is_success
+                assert not client.get("/api/auth/google/link").json()["linked"]
+                assert client.get("/api/account/google").json()["imported"] is not None
             assert client.delete("/api/auth/session").status_code == 204
+            if case == "discovery":
+                assert signin().status_code == 409
             subject = "unrelated-google-subject"
             assert signin().status_code == 409
         assert client.get("/api/auth/session").json()["authenticated"] is False
@@ -270,3 +304,46 @@ def test_google_signin_only_identifies_even_with_a_broader_grant(tmp_path, monke
                 for source in client.get("/api/v1/connector-settings").json()["connectors"]
             )
             assert client.delete("/api/auth/session").status_code == 204
+
+
+def test_google_link_is_aborted_if_browser_revoked_during_provider_exchange(tmp_path, monkeypatch):
+    app = create_app(
+        Settings(
+            data_dir=tmp_path,
+            google_profile_origin=ORIGIN,
+            google_signin_enabled=True,
+            google_profile_client_id="demo-client",
+            google_profile_client_secret="demo-secret",
+            password_signup_enabled=True,
+        )
+    )
+    signin = app.state.google_signin
+    with TestClient(app, base_url=ORIGIN, headers=BROWSER) as client:
+        password = "current-member-password"
+        assert client.post(
+            "/api/auth/register/password", json={"username": "member", "password": password}
+        ).is_success
+        account = client.get("/api/me").json()["account_id"]
+        token = client.cookies["hivelane_session"]
+        url = client.post("/api/auth/google/link", json={"current_password": password}).json()[
+            "authorization_url"
+        ]
+        state = parse_qs(urlsplit(url).query)["state"][0]
+
+        def exchange(code, verifier):
+            app.state.auth.logout(token)
+            return {}
+
+        monkeypatch.setattr(signin.provider, "exchange", exchange)
+        monkeypatch.setattr(
+            signin.provider,
+            "verified_identity",
+            lambda grant, nonce: ("subject", "new@gmail.com", True, "New", None),
+        )
+        assert (
+            client.post(
+                "/api/auth/google/complete", json={"state": state, "code": "fixture"}
+            ).status_code
+            == 403
+        )
+        assert not signin.is_linked(account)

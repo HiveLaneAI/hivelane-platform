@@ -5,15 +5,19 @@ from pydantic import HttpUrl, StringConstraints
 
 from hivelane.api.browser_session import BrowserClient
 from hivelane.api.dependencies import AccountOwner
+from hivelane.api.routers import owner_settings
 from hivelane.models import Input
 
 router = APIRouter(prefix="/account")
+router.include_router(owner_settings.router)
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=72)]
 
 
 class Profile(Input):
     display_name: DisplayName
-    bio: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = ""
+    bio: Annotated[str, StringConstraints(strip_whitespace=True, max_length=320)] | None = None
+    tone: Literal["sage", "amber", "sky", "iris", "rose"] | None = None
+    avatar: Annotated[str, StringConstraints(max_length=46000)] | None = None
     photo_action: Literal["remove", "use_google"] | None = None
 
 
@@ -59,7 +63,7 @@ def profile(request: Request, value: AccountOwner):
 @router.put("/profile")
 def save_profile(data: Profile, request: Request, value: AccountOwner):
     return request.app.state.community.save_profile(
-        value, data.display_name, data.bio, data.photo_action
+        value, data.display_name, data.bio, data.photo_action, data.tone, data.avatar
     )
 
 
@@ -138,6 +142,19 @@ def turn_off_google_contacts(request: Request, value: AccountOwner):
     request.app.state.google_import.remove(value.account_id, contacts_only=True)
 
 
+class ContactSyncAction(Input):
+    action: Literal["refresh", "pause", "resume"]
+
+
+@router.post("/google/contacts/sync", status_code=204)
+def update_contact_sync(
+    data: ContactSyncAction, request: Request, value: AccountOwner, browser: BrowserClient
+):
+    if not browser:
+        raise HTTPException(403, "Manage contact sync in your browser.")
+    request.app.state.google_import.sync.configure(value.account_id, data.action)
+
+
 @router.put("/contacts/discoverability", status_code=204)
 def discoverability(data: ContactDiscoverability, request: Request, value: AccountOwner):
     request.app.state.google_import.set_discoverable(value.account_id, data.discoverable)
@@ -158,6 +175,11 @@ def member_profile(username: str, request: Request, value: AccountOwner):
     return request.app.state.community.member_profile(
         value.account_id, username, request.app.state.google_import
     )
+
+
+@router.get("/network/members/{username}/friends")
+def member_friends(username: str, request: Request, value: AccountOwner):
+    return request.app.state.community.member_friends(value.account_id, username)
 
 
 @router.put("/network/visibility", status_code=204)

@@ -39,6 +39,12 @@ class GoogleContactSync:
                 account_id TEXT PRIMARY KEY, fingerprints TEXT NOT NULL,
                 credential BLOB, synced_at REAL NOT NULL, last_visit REAL NOT NULL,
                 queued INTEGER NOT NULL DEFAULT 0, claim TEXT, retry_at REAL NOT NULL DEFAULT 0)""")
+            columns = {row[1] for row in c.execute("PRAGMA contacts_cache.table_info(imports)")}
+            if "paused" not in columns:
+                c.execute(
+                    "ALTER TABLE contacts_cache.imports ADD COLUMN paused "
+                    "INTEGER NOT NULL DEFAULT 0"
+                )
             c.execute("""CREATE TABLE IF NOT EXISTS contacts_cache.stops(
                 account_id TEXT PRIMARY KEY, stopped_at REAL NOT NULL)""")
             c.execute(
@@ -98,6 +104,39 @@ class GoogleContactSync:
             (account, json.dumps(hashes), credential, now, now),
         )
 
+    def configure(self, account, action):
+        """An explicit owner action. Pause invalidates pending work, including in-flight writes."""
+        with self.database.connect() as c:
+            self.attach(c)
+            c.execute("BEGIN IMMEDIATE")
+            now = time.time()
+            row = c.execute(
+                """SELECT paused,queued,retry_at FROM contacts_cache.imports
+                WHERE account_id=? AND credential IS NOT NULL AND last_visit>?""",
+                (account, now - INACTIVITY),
+            ).fetchone()
+            if not row:
+                raise DomainError(409, "Connect Google Contacts again to enable sync.")
+            if action == "pause":
+                c.execute(
+                    """UPDATE contacts_cache.imports SET paused=1, queued=0, claim=NULL,
+                    retry_at=0 WHERE account_id=?""",
+                    (account,),
+                )
+                c.execute("DELETE FROM google_import_requests WHERE account_id=?", (account,))
+                return
+            if not self.provider.enabled:
+                raise DomainError(503, "Google Contacts is unavailable.")
+            if row["paused"] and action != "resume":
+                raise DomainError(409, "Resume sync before refreshing.")
+            if not row["queued"] and row["retry_at"] > now:
+                raise DomainError(429, "Wait a few minutes before retrying.")
+            c.execute(
+                "UPDATE contacts_cache.imports SET paused=0,queued=1,last_visit=? "
+                "WHERE account_id=?",
+                (now, account),
+            )
+
     def visit(self, account):
         try:
             self._record_visit(account)
@@ -109,7 +148,7 @@ class GoogleContactSync:
         with self.database.connect() as c:
             self.attach(c)
             row = c.execute(
-                "SELECT last_visit,synced_at,credential IS NOT NULL AS active,queued,"
+                "SELECT last_visit,synced_at,credential IS NOT NULL AND paused=0 AS active,queued,"
                 "retry_at FROM contacts_cache.imports WHERE account_id=?",
                 (account,),
             ).fetchone()
@@ -127,7 +166,8 @@ class GoogleContactSync:
             # An expired import cannot be revived by a visit before the sweeper runs.
             c.execute(
                 """UPDATE contacts_cache.imports SET last_visit=?,
-                queued=CASE WHEN credential IS NOT NULL AND synced_at<=? AND retry_at<=?
+                queued=CASE WHEN credential IS NOT NULL AND paused=0
+                AND synced_at<=? AND retry_at<=?
                 THEN 1 ELSE queued END WHERE account_id=? AND last_visit>?
                 AND (last_visit<? OR (queued=0 AND credential IS NOT NULL
                 AND synced_at<=? AND retry_at<=?))""",
@@ -201,7 +241,8 @@ class GoogleContactSync:
             row = c.execute(
                 """UPDATE contacts_cache.imports SET claim=?,retry_at=?
                 WHERE account_id=(SELECT account_id FROM contacts_cache.imports
-                WHERE queued=1 AND credential IS NOT NULL AND retry_at<=? AND last_visit>?
+                WHERE queued=1 AND credential IS NOT NULL AND paused=0
+                AND retry_at<=? AND last_visit>?
                 ORDER BY synced_at LIMIT 1) RETURNING account_id,credential""",
                 (claim, now + 600, now, now - INACTIVITY),
             ).fetchone()

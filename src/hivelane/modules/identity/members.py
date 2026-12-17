@@ -14,6 +14,10 @@ def create_member(connection, username, name, email, *, password_hash=DUMMY_PASS
         "VALUES (?,?,?,?,0)",
         (account_id, username, password_hash, time.time()),
     )
+    connection.execute(
+        "INSERT INTO account_preferences(account_id,password_set) VALUES (?,?)",
+        (account_id, password_hash != DUMMY_PASSWORD),
+    )
     # A personal inbox identity starts outside the service directory.
     connection.execute(
         "INSERT INTO agents(id,account_id,name,directory_visible) VALUES (?,?,?,0)",

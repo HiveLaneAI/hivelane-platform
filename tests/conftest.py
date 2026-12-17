@@ -94,6 +94,10 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    for table in ("service_jobs", "service_rules", "paused_agents", "web_identities"):
+        c.execute(f"DROP TABLE {table}")
+    c.execute("DROP TABLE browser_sessions")
+    c.execute("DROP TABLE account_preferences")
     c.execute("DROP TRIGGER retire_service_threads")
     c.execute("DROP INDEX service_threads")
     c.execute("ALTER TABLE conversations DROP COLUMN service_id")

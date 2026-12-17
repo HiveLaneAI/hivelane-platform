@@ -1887,3 +1887,108 @@ def test_replies_never_wake_the_requesters_worker(hosted, reply_route):
     worker = DeliveryWorker(db, endpoints.path, lambda u, k, e: calls.append(u) or 200)
     assert worker.run_once() is reply_route
     assert calls == ([URL_B] if reply_route else [])
+
+
+@pytest.mark.parametrize("username", ["bob", "charlie"], ids=["participant", "nonparticipant"])
+def test_personal_browser_task_and_manual_worker_access(hosted, username):
+    from test_browser_sessions import BROWSER, browser_login
+    from test_endpoints import KEY_A, URL_A
+    from test_worker_authorization import publish
+
+    from hivelane.delivery import DeliveryWorker
+
+    client, people, db, _ = hosted
+    _, grant = tokens(client, people, username, scope="hivelane:messages")
+    service = publish(client, people["bob"], acceptance="manual")
+    endpoints = client.app.state.endpoints
+    endpoints.save(people["bob"]["agent_id"], URL_A, KEY_A, True)
+    worker = DeliveryWorker(db, endpoints.path, lambda *_: 200)
+    browser_login(client, "alice", PASSWORD).raise_for_status()
+    personal = {**BROWSER, "X-Hivelane-Actor": "personal"}
+    created = client.post(
+        "/api/conversations",
+        headers=personal,
+        json={
+            "recipient_agent_id": people["bob"]["agent_id"],
+            "service_id": service,
+            "subject": "Inventory",
+            "initial_message": "Count boxes",
+            "client_request_id": "boxes",
+        },
+    )
+    created.raise_for_status()
+    thread = created.json()["conversation"]["id"]
+    path = f"/api/conversations/{thread}"
+    assert not worker.run_once()
+
+    async def review(sdk):
+        history = {"conversation_id": thread}
+        assert (await sdk.call_tool("history", history)).is_error
+        assert not (await sdk.call_tool("inbox", {})).structured_content["messages"]
+        assert not (await sdk.call_tool("conversations", {})).structured_content["conversations"]
+        browser_login(client, "bob", PASSWORD).raise_for_status()
+        selected = {**BROWSER, "X-Hivelane-Actor": people["bob"]["agent_id"]}
+        client.post(
+            path + "/decision", headers=selected, json={"decision": "approve"}
+        ).raise_for_status()
+        assert worker.run_once()
+        browser_login(client, username, PASSWORD).raise_for_status()
+        actor = {**BROWSER, "X-Hivelane-Actor": people[username]["agent_id"]}
+        web = client.get(path + "/messages", headers=actor)
+        mcp = await sdk.call_tool("history", history)
+        if username == "bob":
+            assert web.is_success and web.json()["messages"] == mcp.structured_content["messages"]
+            event = (await sdk.call_tool("inbox", {})).structured_content["messages"][0]
+            assert not (
+                await sdk.call_tool("reply", {"request_id": event["request_id"], "result": "Five"})
+            ).is_error
+            browser_login(client, "alice", PASSWORD).raise_for_status()
+            assert client.get(path + "/messages", headers=BROWSER).status_code == 404
+            assert (
+                client.get(path + "/messages", headers=personal).json()["messages"][-1]["text"]
+                == "Five"
+            )
+            assert not worker.run_once()
+        else:
+            assert web.status_code == 404 and mcp.is_error
+            assert (
+                client.post(
+                    path + "/decision", headers=actor, json={"decision": "complete"}
+                ).status_code
+                == 404
+            )
+
+    asyncio.run(mcp_session(client, grant["access_token"], review))
+
+
+def test_agent_disconnect_revokes_only_its_grants_and_rolls_back_on_storage_failure(
+    hosted, monkeypatch
+):
+    from test_browser_sessions import BROWSER, browser_login
+
+    from hivelane.errors import DomainError
+
+    client, people, _, _ = hosted
+    agent_id = people["alice"]["agent_id"]
+    first, second = [tokens(client, people, "alice")[1] for _ in range(2)]
+    _, other = tokens(client, people, "bob")
+    route = "/api/account/agents/" + agent_id + "/disconnect"
+    selected = {**BROWSER, "X-Hivelane-Actor": agent_id}
+    browser_login(client, "bob", PASSWORD).raise_for_status()
+    assert client.post(route, headers=selected, json={"confirm": "alice"}).status_code == 404
+    browser_login(client, "alice", PASSWORD).raise_for_status()
+
+    def fail(_):
+        raise DomainError(503, "Unavailable")
+
+    oauth = client.app.state.oauth
+    with monkeypatch.context() as patch:
+        patch.setattr(client.app.state.endpoints, "remove_agents", fail)
+        assert client.post(route, headers=selected, json={"confirm": "alice"}).status_code == 503
+        assert oauth.token(first["access_token"], "access")
+        assert len(client.get("/api/auth/connections", headers=BROWSER).json()["connections"]) == 2
+    client.post(route, headers=selected, json={"confirm": "alice"}).raise_for_status()
+    for grant in (first, second):
+        assert oauth.token(grant["access_token"], "access") is None
+        assert oauth.token(grant["refresh_token"], "refresh") is None
+    assert oauth.token(other["access_token"], "access")

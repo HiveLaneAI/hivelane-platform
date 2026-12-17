@@ -60,6 +60,7 @@ class Auth:
                     account["password_hash"] if account else DUMMY_PASSWORD,
                 )
                 if valid and account:
+                    self.mark_password(connection, account["id"])
                     connection.execute("DELETE FROM login_attempts WHERE username=?", (username,))
                     result = {
                         **self.issue(connection, account["id"], "owner"),
@@ -98,21 +99,35 @@ class Auth:
             ).fetchone()
             if not PASSWORDS.verify(current, row["password_hash"]):
                 raise DomainError(401, "Incorrect current password")
-            connection.execute(
-                "UPDATE accounts SET password_hash=?,must_change_password=0 WHERE id=?",
-                (PASSWORDS.hash(new), principal.account_id),
-            )
-            connection.execute(
-                "DELETE FROM credentials WHERE account_id=?", (principal.account_id,)
-            )
-            connection.execute(
-                "UPDATE oauth_grants SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL",
-                (time.time(), principal.account_id),
-            )
-            connection.execute(
-                "DELETE FROM oauth_requests WHERE account_id=?", (principal.account_id,)
-            )
-            return self.issue(connection, principal.account_id, "owner")
+            return self.replace_password(connection, principal.account_id, new)
+
+    @staticmethod
+    def mark_password(connection, account_id):
+        connection.execute(
+            """INSERT INTO account_preferences(account_id,password_set) VALUES (?,1)
+               ON CONFLICT(account_id) DO UPDATE SET password_set=1""",
+            (account_id,),
+        )
+
+    @staticmethod
+    def revoke_all(connection, account_id):
+        connection.execute("DELETE FROM credentials WHERE account_id=?", (account_id,))
+        connection.execute(
+            "UPDATE oauth_grants SET revoked_at=? WHERE account_id=? AND revoked_at IS NULL",
+            (time.time(), account_id),
+        )
+        connection.execute("DELETE FROM oauth_requests WHERE account_id=?", (account_id,))
+        connection.execute("DELETE FROM google_signin_requests WHERE account_id=?", (account_id,))
+
+    @classmethod
+    def replace_password(cls, connection, account_id, new):
+        connection.execute(
+            "UPDATE accounts SET password_hash=?,must_change_password=0 WHERE id=?",
+            (PASSWORDS.hash(new), account_id),
+        )
+        cls.mark_password(connection, account_id)
+        cls.revoke_all(connection, account_id)
+        return cls.issue(connection, account_id, "owner")
 
     def rotate_agent_token(self, principal: Principal) -> dict:
         with self.database.connect() as connection:
