@@ -114,8 +114,10 @@ def email_verify(data: EmailVerify, owner: SettingsOwner, request: Request):
 
 
 @router.post("/email/remove", status_code=204)
-def email_remove(data: Confirmation, owner: SettingsOwner):
-    owner.remove_email(data.current_password)
+def email_remove(data: Confirmation, owner: SettingsOwner, request: Request):
+    owner.remove_email(
+        data.current_password, google_enabled=request.app.state.google_signin.enabled
+    )
 
 
 @router.post("/delete", status_code=204)

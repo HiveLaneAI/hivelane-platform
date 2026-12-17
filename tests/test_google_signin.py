@@ -219,7 +219,22 @@ def test_previous_google_import_signs_into_only_the_matching_member(
                 "Google profile" if case == "placeholder" else "Existing profile"
             )
             assert client.get("/api/auth/google/link").json()["linked"] is True
+            assert not client.get("/api/account/settings").json()["has_password"]
+            assert client.post("/api/account/google/unlink", json={}).status_code == 409
+            if case == "discovery":
+                # Explicit unlink must not be undone by the import-based upgrade.
+                password = "synthetic-member-password"
+                assert client.post(
+                    "/api/account/password", json={"new_password": password}
+                ).is_success
+                assert client.post(
+                    "/api/account/google/unlink", json={"current_password": password}
+                ).is_success
+                assert not client.get("/api/auth/google/link").json()["linked"]
+                assert client.get("/api/account/google").json()["imported"] is not None
             assert client.delete("/api/auth/session").status_code == 204
+            if case == "discovery":
+                assert signin().status_code == 409
             subject = "unrelated-google-subject"
             assert signin().status_code == 409
         assert client.get("/api/auth/session").json()["authenticated"] is False

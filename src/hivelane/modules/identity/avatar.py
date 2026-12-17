@@ -1,6 +1,7 @@
 """Accept a small JPEG thumbnail from the browser, never a URL or active document."""
 
 import base64
+import re
 
 from hivelane.errors import DomainError
 
@@ -21,6 +22,7 @@ def thumbnail(value):
     output = bytearray(image[:2])
     offset = 2
     frame = False
+    scan = False
     while offset + 4 < len(image) and image[offset] == 255:
         marker = image[offset + 1]
         size = int.from_bytes(image[offset + 2 : offset + 4])
@@ -37,11 +39,19 @@ def thumbnail(value):
         elif marker == 0xDA:
             if not frame or size < 8 or end >= len(image) - 2:
                 break
-            output.extend(image[offset:])
-            return prefix + base64.b64encode(output).decode("ascii")
+            scan = True
+            # Escaped FF bytes and restart markers are part of the scan. Resume
+            # header parsing at the next segment, including progressive scans.
+            following = re.search(rb"\xff[^\x00\xd0-\xd7\xff]", image[end:])
+            if not following:
+                raise invalid
+            end += following.start()
         elif marker not in (0xC4, 0xDB, 0xDD, 0xFE) and not 0xE0 <= marker <= 0xEF:
             break
         if marker != 0xFE and not 0xE0 <= marker <= 0xEF:
             output.extend(image[offset:end])
         offset = end
+        if scan and offset == len(image) - 2:
+            output.extend(image[-2:])
+            return prefix + base64.b64encode(output).decode("ascii")
     raise invalid

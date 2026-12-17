@@ -1,5 +1,8 @@
 """Owner controls from a real browser session, including their effect on other members."""
 
+import base64
+from dataclasses import replace
+
 from conftest import CHANGED_PASSWORD, start_job
 from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
 
@@ -102,10 +105,19 @@ def test_rename_confirm_then_rotate_and_invalidate_grants(pilot):
     client, people, _ = pilot
     sign_in(client)
     username = "/api/account/username"
+    assert client.post(
+        "/api/account/contacts", headers=people["bob"]["owner"], json={"target": "alice"}
+    ).is_success
     assert client.post(username, json={"username": "alicia"}).status_code == 403
     assert client.post(username, json=CONFIRM | {"username": "bob"}).status_code == 409
     assert client.post(username, json=CONFIRM | {"username": "alicia"}).status_code == 204
     assert client.get(SETTINGS).json()["username"] == "alicia"
+    assert (
+        client.get("/api/account/contacts", headers=people["bob"]["owner"]).json()["sent"][0][
+            "target"
+        ]
+        == "alicia"
+    )
     assert (
         client.post(
             "/api/account/password", json=CONFIRM | {"new_password": "Updated password!"}
@@ -123,10 +135,18 @@ def test_email_change_cannot_be_used_as_login_or_by_another_browser(pilot, monke
     access = client.app.state.email_access
     request = CONFIRM | {"email": "alice@example.com"}
     assert client.post("/api/account/email/start", json=request).status_code == 503
-    monkeypatch.setattr(access, "signature", lambda value: value)
+    monkeypatch.setattr(
+        access,
+        "settings",
+        replace(
+            access.settings,
+            smtp_host="fixture.invalid",
+            smtp_from="mail@fixture.invalid",
+            email_auth_secret="synthetic-fixture-email-authentication-secret",
+        ),
+    )
     sent = {}
     monkeypatch.setattr(access, "send_code", lambda email, code: sent.update(code=code))
-    monkeypatch.setattr(access, "require_enabled", lambda: None)
     challenge = client.post("/api/account/email/start", json=request).json() | sent
     assert client.post("/api/auth/email/verify", json=challenge).status_code == 400
     url = "/api/account/email/verify"
@@ -138,8 +158,11 @@ def test_email_change_cannot_be_used_as_login_or_by_another_browser(pilot, monke
     assert client.post(url, json=challenge).status_code == 204
     assert client.post(url, json=challenge).status_code == 400
     assert client.get(SETTINGS).json()["email"] == request["email"]
+    assert client.put(PRIVACY, json={"discoverable": True}).is_success
     assert client.post("/api/account/email/remove", json=CONFIRM).status_code == 204
     assert client.get(SETTINGS).json()["email"] is None
+    assert client.get(SETTINGS).json()["discoverable"] is False
+    assert client.put(PRIVACY, json={"discoverable": True}).status_code == 409
 
 
 def test_account_close_removes_links_without_destroying_foreign_records(pilot):
@@ -189,3 +212,57 @@ def test_active_service_job_blocks_closure_but_history_survives(pilot):
             == "23*17"
         )
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_avatar_is_a_small_reusable_jpeg_and_disallows_conflicting_actions(pilot):
+    client, _, _ = pilot
+    sign_in(client)
+    # Minimal one-pixel grayscale JPEG with a synthetic metadata marker.
+    data = bytes.fromhex(
+        "ffd8 ffe1 0006 61626364 ffdb 0043 00" + "01" * 64 + "ffc0 000b 08 0001 0001 01 01 11 00 "
+        "ffc4 0014 00 01"
+        + "00" * 16
+        + "ffc4 0014 10 01"
+        + "00" * 16
+        + "ffda 0008 01 01 00 00 3f 00 3f ffd9"
+    )
+
+    def encode(data):
+        return "data:image/jpeg;base64," + base64.b64encode(data).decode()
+
+    profile = {"display_name": "Profile", "avatar": encode(data)}
+    saved = client.put(PROFILE, json=profile).json()
+    assert saved["photo_url"] == encode(data[:2] + data[10:])
+    assert (
+        client.put(PROFILE, json={"display_name": "Updated"}).json()["photo_url"]
+        == saved["photo_url"]
+    )
+    assert client.put(PROFILE, json=profile | {"photo_action": "remove"}).status_code == 422
+    for broken in (
+        data[:8],
+        data.replace(bytes.fromhex("0800010001"), bytes.fromhex("0801010001")),
+        data + b"untrusted" + bytes.fromhex("ffd9"),
+    ):
+        assert client.put(PROFILE, json=profile | {"avatar": encode(broken)}).status_code == 422
+
+
+def test_fresh_signin_and_verified_recovery_before_removing_email(pilot):
+    client, _, db = pilot
+    sign_in(client)
+    with db.connect() as c:
+        alice = c.execute("SELECT id FROM accounts WHERE username='alice'").fetchone()[0]
+        c.execute("INSERT INTO google_identities VALUES ('synthetic',?)", (alice,))
+        c.execute(
+            "INSERT INTO account_profiles(account_id,display_name,email) "
+            "VALUES (?,'Alice','a@example.com')",
+            (alice,),
+        )
+        c.execute("UPDATE account_preferences SET password_set=0 WHERE account_id=?", (alice,))
+    # Google is disabled on this server. A historical link is insufficient.
+    assert client.post("/api/account/email/remove", json={}).status_code == 409
+    assert client.post("/api/account/google/unlink", json={}).status_code == 409
+    with db.connect() as c:
+        c.execute("UPDATE browser_sessions SET created_at=created_at-601")
+    password = {"new_password": "New account password"}
+    assert client.post("/api/account/password", json=password).status_code == 403
+    assert client.get(SETTINGS).json()["email"] == "a@example.com"

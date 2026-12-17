@@ -163,6 +163,12 @@ class OwnerSettings:
                 (self.id, account["username"]),
             )
             c.execute("UPDATE accounts SET username=? WHERE id=?", (data.username, self.id))
+            # Pending invitations use a stable recipient ID, but their visible
+            # target and uniqueness constraint must follow a username change.
+            c.execute(
+                "UPDATE contact_requests SET target=? WHERE recipient_id=? AND target=?",
+                (data.username, self.id, account["username"]),
+            )
 
     def change_password(self, data):
         with self.confirmed(data.current_password) as (c, _):
@@ -185,9 +191,9 @@ class OwnerSettings:
                 (self.id,),
             )
 
-    def remove_email(self, password):
+    def remove_email(self, password, *, google_enabled):
         with self.confirmed(password) as (c, account):
-            if not account["password_set"] and not account["google_linked"]:
+            if not account["password_set"] and not (google_enabled and account["google_linked"]):
                 raise DomainError(409, "Set a password before removing your only sign-in method.")
             self.set_email(c, None)
 
