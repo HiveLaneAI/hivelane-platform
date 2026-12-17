@@ -46,7 +46,13 @@ def test_signin_is_browser_bound_and_existing_accounts_require_explicit_link(tmp
 
         def start(path="start"):
             nonlocal nonce
-            response = client.post("/api/auth/google/" + path)
+            if path == "link":
+                assert client.post("/api/auth/google/link").status_code == 403
+                response = client.post(
+                    "/api/auth/google/link", json={"current_password": "changed-password-synthetic"}
+                )
+            else:
+                response = client.post("/api/auth/google/" + path)
             assert response.status_code == 200, response.text
             url = urlsplit(response.json()["authorization_url"])
             query = parse_qs(url.query)

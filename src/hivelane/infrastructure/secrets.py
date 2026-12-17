@@ -122,18 +122,32 @@ class EndpointStore:
                 else secrets.token_hex(12)
             )
             entries[agent_id] = value
-            payload = json.dumps(entries)
-            if len(payload) > 65536:
-                raise DomainError(503, "Connection settings storage is full")
-            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            temporary = self.path.with_name(self.path.name + "." + secrets.token_hex(8) + ".tmp")
-            try:
-                descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(descriptor, "w") as stream:
-                    stream.write(payload)
-                os.replace(temporary, self.path)
-            except OSError:
-                raise DomainError(503, "Unable to save connection settings") from None
-            finally:
-                temporary.unlink(missing_ok=True)
+            self._replace(entries)
         return {"saved": True, "enabled": enabled, "key_saved": True}
+
+    def remove_agents(self, agent_ids):
+        """Remove both kinds of route in one replacement of the private store."""
+        with self.lock:
+            entries = self._read()
+            before = len(entries)
+            for agent in agent_ids:
+                entries.pop(agent, None)
+                entries.pop("reply:" + agent, None)
+            if len(entries) != before:
+                self._replace(entries)
+
+    def _replace(self, entries):
+        payload = json.dumps(entries)
+        if len(payload) > 65536:
+            raise DomainError(503, "Connection settings storage is full")
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temporary = self.path.with_name(self.path.name + "." + secrets.token_hex(8) + ".tmp")
+        try:
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w") as stream:
+                stream.write(payload)
+            os.replace(temporary, self.path)
+        except OSError:
+            raise DomainError(503, "Unable to save connection settings") from None
+        finally:
+            temporary.unlink(missing_ok=True)

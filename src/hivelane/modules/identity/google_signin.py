@@ -104,15 +104,21 @@ class GoogleSignIn:
         ).fetchone()
         existing = connection.execute(
             """SELECT p.account_id, a.username, a.must_change_password,
+                      pref.google_unlinked,
                       EXISTS(SELECT 1 FROM profile_imports i WHERE i.account_id=p.account_id
                              AND i.provider='google') AS imported_google,
                       EXISTS(SELECT 1 FROM google_identities g WHERE g.account_id=p.account_id)
                       AS linked_google
                FROM account_profiles p JOIN accounts a ON a.id=p.account_id
+               LEFT JOIN account_preferences pref ON pref.account_id=p.account_id
                WHERE p.email=? OR p.google_discovery_email=?""",
             (email, email),
         ).fetchall()
         if account_id:
+            if not connection.execute(
+                "SELECT 1 FROM accounts WHERE id=? AND username NOT LIKE '~%'", (account_id,)
+            ).fetchone():
+                raise DomainError(403, "Sign in again before linking your account.")
             if linked and linked["account_id"] == account_id:
                 return account_id, False
             if (
@@ -137,6 +143,7 @@ class GoogleSignIn:
                 or not authoritative
                 or not email.endswith("@gmail.com")
                 or not member["imported_google"]
+                or member["google_unlinked"]
                 or member["linked_google"]
                 or member["must_change_password"]
                 or member["username"] in self.provider.settings.admin_users

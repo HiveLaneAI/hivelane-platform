@@ -6,6 +6,7 @@ import time
 
 from hivelane.connectors.google_contacts import INACTIVITY, GoogleContactSync
 from hivelane.errors import DomainError
+from hivelane.modules.identity.community import Community
 from hivelane.security import token_digest
 
 STATE_LIFETIME = 600
@@ -48,11 +49,13 @@ class GoogleImport:
                 members = []
                 if enabled and fingerprints:
                     candidates = connection.execute(
-                        """SELECT a.username,p.display_name,p.email,ap.photo_url,
+                        """SELECT a.username,a.id,p.display_name,p.email,ap.photo_url,
+                                  coalesce(pref.profile_audience,'friends') AS audience,
                                   CASE WHEN ap.member_profile_saved THEN ap.bio ELSE '' END AS bio
                            FROM contact_discovery_accounts p
                            JOIN accounts a ON a.id=p.account_id
                            JOIN account_profiles ap ON ap.account_id=p.account_id
+                           LEFT JOIN account_preferences pref ON pref.account_id=a.id
                            WHERE p.contact_discoverable=1
                            AND p.account_id!=? AND (? OR NOT EXISTS (
                                SELECT 1 FROM contact_requests r WHERE
@@ -70,7 +73,12 @@ class GoogleImport:
                             member["photo_url"] = candidate["photo_url"]
                         if preview:
                             member.update(
-                                bio=candidate["bio"], sources=[self.contact_source(email)]
+                                bio=candidate["bio"]
+                                if Community.allowed(
+                                    connection, account_id, candidate["id"], candidate["audience"]
+                                )
+                                else "",
+                                sources=[self.contact_source(email)],
                             )
                         members.append(member)
                 imported = {

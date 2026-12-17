@@ -210,10 +210,26 @@ def test_google_import_finds_only_discoverable_members_with_verified_email(tmp_p
             ).status_code
             == 200
         )
+        # Discovery via Google Contacts does not grant access to a friends-only bio.
+        assert client.get(preview, headers=alice).json()["imported"]["members"][0]["bio"] == ""
+        assert client.get(profile, headers=alice).json()["bio"] == ""
+        assert client.post(
+            "/api/auth/login",
+            headers=BROWSER,
+            json={"username": "bob", "password": "synthetic-updated-password"},
+        ).is_success
+        assert client.put(
+            "/api/account/privacy", headers=BROWSER, json={"profile_audience": "members"}
+        ).is_success
         assert (
             client.get(preview, headers=alice).json()["imported"]["members"][0]["bio"]
             == "Researcher"
         )
+        assert client.get(profile, headers=alice).json()["bio"] == "Researcher"
+        assert client.put(
+            "/api/account/privacy", headers=BROWSER, json={"profile_audience": "friends"}
+        ).is_success
+        assert client.delete("/api/auth/session", headers=BROWSER).is_success
         assert client.get("/api/account/network/members/alice", headers=bob).status_code == 404
         assert (
             client.put(
@@ -277,6 +293,7 @@ def test_google_import_requires_configuration_and_owner(pilot):
     assert response.json() == {
         "enabled": False,
         "sync_active": False,
+        "sync_paused": False,
         "sync_pending": False,
         "imported": None,
         "has_verified_email": False,

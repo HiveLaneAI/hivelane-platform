@@ -1,0 +1,191 @@
+"""Owner controls from a real browser session, including their effect on other members."""
+
+from conftest import CHANGED_PASSWORD, start_job
+from test_endpoints import KEY_A, KEY_B, URL_A, URL_B
+
+BROWSER = {"X-Hivelane-Client": "browser"}
+CONFIRM = {"current_password": CHANGED_PASSWORD}
+SETTINGS = "/api/account/settings"
+PRIVACY = "/api/account/privacy"
+PROFILE = "/api/account/profile"
+MEMBER = "/api/account/network/members/alice"
+
+
+def sign_in(client, username="alice"):
+    client.base_url = "https://testserver"
+    client.headers.update(BROWSER)
+    client.cookies.clear()
+    response = client.post(
+        "/api/auth/login", json={"username": username, "password": CHANGED_PASSWORD}
+    )
+    assert response.is_success, response.text
+    return client.cookies["hivelane_session"]
+
+
+def test_browser_owner_only_and_session_revocation(pilot):
+    client, people, _ = pilot
+    for kind in ("owner", "agent"):
+        assert client.get(SETTINGS, headers=people["alice"][kind]).status_code == 403
+    old = sign_in(client)
+    first = client.get(SETTINGS).json()
+    assert first["has_password"] and first["username"] == "alice"
+    assert client.get(SETTINGS, headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert (
+        client.put(
+            PRIVACY, json={"network_visible": True}, headers={"X-Hivelane-Client": ""}
+        ).status_code
+        == 401
+    )
+    sign_in(client, "bob")
+    endpoint = "/api/account/sessions/revoke"
+    selection = {"id": first["sessions"][0]["id"]}
+    assert client.post(endpoint, json=selection).status_code == 404
+    second = sign_in(client)
+    sessions = client.get(SETTINGS).json()["sessions"]
+    assert len(sessions) == 2 and sum(s["current"] for s in sessions) == 1
+    assert old not in str(sessions) and second not in str(sessions)
+    assert client.post(endpoint, json=selection).status_code == 204
+    assert len(client.get(SETTINGS).json()["sessions"]) == 1
+    assert client.get("/api/me", headers={"Authorization": "Bearer " + old}).status_code == 401
+
+
+def test_profile_privacy_is_enforced_in_member_and_network_reads(pilot):
+    client, people, db = pilot
+    sign_in(client)
+    bob, charlie = people["bob"]["owner"], people["charlie"]["owner"]
+    for username in ("bob", "charlie"):
+        assert client.post("/api/account/contacts", json={"target": username}).is_success
+        headers = people[username]["owner"]
+        pending = client.get("/api/account/contacts", headers=headers).json()["received"][0]
+        assert client.post(
+            f"/api/account/contacts/{pending['id']}/accept", headers=headers
+        ).is_success
+    profile = {"display_name": "Author", "bio": "a" * 320, "tone": "iris"}
+    assert (
+        client.put(PROFILE, json=profile | {"avatar": "data:image/svg+xml,<svg/>"}).status_code
+        == 422
+    )
+    assert client.put(PROFILE, json=profile).json()["tone"] == "iris"
+    assert client.put(PROFILE, json={"display_name": "Person"}).json()["bio"] == profile["bio"]
+    with db.connect() as c:
+        assert (
+            c.execute(
+                "SELECT name FROM agents WHERE id=?", (people["alice"]["agent_id"],)
+            ).fetchone()[0]
+            != "Person"
+        )
+    assert client.put(
+        PRIVACY,
+        json={
+            "profile_audience": "private",
+            "friends_audience": "private",
+            "network_visible": True,
+        },
+    ).is_success
+    brief = client.get(MEMBER, headers=bob).json()
+    assert not brief["bio"] and not brief["photo_url"]
+    assert client.get(MEMBER + "/friends", headers=bob).status_code == 404
+    assert client.put(
+        PRIVACY, json={"profile_audience": "friends", "friends_audience": "friends"}
+    ).is_success
+    assert client.get(MEMBER, headers=bob).json()["bio"] == profile["bio"]
+    assert client.get(MEMBER + "/friends", headers=bob).json()["friends"] == []
+    assert client.put(
+        "/api/account/network/visibility", headers=charlie, json={"visible": True}
+    ).is_success
+    assert (
+        client.get(MEMBER + "/friends", headers=bob).json()["friends"][0]["username"] == "charlie"
+    )
+
+
+def test_rename_confirm_then_rotate_and_invalidate_grants(pilot):
+    client, people, _ = pilot
+    sign_in(client)
+    username = "/api/account/username"
+    assert client.post(username, json={"username": "alicia"}).status_code == 403
+    assert client.post(username, json=CONFIRM | {"username": "bob"}).status_code == 409
+    assert client.post(username, json=CONFIRM | {"username": "alicia"}).status_code == 204
+    assert client.get(SETTINGS).json()["username"] == "alicia"
+    assert (
+        client.post(
+            "/api/account/password", json=CONFIRM | {"new_password": "Updated password!"}
+        ).status_code
+        == 204
+    )
+    assert client.get(SETTINGS).is_success
+    for kind in ("owner", "agent"):
+        assert client.get("/api/me", headers=people["alice"][kind]).status_code == 401
+
+
+def test_email_change_cannot_be_used_as_login_or_by_another_browser(pilot, monkeypatch):
+    client, _, _ = pilot
+    sign_in(client)
+    access = client.app.state.email_access
+    request = CONFIRM | {"email": "alice@example.com"}
+    assert client.post("/api/account/email/start", json=request).status_code == 503
+    monkeypatch.setattr(access, "signature", lambda value: value)
+    sent = {}
+    monkeypatch.setattr(access, "send_code", lambda email, code: sent.update(code=code))
+    monkeypatch.setattr(access, "require_enabled", lambda: None)
+    challenge = client.post("/api/account/email/start", json=request).json() | sent
+    assert client.post("/api/auth/email/verify", json=challenge).status_code == 400
+    url = "/api/account/email/verify"
+    current = client.cookies["hivelane_session"]
+    sign_in(client, "bob")
+    assert client.post(url, json=challenge).status_code == 400
+    client.cookies.clear()
+    client.cookies.set("hivelane_session", current)
+    assert client.post(url, json=challenge).status_code == 204
+    assert client.post(url, json=challenge).status_code == 400
+    assert client.get(SETTINGS).json()["email"] == request["email"]
+    assert client.post("/api/account/email/remove", json=CONFIRM).status_code == 204
+    assert client.get(SETTINGS).json()["email"] is None
+
+
+def test_account_close_removes_links_without_destroying_foreign_records(pilot):
+    client, people, db = pilot
+    sign_in(client)
+    with db.connect() as c:
+        c.execute(
+            "INSERT INTO google_identities VALUES ('synthetic',?)",
+            (c.execute("SELECT id FROM accounts WHERE username='alice'").fetchone()[0],),
+        )
+    assert client.post("/api/account/google/unlink", json={}).status_code == 403
+    assert client.post("/api/account/google/unlink", json=CONFIRM).status_code == 204
+    assert not client.get(SETTINGS).json()["google_linked"]
+    store = client.app.state.endpoints
+    store.save(people["alice"]["agent_id"], URL_A, KEY_A, True)
+    store.save("reply:" + people["alice"]["agent_id"], URL_A, KEY_A, True)
+    store.save(people["bob"]["agent_id"], URL_B, KEY_B, True)
+    assert client.post("/api/account/delete", json=CONFIRM | {"username": "bob"}).status_code == 409
+    assert (
+        client.post("/api/account/delete", json=CONFIRM | {"username": "alice"}).status_code == 204
+    )
+    assert not store.status(people["alice"]["agent_id"])["configured"]
+    assert not store.status("reply:" + people["alice"]["agent_id"])["configured"]
+    assert store.status(people["bob"]["agent_id"])["configured"]
+    assert not client.get("/api/auth/session").json()["authenticated"]
+    assert client.get("/api/me", headers=people["alice"]["agent"]).status_code == 401
+    assert client.get("/api/me", headers=people["bob"]["owner"]).is_success
+    with db.connect() as c:
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()
+        assert not c.execute("SELECT * FROM accounts WHERE username='alice'").fetchall()
+
+
+def test_active_service_job_blocks_closure_but_history_survives(pilot):
+    client, people, db = pilot
+    job = start_job(client, people)
+    sign_in(client)
+    payload = CONFIRM | {"username": "alice"}
+    path = "/api/account/delete"
+    assert client.post(path, json=payload).status_code == 409
+    assert client.get(SETTINGS).is_success
+    with db.connect() as c:
+        c.execute("UPDATE service_jobs SET state='completed' WHERE conversation_id=?", (job,))
+    assert client.post(path, json=payload).status_code == 204
+    with db.connect() as c:
+        assert (
+            c.execute("SELECT text FROM messages WHERE conversation_id=?", (job,)).fetchone()[0]
+            == "23*17"
+        )
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()

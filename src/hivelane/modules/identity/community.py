@@ -4,6 +4,8 @@ import time
 from uuid import uuid4
 
 from hivelane.errors import DomainError
+from hivelane.modules.catalog.access import visible_services
+from hivelane.modules.identity.avatar import thumbnail
 from hivelane.modules.identity.email_access import normalize_email
 
 HANDLE = re.compile(r"[a-z0-9][a-z0-9_.-]{2,63}")
@@ -16,7 +18,8 @@ class Community:
     def profile(self, principal):
         with self.database.connect() as connection:
             profile = connection.execute(
-                "SELECT display_name,bio,photo_url FROM account_profiles WHERE account_id=?",
+                "SELECT display_name,bio,photo_url,tone FROM account_profiles "
+                "LEFT JOIN account_preferences USING(account_id) WHERE account_id=?",
                 (principal.account_id,),
             ).fetchone()
             links = connection.execute(
@@ -29,18 +32,35 @@ class Community:
             "bio": profile["bio"] if profile else "",
             "photo_url": profile["photo_url"] if profile else None,
             "links": [dict(link) for link in links],
+            "tone": (profile["tone"] if profile else None) or "sage",
         }
 
-    def save_profile(self, principal, name, bio, photo_action=None):
+    def save_profile(self, principal, name, bio, photo_action=None, tone=None, avatar=None):
+        if avatar is not None:
+            if photo_action:
+                raise DomainError(422, "Choose either an uploaded photo or a photo action.")
+            avatar = thumbnail(avatar)
         with self.database.connect() as connection:
             connection.execute(
                 """INSERT INTO account_profiles(account_id,display_name,bio,member_profile_saved)
                    VALUES (?,?,?,1)
                    ON CONFLICT(account_id) DO UPDATE SET
-                   display_name=excluded.display_name,bio=excluded.bio,member_profile_saved=1""",
-                (principal.account_id, name, bio),
+                   display_name=excluded.display_name,
+                   bio=coalesce(?,account_profiles.bio),member_profile_saved=1""",
+                (principal.account_id, name, bio or "", bio),
             )
-            if photo_action == "remove":
+            if tone is not None:
+                connection.execute(
+                    """INSERT INTO account_preferences(account_id,tone) VALUES (?,?)
+                       ON CONFLICT(account_id) DO UPDATE SET tone=excluded.tone""",
+                    (principal.account_id, tone),
+                )
+            if avatar is not None:
+                connection.execute(
+                    "UPDATE account_profiles SET photo_url=? WHERE account_id=?",
+                    (avatar, principal.account_id),
+                )
+            elif photo_action == "remove":
                 connection.execute(
                     "UPDATE account_profiles SET photo_url='' WHERE account_id=?",
                     (principal.account_id,),
@@ -59,7 +79,7 @@ class Community:
                 )
             connection.execute(
                 """UPDATE agents SET name=? WHERE id=(
-                    SELECT default_agent_id FROM accounts WHERE id=?
+                    SELECT actor_id FROM web_identities WHERE account_id=?
                 ) AND directory_visible=0 AND NOT EXISTS (
                     SELECT 1 FROM services WHERE agent_id=agents.id
                 )""",
@@ -174,13 +194,15 @@ class Community:
                     )
                 }
             )
+            directory = visible_services(connection, account_id)
             workers = {
                 row["id"]: providers[row["account_id"]]
                 for row in connection.execute(
                     "SELECT id,account_id FROM agents WHERE active=1 "
                     "AND account_id IN (SELECT value FROM json_each(?)) AND EXISTS "
-                    "(SELECT 1 FROM services WHERE agent_id=agents.id AND active=1)",
-                    (json.dumps(list(providers)),),
+                    "(SELECT 1 FROM services WHERE agent_id=agents.id "
+                    "AND id IN (SELECT value FROM json_each(?)))",
+                    (json.dumps(list(providers)), json.dumps(list(directory))),
                 )
             }
         return {
@@ -206,15 +228,54 @@ class Community:
                         (r.recipient_id=:account AND r.sender_id=candidate.account_id)) AS known
                FROM direct
                JOIN account_profiles middle ON middle.account_id=direct.friend
+               LEFT JOIN account_preferences share ON share.account_id=direct.friend
                JOIN edges ON edges.member=direct.friend
                JOIN account_profiles candidate ON candidate.account_id=edges.friend
                JOIN accounts target ON target.id=candidate.account_id
                WHERE middle.network_visible=1 AND candidate.network_visible=1
+               AND (share.friends_audience IS NULL OR share.friends_audience!='private')
                AND candidate.account_id!=:account
                AND (:target IS NULL OR candidate.account_id=:target)
                ORDER BY candidate.display_name,target.username,middle.display_name""",
             {"account": account_id, "target": target_id},
         )
+
+    @classmethod
+    def allowed(cls, c, viewer, target, audience):
+        if viewer == target or audience == "members":
+            return True
+        if audience == "private":
+            return False
+        if c.execute(
+            """SELECT 1 FROM contact_requests WHERE accepted_at IS NOT NULL AND
+               ((sender_id=? AND recipient_id=?) OR (recipient_id=? AND sender_id=?))""",
+            (viewer, target, viewer, target),
+        ).fetchone():
+            return True
+        return bool(audience == "extended" and cls.network_paths(c, viewer, target).fetchone())
+
+    def member_friends(self, viewer, username):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            member = c.execute(
+                """SELECT a.id,coalesce(pref.friends_audience,'private') AS audience
+                   FROM accounts a LEFT JOIN account_preferences pref ON pref.account_id=a.id
+                   WHERE a.username=?""",
+                (username,),
+            ).fetchone()
+            if not member or not self.allowed(c, viewer, member["id"], member["audience"]):
+                raise DomainError(404, "This friends list is unavailable.")
+            rows = c.execute(
+                """SELECT a.username,p.display_name FROM contact_requests r
+                   JOIN accounts a ON a.id=CASE WHEN r.sender_id=:target THEN r.recipient_id
+                                               ELSE r.sender_id END
+                   JOIN account_profiles p ON p.account_id=a.id
+                   WHERE r.accepted_at IS NOT NULL AND :target IN (r.sender_id,r.recipient_id)
+                   AND p.network_visible=1 AND (a.id!=:viewer OR :target=:viewer)
+                   ORDER BY p.display_name,a.username""",
+                {"target": member["id"], "viewer": viewer},
+            )
+            return {"friends": [dict(row) for row in rows]}
 
     def member_profile(self, viewer, username, google_import):
         with self.database.connect() as connection:
@@ -222,8 +283,10 @@ class Community:
             member = connection.execute(
                 """SELECT a.id,a.username,COALESCE(p.display_name,a.username) AS display_name,
                           CASE WHEN p.member_profile_saved OR a.id=? THEN p.bio END AS bio,
-                          p.photo_url
+                          p.photo_url,coalesce(pref.profile_audience,'friends') AS audience,
+                          pref.friends_audience
                    FROM accounts a LEFT JOIN account_profiles p ON p.account_id=a.id
+                   LEFT JOIN account_preferences pref ON pref.account_id=a.id
                    WHERE a.username=?""",
                 (viewer, username),
             ).fetchone()
@@ -241,11 +304,13 @@ class Community:
             if not (
                 target == viewer
                 or friends
+                or "members" in (member["audience"], member["friends_audience"])
                 or (relationship and relationship["sender_id"] == target)
                 or source
                 or self.network_paths(connection, viewer, target).fetchone()
             ):
                 raise DomainError(404, "This member profile is unavailable.")
+            directory = visible_services(connection, viewer)
             services = connection.execute(
                 """SELECT s.id,s.agent_id,a.name AS agent_name,s.name,s.description,
                           s.response_seconds,s.active
@@ -257,10 +322,12 @@ class Community:
             return {
                 "username": member["username"],
                 "display_name": member["display_name"],
-                "bio": member["bio"] or "",
+                "bio": (member["bio"] or "")
+                if self.allowed(connection, viewer, target, member["audience"])
+                else "",
                 "photo_url": member["photo_url"] or None,
                 "sources": [source] if source else [],
-                "services": [dict(row) for row in services],
+                "services": [dict(row) for row in services if row["id"] in directory],
             }
 
     def set_network_visibility(self, principal, visible):
@@ -363,7 +430,7 @@ class Community:
             for row in connection.execute(
                 """SELECT a.id FROM contact_requests r JOIN agents a ON
                    a.account_id=CASE WHEN r.sender_id=? THEN r.recipient_id ELSE r.sender_id END
-                   WHERE r.accepted_at IS NOT NULL AND
+                   WHERE r.accepted_at IS NOT NULL AND a.active=1 AND
                    ((r.sender_id=? AND r.sender_matching=1) OR
                     (r.recipient_id=? AND r.recipient_matching=1))""",
                 (account_id, account_id, account_id),

@@ -10,12 +10,11 @@ STATEMENTS = (
         google_unlinked INTEGER NOT NULL DEFAULT 0 CHECK(google_unlinked IN (0,1)),
         tone TEXT NOT NULL DEFAULT 'sage',
         profile_audience TEXT NOT NULL DEFAULT 'friends',
-        friends_audience TEXT NOT NULL DEFAULT 'private')""",
+        friends_audience TEXT)""",
     # Historical Google/email sign-ups have an indistinguishable random password hash.
     # Require a recent provider sign-in until the next successful password login.
-    """INSERT INTO account_preferences(account_id,password_set,friends_audience)
-       SELECT a.id, (g.account_id IS NULL AND p.email IS NULL) OR a.must_change_password,
-              CASE WHEN p.network_visible THEN 'friends' ELSE 'private' END
+    """INSERT INTO account_preferences(account_id,password_set)
+       SELECT a.id, (g.account_id IS NULL AND p.email IS NULL) OR a.must_change_password
        FROM accounts a LEFT JOIN account_profiles p ON p.account_id=a.id
        LEFT JOIN google_identities g ON g.account_id=a.id""",
 )

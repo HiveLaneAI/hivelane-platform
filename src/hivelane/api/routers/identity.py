@@ -13,6 +13,12 @@ from hivelane.api.browser_session import (
     session_result,
 )
 from hivelane.api.dependencies import AccountOwner, Actor, Credentials, Owner, principal
+from hivelane.api.routers.owner_settings import (
+    Confirmation,
+    EmailVerify,
+    SettingsOwner,
+    SignupUsername,
+)
 from hivelane.auth import Principal
 from hivelane.errors import DomainError
 from hivelane.models import (
@@ -33,14 +39,6 @@ GOOGLE_BROWSER_PATH = "/api/auth/google"
 class EmailStart(Input):
     email: Annotated[str, StringConstraints(max_length=254)]
     purpose: Literal["register", "login"]
-
-
-class EmailVerify(Input):
-    challenge_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{32}$")]
-    code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
-
-
-SignupUsername = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]{2,23}$")]
 
 
 class PasswordRegistration(Input):
@@ -95,10 +93,12 @@ def google_link_status(request: Request, value: AccountOwner):
 
 
 @router.post("/auth/google/link")
-def google_link(request: Request, response: Response, value: AccountOwner, browser: BrowserClient):
-    if not browser:
-        raise HTTPException(403, "Link your Google account in the Hivelane webpage.")
-    return google_browser(request, response, value.account_id)
+def google_link(
+    request: Request, response: Response, owner: SettingsOwner, data: Confirmation | None = None
+):
+    with owner.confirmed(data.current_password if data else None):
+        pass
+    return google_browser(request, response, owner.id)
 
 
 @router.post("/auth/google/complete")

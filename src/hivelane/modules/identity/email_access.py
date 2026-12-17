@@ -79,6 +79,10 @@ class EmailAccess:
             ).fetchone()[0]
             if client_count >= 30 or recent[0] >= 5 or (recent[1] and recent[1] > now - 45):
                 raise DomainError(429, "Please wait before requesting another email code.")
+            if purpose.startswith("change:"):
+                connection.execute(
+                    "UPDATE email_challenges SET expires_at=0 WHERE purpose=?", (purpose,)
+                )
             connection.execute(
                 """INSERT INTO email_challenges
                    (id,email,purpose,client_hash,code_hash,created_at,expires_at)
@@ -103,14 +107,16 @@ class EmailAccess:
             raise DomainError(503, "Unable to send the email code. Try again later.") from None
         return {"challenge_id": identifier}
 
-    def verify(self, identifier, code):
+    def verify(self, identifier, code, *, settings_owner=None):
+        purpose = settings_owner.challenge if settings_owner else None
         self.require_enabled()
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM email_challenges WHERE id=? AND expires_at>? "
-                "AND attempts<5 AND verified_hash IS NULL",
-                (identifier, time.time()),
+                "AND attempts<5 AND verified_hash IS NULL "
+                "AND ((? IS NULL AND purpose IN ('login','register')) OR purpose=?)",
+                (identifier, time.time(), purpose, purpose),
             ).fetchone()
             if not row:
                 raise DomainError(400, "This code is no longer valid. Request a new code.")
@@ -121,6 +127,9 @@ class EmailAccess:
                     "UPDATE email_challenges SET attempts=attempts+1 WHERE id=?", (identifier,)
                 )
                 result = None
+            elif settings_owner is not None:
+                settings_owner.set_email(connection, row["email"])
+                result = {"updated": True}
             else:
                 owner = connection.execute(
                     "SELECT account_id FROM account_profiles WHERE email=?", (row["email"],)

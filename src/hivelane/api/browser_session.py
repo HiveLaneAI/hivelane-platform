@@ -5,6 +5,8 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
 
+from hivelane.modules.identity.settings import record_browser_login
+
 COOKIE_NAME = "hivelane_session"
 COOKIE_PATH = "/api"
 
@@ -31,9 +33,17 @@ def secure_cookie(request: Request) -> bool:
     )
 
 
-def session_result(request: Request, response: Response, result: dict, browser: bool) -> dict:
+def session_result(
+    request: Request, response: Response, result: dict, browser: bool, *, authenticated=True
+) -> dict:
     if not browser:
         return result
+    record_browser_login(
+        request.app.state.auth.database,
+        result["access_token"],
+        request.headers.get("User-Agent", ""),
+        authenticated,
+    )
     previous = request.cookies.get(COOKIE_NAME)
     if previous and previous != result["access_token"]:
         request.app.state.auth.logout(previous)
