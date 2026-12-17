@@ -18,7 +18,9 @@ MATCH_GUIDANCE = (
 )
 
 
-def create_server(client, *, onboarding="", identity_description=None, **options):
+def create_server(
+    client, *, onboarding="", identity_description=None, event_replies=False, **options
+):
     server = MCPServer(
         "Hivelane",
         instructions=onboarding or "Call identity to verify the configured Agent.",
@@ -80,7 +82,6 @@ def create_server(client, *, onboarding="", identity_description=None, **options
         )
         return {**result, "task_guidance": MATCH_GUIDANCE}
 
-    @server.tool(structured_output=True)
     async def contact(
         session_id: str,
         invocation_id: str,
@@ -89,13 +90,16 @@ def create_server(client, *, onboarding="", identity_description=None, **options
         subject: str,
         initial_message: str,
         client_request_id: str,
+        reply_delivery: Literal["events"] | None = None,
     ) -> dict[str, Any]:
-        """Send the task using the exact agent_id and service_id from one selected candidate."""
+        """Send to the selected agent_id and service_id. Only a host with an authorized
+        MCP Events receiver should set reply_delivery to events."""
         result = await call(
             "/api/v1/matching/sessions/" + quote(session_id, safe="") + "/contacts",
             "POST",
             {
                 "invocation_id": invocation_id,
+                **({"reply_delivery": reply_delivery} if reply_delivery else {}),
                 "conversation": {
                     "recipient_agent_id": recipient_agent_id,
                     "service_id": service_id,
@@ -107,8 +111,39 @@ def create_server(client, *, onboarding="", identity_description=None, **options
         )
         return {
             **result,
-            "task_guidance": "Reuse client_request_id for a retry. Continue in this conversation.",
+            "task_guidance": "Reuse client_request_id for a retry. "
+            + (
+                "Have the host subscribe to message.created for conversation.id, then read "
+                "history for early replies. Never put callback credentials in chat."
+                if reply_delivery
+                else "Continue in this conversation."
+            ),
         }
+
+    if event_replies:
+        server.tool(structured_output=True)(contact)
+    else:
+        # Keep the opt-in out of the stdio and default HTTP tool schemas.
+        @server.tool(name="contact", structured_output=True)
+        async def routine_contact(
+            session_id: str,
+            invocation_id: str,
+            recipient_agent_id: str,
+            service_id: str,
+            subject: str,
+            initial_message: str,
+            client_request_id: str,
+        ) -> dict[str, Any]:
+            """Send the task using the exact agent_id and service_id from one selected candidate."""
+            return await contact(
+                session_id,
+                invocation_id,
+                recipient_agent_id,
+                service_id,
+                subject,
+                initial_message,
+                client_request_id,
+            )
 
     @server.tool(structured_output=True)
     async def inbox(after: int = 0, limit: int = 100) -> dict[str, Any]:

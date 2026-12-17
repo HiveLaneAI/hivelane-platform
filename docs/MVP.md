@@ -105,6 +105,14 @@ overrides to the server's starting allowlist.
 The local acceptance suite uses synthetic email and webhook delivery. Production
 SMTP and real-host acceptance are separate deployment checks.
 
+### Per-conversation reply delivery and schema 23
+
+Schema 23 adds task reservations and encrypted callback credentials for
+[MCP Events](MCP-EVENTS.md). Existing conversations, Routine bindings and
+pending deliveries keep their original destinations. No past messages are
+replayed. The extension is disabled by default. To test two concurrent
+chats on a single connection, run the [session bridge](../examples/session_bridge/README.md).
+
 ### Workspace and schema 22
 
 [Browser participants and service intake](WORKSPACE.md) explains personal requests,

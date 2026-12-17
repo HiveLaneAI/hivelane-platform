@@ -8,7 +8,9 @@ from uuid import uuid4
 
 from hivelane.adapters.delivery.grok import ConfigurationError, load_endpoint, send_webhook
 from hivelane.db import Database
+from hivelane.errors import DomainError
 from hivelane.infrastructure.secrets import EndpointStore
+from hivelane.modules.messaging.event_routes import EVENT_PREFIX
 from hivelane.modules.messaging.repository import attachment_metadata, delivery_binding
 
 logger = logging.getLogger(__name__)
@@ -22,8 +24,16 @@ class DispatchCancelled(Exception):
 
 class DeliveryWorker:
     def __init__(
-        self, database: Database, config_path: Path | None, sender=send_webhook, *, approved_urls=()
+        self,
+        database: Database,
+        config_path: Path | None,
+        sender=send_webhook,
+        *,
+        approved_urls=(),
+        events=None,
     ):
+        self.events = events
+        self.next_cleanup = 0
         self.approved_urls = approved_urls
         self.database = database
         self.config_path = config_path
@@ -35,7 +45,11 @@ class DeliveryWorker:
         now = time.time()
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            if self.events and now >= self.next_cleanup:
+                self.events.purge(connection, now)
+                self.next_cleanup = now + 60
             routes = None
+            unavailable = False
             # Bound the work per write transaction even after a large route change.
             rows = connection.execute(
                 """SELECT d.*,m.conversation_id,m.text,m.requires_response,
@@ -54,11 +68,18 @@ class DeliveryWorker:
                            WHERE id=? AND finished_at IS NULL""",
                         (now, row["lease_token"]),
                     )
-                if routes is None:
-                    routes = EndpointStore(self.config_path, self.approved_urls).delivery_routes()
-                current = delivery_binding(
-                    connection, routes, row, row["recipient_id"], row["requester_grant"]
-                )
+                is_event = (row["endpoint_key"] or "").startswith(EVENT_PREFIX)
+                if routes is None and not is_event and not unavailable:
+                    try:
+                        routes = EndpointStore(
+                            self.config_path, self.approved_urls
+                        ).delivery_routes()
+                    except DomainError as error:
+                        if error.status_code != 503:
+                            raise
+                        # Agent-wide Routine settings can recover independently of Events.
+                        unavailable = True
+                        logger.warning("Routine configuration unavailable, deferring delivery")
                 bound = (row["endpoint_key"], row["endpoint_revision"], row["reply_grant"])
                 if row["worker_started_at"] is not None or row["worker_failed_at"] is not None:
                     status, reason = "failed", "receipt_missing_after_progress"
@@ -66,7 +87,20 @@ class DeliveryWorker:
                     status, reason = "failed", "attempts_exhausted"
                 elif now - row["created_at"] >= MAX_QUEUE_AGE:
                     status, reason = "expired", "queue_timeout"
-                elif current != bound:
+                elif unavailable and not is_event:
+                    connection.execute(
+                        """UPDATE deliveries SET status='pending',next_attempt_at=?,
+                           last_error='configuration_missing_or_invalid',lease_until=NULL,
+                           lease_token=NULL WHERE id=?""",
+                        (now + 30, row["id"]),
+                    )
+                    continue
+                elif (
+                    delivery_binding(
+                        connection, routes or {}, row, row["recipient_id"], row["requester_grant"]
+                    )
+                    != bound
+                ):
                     status, reason = "expired", "route_changed"
                 else:
                     break
@@ -111,18 +145,21 @@ class DeliveryWorker:
             ).fetchone()
             if not row:
                 return False
-            routes = EndpointStore(self.config_path, self.approved_urls).delivery_routes()
+            routes = (
+                {}
+                if event["endpoint_key"].startswith(EVENT_PREFIX)
+                else EndpointStore(self.config_path, self.approved_urls).delivery_routes()
+            )
             return delivery_binding(
                 c, routes, row, event["recipient_id"], row["requester_grant"]
             ) == (event["endpoint_key"], event["endpoint_revision"], event["reply_grant"])
 
-    def run_once(self) -> bool:
-        event = self.claim()
-        if event is None:
-            return False
-        status_code = None
-        error = None
-        try:
+    def _dispatch(self, event, is_event):
+        if is_event:
+            if not self.events or not self._still_authorized(event):
+                raise DispatchCancelled
+            return self.events.send(event)
+        else:
             url, token = load_endpoint(
                 self.config_path,
                 event["endpoint_key"],
@@ -131,7 +168,7 @@ class DeliveryWorker:
             )
             if not self._still_authorized(event):
                 raise DispatchCancelled
-            status_code = self.sender(
+            return self.sender(
                 url,
                 token,
                 {
@@ -146,7 +183,18 @@ class DeliveryWorker:
                     "attachments": event["attachments"],
                 },
             )
-            error = None if status_code == 200 else f"http_{status_code}"
+
+    def run_once(self) -> bool:
+        event = self.claim()
+        if event is None:
+            return False
+        status_code = None
+        error = None
+        try:
+            is_event = event["endpoint_key"].startswith(EVENT_PREFIX)
+            status_code = self._dispatch(event, is_event)
+            accepted = 200 <= status_code < 300 if is_event else status_code == 200
+            error = None if accepted else f"http_{status_code}"
         except DispatchCancelled:
             error = "route_changed"
         except ConfigurationError:
@@ -155,6 +203,12 @@ class DeliveryWorker:
             error = "network_error"
         retryable = (
             error == "network_error"
+            or (
+                is_event
+                and error is not None
+                and status_code is not None
+                and status_code not in (410, 413)
+            )
             or status_code in (408, 429)
             or (status_code is not None and status_code >= 500)
         )

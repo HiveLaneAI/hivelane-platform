@@ -21,6 +21,7 @@ from . import (
     v020_worker_service,
     v021_owner_settings,
     v022_workspace,
+    v023_mcp_events,
 )
 
 MIGRATIONS = (
@@ -46,6 +47,7 @@ MIGRATIONS = (
     v020_worker_service,
     v021_owner_settings,
     v022_workspace,
+    v023_mcp_events,
 )
 
 

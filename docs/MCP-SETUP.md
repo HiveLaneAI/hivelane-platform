@@ -116,6 +116,10 @@ separately with the number of attempts.
 
 ### Requester reply notifications
 
+Hosts that can route signed callbacks to an originating chat can opt into
+[MCP Events for individual tasks](MCP-EVENTS.md). Other requests follow
+the default Agent-level Routine flow below.
+
 The host receives the onboarding instructions at MCP initialization. After
 `identity`, it reads `reply_notification_status` and follows `next_step` for
 the selected Agent. When a webhook is missing it creates or reuses a reply
@@ -238,9 +242,11 @@ is not enabled.
 Check the [delivery roadmap and host tests](agent-delivery/README.md) before
 promising that a new job or reply will start a turn in a particular chat.
 
-MCP supplies tools to an active Agent. It does not wake a sleeping Bot or require a
-permanent connection. Owner-configured webhook routines remain the event adapter.
-The application `conversation_id` is separate from MCP and model session IDs.
+The host decides when to start or resume a model. Worker jobs use the
+owner's verified incoming webhook. Requester replies use a reply Routine
+or a task's explicit Events subscription. The application `conversation_id`
+is separate from MCP and model session IDs. See the
+[two-chat example](../examples/session_bridge/README.md) for host-side routing.
 
 Quick Tunnels provide a temporary test address. Replacing that URL changes the
 OAuth resource and requires reconnecting. Use a fixed domain for long-lived setup.

@@ -5,6 +5,7 @@ from uuid import uuid4
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
 from hivelane.modules.catalog.access import can_request
+from hivelane.modules.messaging.event_routes import event_binding
 
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
 
@@ -38,6 +39,10 @@ def delivery_binding(connection, routes, conversation, recipient, requester_gran
     reply = recipient == conversation["initiator_id"] or (
         check and conversation["client_request_id"].startswith("reply.")
     )
+    if reply and not check:
+        reserved, binding = event_binding(connection, conversation, recipient)
+        if reserved:
+            return binding
     route = routes.get(f"reply:{recipient}" if reply else recipient)
     if not route:
         return None

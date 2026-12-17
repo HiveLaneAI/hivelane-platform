@@ -90,14 +90,25 @@ def install(application, database, configuration):
         required_scopes=[],
     )
     client = HostedClient(application, store)
+    extensions = []
+    if configuration.mcp_event_callbacks:
+        from .events import ReplyEvents
+
+        events = ReplyEvents(client, configuration)
+        application.state.mcp_events = events
+        extensions.append(events)
     server = create_server(
         client,
+        extensions=extensions,
+        event_replies=bool(extensions),
         onboarding=ONBOARDING,
         identity_description=IDENTITY_ENTRY,
         token_verifier=provider,
         auth=auth,
     )
     add_notification_tools(server, client)
+    if extensions:
+        server.middleware.append(events.advertise)
     host = urlsplit(base).netloc
     http_app = server.streamable_http_app(
         stateless_http=True,

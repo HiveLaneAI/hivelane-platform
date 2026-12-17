@@ -29,7 +29,7 @@ ASK_PURPOSE = (
 )
 
 
-def setup_guidance(purpose, scopes):
+def setup_guidance(purpose, scopes, *, event_replies=False):
     if purpose is None:
         return {
             "setup_purpose": None,
@@ -48,7 +48,17 @@ def setup_guidance(purpose, scopes):
     }
     guidance = ["Use the selected purpose without asking again."]
     if "hivelane:messages" in scopes:
-        guidance.append(steps[purpose])
+        if event_replies:
+            guidance.append(
+                "For replies, use the reply Routine via reply_notification_status by default. "
+                "Only if the host supports MCP Events and the owner wants per-chat replies, "
+                "set reply_delivery to events on contact and have the host subscribe to "
+                "message.created for the returned conversation.id. Keep secrets out of chat."
+            )
+            if purpose == "both":
+                guidance.append("Call worker_request_status separately for the job Routine.")
+        else:
+            guidance.append(steps[purpose])
         guidance.append("Report a role ready only when communication_ready is true.")
     else:
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
@@ -139,7 +149,13 @@ class HostedClient:
             "During setup, show the owner's username and the selected Agent's agent_name and "
             "agent_id. Stop if any differs from the intended identity."
         )
-        identity.update(setup_guidance(row["setup_purpose"], row["granted_scopes"]))
+        events = self.app.state.mcp_events
+        event_replies = bool(events and events.allowed(row))
+        if event_replies:
+            identity["reply_delivery_options"] = ["routine", "events"]
+        identity.update(
+            setup_guidance(row["setup_purpose"], row["granted_scopes"], event_replies=event_replies)
+        )
         return identity
 
     async def call(self, path, method="GET", body=None):

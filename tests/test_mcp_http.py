@@ -145,7 +145,7 @@ def tokens(
     return registration, response.json()
 
 
-async def mcp_session(client, token, callback, *, event_hooks=None):
+async def mcp_session(client, token, callback, *, event_hooks=None, extensions=None):
     transport = httpx2.ASGITransport(app=client.app)
     async with httpx2.AsyncClient(
         transport=transport,
@@ -153,7 +153,9 @@ async def mcp_session(client, token, callback, *, event_hooks=None):
         headers={"Authorization": "Bearer " + token},
         event_hooks=event_hooks,
     ) as http:
-        async with Client(streamable_http_client(RESOURCE, http_client=http)) as sdk:
+        async with Client(
+            streamable_http_client(RESOURCE, http_client=http), extensions=extensions
+        ) as sdk:
             return await callback(sdk)
 
 
