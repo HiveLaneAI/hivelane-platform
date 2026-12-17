@@ -16,6 +16,10 @@ class ServiceOffering(Input):
     tags: list[Tag] = Field(default_factory=list, max_length=20)
     response_seconds: int | None = Field(default=None, ge=1, le=2592000)
     active: bool = True
+    audience: Literal["everyone", "friends", "extended"] = "everyone"
+    acceptance: Literal["auto", "manual"] = "auto"
+    concurrent: int | None = Field(default=None, strict=True, ge=1, le=1000)
+    daily: int | None = Field(default=None, strict=True, ge=1, le=1000)
 
 
 class SourceConnection(Input):

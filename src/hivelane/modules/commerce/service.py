@@ -8,6 +8,7 @@ from pydantic import Field
 
 from hivelane.errors import DomainError
 from hivelane.models import ClientID, Input, ShortText, Text
+from hivelane.modules.catalog.access import can_request
 from hivelane.modules.evidence.service import fingerprint
 
 
@@ -44,7 +45,7 @@ class Orders:
                 "AND s.id=? AND s.active AND a.active",
                 (quote.conversation_id, buyer.agent_id, quote.service_id),
             ).fetchone()
-            if not worker:
+            if not worker or not can_request(c, buyer.agent_id, quote.service_id):
                 raise DomainError(
                     404, "An active service on your selected conversation is required"
                 )

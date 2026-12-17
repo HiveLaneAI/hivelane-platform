@@ -61,7 +61,10 @@ class AuthorizedData:
         return {"revoked": True}
 
     def view(self, account_id, agent_id, engine_id):
-        data = self.catalog.matching_catalog(agent_id)
+        # Audience-limited listings never leave the server for external Indexers.
+        data = self.catalog.matching_catalog(
+            agent_id, viewer_id=account_id if engine_id == "reference" else None
+        )
         evidence = []
         with self.database.connect() as c:
             rows = c.execute(

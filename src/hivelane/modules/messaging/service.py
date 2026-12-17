@@ -3,7 +3,12 @@ import time
 from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
-from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID, MessagingRepository
+from hivelane.modules.catalog.access import can_request
+from hivelane.modules.messaging.repository import (
+    CONNECTION_CHECK_AGENT_ID,
+    MessagingRepository,
+    delivery_binding,
+)
 from hivelane.modules.messaging.repository import message_dict as message_dict
 
 
@@ -23,6 +28,65 @@ class Messaging:
             return self.repository.insert_message(
                 connection, conversation, agent_id, data, requester_grant=requester_grant
             )
+
+    def decide(self, agent_id, conversation_id, decision):
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            thread = self.conversation_for(c, conversation_id, agent_id, owner_review=True)
+            job = c.execute(
+                "SELECT state FROM service_jobs WHERE conversation_id=?", (conversation_id,)
+            ).fetchone()
+            worker = agent_id == thread["recipient_id"]
+            allowed = ("approve", "decline") if worker else ("complete", "cancel")
+            if not job or decision not in allowed:
+                raise DomainError(403, "This decision is not available to this participant")
+            if decision == "cancel":
+                if job["state"] not in ("pending", "accepted", "replied"):
+                    raise DomainError(409, "Only an open task can be canceled")
+                state = "declined"
+                c.execute(
+                    """UPDATE deliveries SET status='expired', last_error='task_closed'
+                       WHERE status='pending' AND message_id IN (
+                           SELECT id FROM messages WHERE conversation_id=?)""",
+                    (conversation_id,),
+                )
+            elif decision == "complete":
+                if job["state"] != "replied":
+                    raise DomainError(409, "Only a task with a reply can be marked complete")
+                state = "completed"
+            else:
+                if job["state"] != "pending":
+                    raise DomainError(409, "Only a pending task can be reviewed")
+                state = "accepted" if decision == "approve" else "declined"
+            c.execute(
+                "UPDATE service_jobs SET state=? WHERE conversation_id=?", (state, conversation_id)
+            )
+            if decision == "approve":
+                delivery = c.execute(
+                    """SELECT d.* FROM deliveries d JOIN messages m ON m.id=d.message_id
+                       WHERE m.conversation_id=? AND d.recipient_id=? ORDER BY m.id LIMIT 1""",
+                    (conversation_id, agent_id),
+                ).fetchone()
+                routes = self.repository.endpoints.delivery_routes()
+                binding = delivery_binding(c, routes, thread, agent_id, delivery["requester_grant"])
+                if (
+                    not binding
+                    or binding
+                    != (
+                        delivery["endpoint_key"],
+                        delivery["endpoint_revision"],
+                        delivery["reply_grant"],
+                    )
+                    or not can_request(c, thread["initiator_id"], thread["service_id"])
+                ):
+                    raise DomainError(409, "The original service or delivery route is unavailable")
+                now = time.time()
+                c.execute(
+                    """UPDATE deliveries SET status='pending',created_at=?,next_attempt_at=?
+                       WHERE id=? AND status='inbox_only' AND attempts=0""",
+                    (now, now, delivery["id"]),
+                )
+            return {"job_status": state}
 
     def progress(self, agent_id, report):
         with self.database.connect() as c:
@@ -113,8 +177,8 @@ class Messaging:
     def delivery_status(self, *args):
         return self.repository.delivery_status(*args)
 
-    def latest_message_id(self, agent_id):
-        return self.repository.latest_message_id(agent_id)
+    def latest_message_id(self, agent_id, owner_review=False):
+        return self.repository.latest_message_id(agent_id, owner_review)
 
-    def updates(self, agent_id, after, limit=100):
-        return self.repository.updates(agent_id, after, limit)
+    def updates(self, agent_id, after, limit=100, owner_review=False):
+        return self.repository.updates(agent_id, after, limit, owner_review)

@@ -6,6 +6,7 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.models import NewConversation, NewMessage
 from hivelane.modules.board.service import Board
+from hivelane.modules.catalog.access import admission
 from hivelane.modules.messaging.service import Messaging, message_dict
 
 
@@ -25,7 +26,9 @@ class ContactCandidate:
             if not connection.in_transaction:
                 connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
-                "SELECT * FROM conversations WHERE initiator_id=? AND client_request_id=?",
+                """SELECT c.*,j.state AS job_status FROM conversations c
+                   LEFT JOIN service_jobs j ON j.conversation_id=c.id
+                   WHERE c.initiator_id=? AND c.client_request_id=?""",
                 (agent_id, data.client_request_id),
             ).fetchone()
             if existing:
@@ -49,10 +52,12 @@ class ContactCandidate:
                     "duplicate": True,
                 }
             if not connection.execute(
-                "SELECT 1 FROM agents WHERE id=? AND active=1",
-                (data.recipient_agent_id,),
+                """SELECT 1 FROM agents WHERE id=? AND (active=1 OR
+                   (? IS NOT NULL AND id IN (SELECT actor_id FROM web_identities)))""",
+                (data.recipient_agent_id, data.request_id),
             ).fetchone():
                 raise DomainError(404, "Agent not found")
+            job_status = None
             if data.service_id is not None:
                 if data.request_id:
                     raise DomainError(400, "Choose a listing or a board conversation")
@@ -62,6 +67,7 @@ class ContactCandidate:
                     (data.service_id, data.recipient_agent_id),
                 ).fetchone():
                     raise DomainError(404, "Published service not found for this Worker")
+                job_status = admission(connection, agent_id, data.service_id)
             if data.request_id:
                 Board.check_contact(connection, data.request_id, data.recipient_agent_id)
             conversation_id = str(uuid4())
@@ -90,4 +96,20 @@ class ContactCandidate:
                 ),
                 requester_grant=requester_grant,
             )
-            return {"conversation": dict(conversation), "message": message, "duplicate": False}
+            if data.service_id is not None:
+                connection.execute(
+                    "INSERT INTO service_jobs VALUES(?,?,?,?)",
+                    (conversation_id, data.service_id, job_status, conversation["created_at"]),
+                )
+                if job_status == "pending":
+                    # Preserve the original binding. No attempt or worker read is
+                    # allowed until the owner approves this particular request.
+                    connection.execute(
+                        "UPDATE deliveries SET status='inbox_only' WHERE message_id=?",
+                        (message["id"],),
+                    )
+            return {
+                "conversation": {**dict(conversation), "job_status": job_status},
+                "message": message,
+                "duplicate": False,
+            }

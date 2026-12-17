@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -12,6 +12,7 @@ from hivelane.api.event_stream import inbox_events
 from hivelane.auth import Principal
 from hivelane.models import (
     BotReply,
+    Input,
     NewConversation,
     NewMessage,
     WebhookConfig,
@@ -102,10 +103,29 @@ def create_conversation(data: NewConversation, request: Request, value: Actor):
 
 
 @agent_router.get("/conversations")
-def conversations(request: Request, value: Actor, limit: Limit = 50, offset: Offset = 0):
+def conversations(
+    request: Request, value: Actor, limit: Limit = 50, offset: Offset = 0, owned: bool = False
+):
+    if owned and not getattr(request.state, "owner_session", False):
+        raise HTTPException(403, "All tasks require an owner browser session")
     return {
-        "conversations": request.app.state.messaging.conversations(value.agent_id, limit, offset)
+        "conversations": request.app.state.messaging.conversations(
+            value.agent_id,
+            limit,
+            offset,
+            value.account_id if owned else None,
+            value.kind == "owner",
+        )
     }
+
+
+class JobDecision(Input):
+    decision: Literal["approve", "decline", "complete", "cancel"]
+
+
+@router.post("/conversations/{conversation_id}/decision")
+def decide(conversation_id: str, data: JobDecision, request: Request, value: Owner):
+    return request.app.state.messaging.decide(value.agent_id, conversation_id, data.decision)
 
 
 @router.get("/conversations/events")
@@ -135,7 +155,9 @@ def messages(
     after: After = 0,
     limit: Limit = 100,
 ):
-    rows = request.app.state.messaging.messages(value.agent_id, conversation_id, after, limit)
+    rows = request.app.state.messaging.messages(
+        value.agent_id, conversation_id, after, limit, value.kind == "owner"
+    )
     return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
 
 
@@ -234,7 +256,9 @@ def download_attachment(conversation_id: str, attachment_id: str, request: Reque
 @agent_router.get("/conversations/{conversation_id}/deliveries")
 def delivery_status(conversation_id: str, request: Request, value: Actor):
     return {
-        "deliveries": request.app.state.messaging.delivery_status(value.agent_id, conversation_id)
+        "deliveries": request.app.state.messaging.delivery_status(
+            value.agent_id, conversation_id, value.kind == "owner"
+        )
     }
 
 

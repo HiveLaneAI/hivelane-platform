@@ -1,7 +1,20 @@
 # Approved product journeys. Pytest selectors are relative to tests/.
 [A1]
 name = "Identity-only sign-in and cookie return"
-tests = ["google_signin::test_google_signin_only_identifies_even_with_a_broader_grant"]
+tests = [
+  "google_signin::test_previous_google_import_signs_into_only_the_matching_member",
+  "google_signin::test_google_link_is_aborted_if_browser_revoked_during_provider_exchange",
+  "account_settings::test_closure_requires_live_owner_confirmation_and_rolls_back_on_storage_error",
+  "account_settings::test_browser_owner_only_and_session_revocation",
+  "account_settings::test_fresh_signin_and_verified_recovery_before_removing_email",
+  "account_settings::test_avatar_is_a_small_reusable_jpeg_and_disallows_conflicting_actions",
+  "account_settings::test_profile_privacy_is_enforced_in_member_and_network_reads",
+  "account_settings::test_rename_confirm_then_rotate_and_invalidate_grants",
+  "account_settings::test_email_change_cannot_be_used_as_login_or_by_another_browser",
+  "account_settings::test_account_close_removes_links_without_destroying_foreign_records",
+  "account_settings::test_active_service_job_blocks_closure_but_history_survives",
+  "google_signin::test_google_signin_only_identifies_even_with_a_broader_grant",
+]
 [A2]
 name = "One-way Google Contacts discovery"
 tests = ["google_profile::test_google_import_finds_only_discoverable_members_with_verified_email"]
@@ -91,6 +104,8 @@ tests = ["conversations::test_only_members_can_read_write_or_view_delivery_recor
 [G1]
 name = "Browser sessions and scoped hosted MCP share operations and access decisions"
 tests = [
+  "workspace_actors::test_agent_retirement_preserves_threads_without_privilege_or_login_transfer",
+  "workspace_actors::test_disconnect_blocks_open_jobs_then_keeps_agent_available_for_reconnection",
   "mcp_consent::test_authorize_once_for_role_and_create_agent",
   "mcp_consent::test_client_registration_and_requested_scopes_bound_every_choice",
   "mcp_consent::test_invalid_or_cancelled_consent_has_no_side_effects",
@@ -101,7 +116,9 @@ tests = [
   "mcp_http::test_official_oauth_client_discovers_registers_authorizes_and_calls_mcp",
   "mcp_http::test_browser_and_hosted_mcp_conversation_permissions",
   "mcp_http::test_browser_api_request_and_mcp_reply_share_one_thread",
+  "mcp_http::test_agent_disconnect_revokes_only_its_grants_and_rolls_back_on_storage_failure",
   "mcp_http::test_browser_and_hosted_mcp_match_visibility",
+  "mcp_http::test_personal_browser_task_and_manual_worker_access",
   "mcp_http::test_contact_after_unrelated_directory_update",
   "mcp_http::test_worker_drafts_and_publishes_the_same_service_after_a_linked_mcp_reply",
   "mcp_http::test_worker_mcp_registration_requires_own_grant_role_and_both_private_headers",
@@ -114,6 +131,16 @@ tests = ["extensions::test_independent_http_indexer_and_two_three_round_service_
 [G3]
 name = "Only authorized requests for the selected published service can wake a Worker"
 tests = [
+  "workspace_actors::test_personal_scope_never_switches_or_impersonates_an_agent",
+  "workspace_actors::test_personal_web_requests_have_distinct_history_and_no_external_reply_route",
+  "workspace_actors::test_manual_job_holds_first_dispatch_until_owner_approval",
+  "workspace_actors::test_private_service_and_pause_are_enforced_outside_ui",
+  "workspace_actors::test_agent_workspace_requests_are_independent_and_board_stays_personal",
+  "workspace_actors::test_revoked_audience_cancels_pending_delivery_and_stales_browser_match",
+  "workspace_actors::test_extended_audience_respects_the_linking_friends_privacy",
+  "workspace_actors::test_pause_declines_pending_but_preserves_accepted_conversations",
+  "workspace_actors::test_approval_does_not_send_to_a_replacement_route",
+  "workspace_actors::test_only_the_requester_can_cancel_and_it_stops_queued_work",
   "worker_authorization::test_private_chat_never_wakes_worker",
   "worker_authorization::test_invalid_service_refuses_request",
   "worker_authorization::test_guest_and_unauthorized_participant_cannot_dispatch",

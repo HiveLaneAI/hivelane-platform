@@ -57,6 +57,70 @@ class WorkerConnectionCheck:
             return {"state": "timed_out", "accepted": status == "accepted"}
         return {"state": "accepted" if status == "accepted" else "pending"}
 
+    def describe_agents(self, account_id, agents):
+        """Return role and verification flags without disclosing endpoint details."""
+        try:
+            routes = self.endpoints.delivery_routes() if self.delivery_enabled else {}
+        except DomainError:
+            routes = {}
+        now = time.time()
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            flags = {
+                r["id"]: r
+                for r in c.execute(
+                    """SELECT id, id IN (SELECT agent_id FROM paused_agents) AS paused,
+                   EXISTS(SELECT 1 FROM credentials t WHERE t.account_id=a.account_id
+                          AND t.agent_id=a.id AND kind='agent' AND expires_at>?) AS credential,
+                   (a.directory_visible=0 AND a.id=(SELECT default_agent_id FROM accounts
+                       WHERE id=a.account_id)
+                    AND NOT EXISTS(SELECT 1 FROM services s WHERE s.agent_id=a.id)
+                    AND NOT EXISTS(SELECT 1 FROM conversations t
+                       WHERE t.initiator_id=a.id OR t.recipient_id=a.id)
+                    AND NOT EXISTS(SELECT 1 FROM oauth_grants g WHERE g.agent_id=a.id))
+                       AS placeholder
+                   FROM agents a WHERE account_id=?""",
+                    (now, account_id),
+                )
+            }
+            roles = {}
+            identified = set()
+            for row in c.execute(
+                """SELECT agent_id,setup_purpose,identity_verified_at IS NOT NULL AND
+                   EXISTS(SELECT 1 FROM json_each(scopes) WHERE value='hivelane:messages')
+                   AS verified FROM oauth_grants WHERE account_id=? AND revoked_at IS NULL""",
+                (account_id,),
+            ):
+                identifier = row["agent_id"]
+                granted = roles.setdefault(identifier, set())
+                for role in ("requester", "worker"):
+                    if row["setup_purpose"] in (role, "both"):
+                        granted.add(role)
+                if row["verified"]:
+                    identified.add(identifier)
+            for agent in agents:
+                identifier = agent["id"]
+                flag = flags[identifier]
+                credential = bool(flag["credential"])
+                agent.update(
+                    connected=credential or identifier in roles,
+                    credentials_active=credential,
+                    paused=bool(flag["paused"]),
+                    placeholder=bool(flag["placeholder"] and not credential and not flag["paused"]),
+                    roles=sorted(roles.get(identifier, ())),
+                )
+                for role, key, prefix in (
+                    ("worker", identifier, ""),
+                    ("requester", f"reply:{identifier}", "reply."),
+                ):
+                    route = routes.get(key)
+                    verified = False
+                    if route and (role == "worker" or identifier in identified):
+                        pattern = f"{prefix}{route.check_revision}:*"
+                        row = self.latest(c, identifier, pattern)
+                        verified = self.result(row, now)["state"] == "verified"
+                    agent[f"{role}_verified"] = verified
+
     def require_publication(self, connection, agent_id):
         revision = self.endpoints.enabled_revision(agent_id) if self.delivery_enabled else None
         if (

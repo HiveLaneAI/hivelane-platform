@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from hivelane.adapters.github_contributions import ContributionImport
 from hivelane.api.browser_session import BrowserClient, session_result
-from hivelane.api.dependencies import AccountOwner, Actor, Credentials, SignedIn
+from hivelane.api.dependencies import AccountOwner, Actor, Credentials, Owner, SignedIn
 from hivelane.contracts.data_v1 import (
     AgentCreate,
     DataGrant,
@@ -47,7 +47,23 @@ class Contact(Input):
 
 @router.get("/identity/agents")
 def owned_agents(request: Request, value: AccountOwner):
-    return {"agents": request.app.state.catalog.owned_agents(value.account_id)}
+    agents = request.app.state.catalog.owned_agents(value.account_id)
+    request.app.state.worker_check.describe_agents(value.account_id, agents)
+    return {"agents": agents}
+
+
+class Intake(Input):
+    paused: bool
+
+
+@router.put("/identity/availability")
+def pause_intake(data: Intake, request: Request, value: Owner):
+    return request.app.state.catalog.pause(value.agent_id, data.paused)
+
+
+@router.delete("/services/{service_id}")
+def delete_service(service_id: str, request: Request, value: Owner):
+    return request.app.state.catalog.delete_service(value.agent_id, service_id)
 
 
 @router.post("/identity/agents")
@@ -64,7 +80,7 @@ def select_agent(
     value: AccountOwner,
 ):
     result = request.app.state.auth.select_agent(value, data.agent_id)
-    return session_result(request, response, result, browser)
+    return session_result(request, response, result, browser, authenticated=False)
 
 
 @router.get("/identity/organizations")

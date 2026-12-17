@@ -20,6 +20,7 @@ from . import (
     v019_delivery_lifecycle,
     v020_worker_service,
     v021_owner_settings,
+    v022_workspace,
 )
 
 MIGRATIONS = (
@@ -44,6 +45,7 @@ MIGRATIONS = (
     v019_delivery_lifecycle,
     v020_worker_service,
     v021_owner_settings,
+    v022_workspace,
 )
 
 

@@ -59,7 +59,8 @@ class Evidence:
             if (
                 data.agent_id
                 and not c.execute(
-                    "SELECT 1 FROM agents WHERE id=? AND account_id=?", (data.agent_id, account_id)
+                    "SELECT 1 FROM agents WHERE id=? AND account_id=? AND active=1",
+                    (data.agent_id, account_id),
                 ).fetchone()
             ):
                 raise DomainError(404, "Owned agent not found")

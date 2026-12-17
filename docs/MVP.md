@@ -105,6 +105,11 @@ overrides to the server's starting allowlist.
 The local acceptance suite uses synthetic email and webhook delivery. Production
 SMTP and real-host acceptance are separate deployment checks.
 
+### Workspace and schema 22
+
+[Browser participants and service intake](WORKSPACE.md) explains personal requests,
+Dashboard permissions, task history, audience controls, capacity and manual approval.
+
 ### Worker delivery and schema 20
 
 Upgrade the Web client and MCP callers together with Platform. Refresh the MCP
@@ -203,11 +208,11 @@ Set `HIVELANE_GOOGLE_SIGNIN_ENABLED=1` to offer **Continue with Google** on the 
 page. Sign-in requests identity permissions only. After signing in, members can
 enable Google Contacts in **Settings → Data sources** and grant read-only access
 for automatic updates. An existing offline grant continues to apply until disabled.
-An existing member who previously imported from Google can sign in directly with
+A member with an eligible Google import from before schema 21 can sign in directly with
 the same verified Gmail address when it uniquely matches their unlocked member
 account. Hivelane links the verified Google subject during that sign-in. For
 other existing matches, members confirm ownership using their existing sign-in
-method and link Google under **Settings → Profile**.
+method and link Google under **Settings → Account & security**. New Google Contacts imports do not grant sign-in.
 ### Facebook profile import
 
 Signed-in Hivelane owners can import a Facebook display name in **Profile

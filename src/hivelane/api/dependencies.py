@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from hivelane.api.browser_session import COOKIE_NAME, browser_client
 from hivelane.auth import Principal
+from hivelane.modules.identity.web_actor import web_actor
 
 bearer = HTTPBearer(auto_error=False)
 BearerCredentials = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
@@ -28,6 +29,42 @@ def principal(request: Request, credentials: Credentials) -> Principal:
     value = request.app.state.auth.authenticate(credentials.credentials)
     if credentials.scheme == "session" and value.kind != "owner":
         raise HTTPException(401, "An owner login is required for a browser session")
+    request.state.owner_session = credentials.scheme == "session" and value.kind == "owner"
+    if (identifier := request.headers.get("x-hivelane-actor")) is not None:
+        if credentials.scheme != "session":
+            raise HTTPException(403, "Actor selection requires an owner browser session")
+        path = request.url.path.removeprefix(request.scope.get("root_path", "")).rstrip("/")
+        if identifier == "personal":
+            if path == "/api/me" and value.must_change_password:
+                return value
+            if path not in {
+                "/api/me",
+                "/api/search",
+                "/api/agents",
+                "/api/v1/evaluations",
+                "/api/requests",
+                "/api/conversations",
+                "/api/v1/matching/sessions",
+            } and not path.startswith(
+                (
+                    "/api/requests/",
+                    "/api/recommendations/",
+                    "/api/conversations/",
+                    "/api/v1/matching/sessions/",
+                    "/api/v1/conversations/",
+                )
+            ):
+                raise HTTPException(403, "Personal identity only supports requests and messages")
+        parts = path.split("/")
+        archive = (
+            request.method == "GET"
+            and parts[:3] == ["", "api", "conversations"]
+            and (
+                (len(parts) == 5 and parts[4] in ("deliveries", "messages"))
+                or (len(parts) == 6 and parts[4] == "attachments")
+            )
+        )
+        value = web_actor(request.app.state.auth.database, value, identifier, archive=archive)
     if value.kind == "agent" and request.headers.get("x-hivelane-client") == "mcp":
         request.app.state.source_activity.visit(value.account_id)
     return value
