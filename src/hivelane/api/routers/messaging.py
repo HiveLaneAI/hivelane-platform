@@ -40,7 +40,7 @@ def webhook_status(request: Request, value: WorkerOwner):
 
 @router.put("/bot/webhook")
 def webhook_config(data: WebhookConfig, request: Request, value: WorkerOwner):
-    return request.app.state.endpoints.save(
+    return request.app.state.worker_check.save_job_webhook(
         value.agent_id,
         data.url,
         data.token.get_secret_value() if data.token else None,

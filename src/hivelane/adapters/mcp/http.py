@@ -92,9 +92,9 @@ def install(application, database, configuration):
     client = HostedClient(application, store)
     extensions = []
     if configuration.mcp_event_callbacks:
-        from .events import ReplyEvents
+        from .events import DeliveryEvents
 
-        events = ReplyEvents(client, configuration)
+        events = DeliveryEvents(client, configuration)
         application.state.mcp_events = events
         extensions.append(events)
     server = create_server(

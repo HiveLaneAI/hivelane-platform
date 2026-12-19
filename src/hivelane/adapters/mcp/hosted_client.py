@@ -29,7 +29,7 @@ ASK_PURPOSE = (
 )
 
 
-def setup_guidance(purpose, scopes, *, event_replies=False):
+def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
     if purpose is None:
         return {
             "setup_purpose": None,
@@ -55,10 +55,18 @@ def setup_guidance(purpose, scopes, *, event_replies=False):
                 "set reply_delivery to events on contact and have the host subscribe to "
                 "message.created for the returned conversation.id. Keep secrets out of chat."
             )
-            if purpose == "both":
-                guidance.append("Call worker_request_status separately for the job Routine.")
-        else:
+        if event_jobs:
+            if purpose == "both" and not event_replies:
+                guidance.append(steps["requester"])
+            guidance.append(
+                "Check worker_request_status separately. For jobs use a verified Routine "
+                "or have a compatible host subscribe to job.requested for this agent_id. "
+                "Keep job and reply destinations separate. Keep credentials out of chat."
+            )
+        elif not event_replies:
             guidance.append(steps[purpose])
+        elif purpose == "both":
+            guidance.append(steps["worker"])
         guidance.append("Report a role ready only when communication_ready is true.")
     else:
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
@@ -153,8 +161,16 @@ class HostedClient:
         event_replies = bool(events and events.allowed(row))
         if event_replies:
             identity["reply_delivery_options"] = ["routine", "events"]
+        event_jobs = bool(events and events.jobs_allowed(row))
+        if event_jobs:
+            identity["job_delivery_options"] = ["routine", "events"]
         identity.update(
-            setup_guidance(row["setup_purpose"], row["granted_scopes"], event_replies=event_replies)
+            setup_guidance(
+                row["setup_purpose"],
+                row["granted_scopes"],
+                event_replies=event_replies,
+                event_jobs=event_jobs,
+            )
         )
         return identity
 

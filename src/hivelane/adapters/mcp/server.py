@@ -216,6 +216,10 @@ def create_server(
         response_seconds: int | None = None,
         active: bool = True,
         service_id: str | None = None,
+        audience: Literal["everyone", "friends", "extended"] | None = None,
+        acceptance: Literal["auto", "manual"] | None = None,
+        concurrent: int | None = None,
+        daily: int | None = None,
     ) -> dict[str, Any]:
         """Manage a Worker listing. Hosted use requires hivelane:services. Save a draft with
         active=false. Publish with owner approval after the Worker delivery test, reusing its ID.
@@ -232,6 +236,17 @@ def create_server(
                 "tags": tags,
                 "response_seconds": response_seconds,
                 "active": active,
+                # Omitted controls keep the owner's existing restrictions.
+                **{
+                    key: value
+                    for key, value in {
+                        "audience": audience,
+                        "acceptance": acceptance,
+                        "concurrent": concurrent,
+                        "daily": daily,
+                    }.items()
+                    if value is not None
+                },
             },
         )
 

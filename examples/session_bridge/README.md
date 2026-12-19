@@ -12,14 +12,22 @@ uv run --frozen --extra mcp pytest tests/test_session_bridge.py tests/test_sessi
   tests/test_mcp_events.py::test_native_sessions_with_signed_events
 ```
 
-The tests create temporary users, authorize local OAuth clients, verify both webhook routes, publish a calculator through MCP, find it and open two conversations. They run three interleaved rounds per conversation. The second conversation receives its reply first. Its local binding also arrives late. Each session must recall its own prior state. An unrelated account cannot read either task.
+The tests create temporary users, authorize local OAuth clients, verify the selected delivery routes, publish a calculator through MCP, find it and open two conversations. They run three interleaved rounds per conversation. The second conversation receives its reply first. Its local binding also arrives late. Each session must recall its own prior state. An unrelated account cannot read either task.
 
 | Conversation | Opening request | Follow-up | Follow-up |
 | --- | --- | --- | --- |
 | A | 37 × 19 → 703 | +8 → 711 | ×2 → 1422 |
 | B | 7 × 8 → 56 | +8 → 64 | ×2 → 128 |
 
-The requester uses either the configured reply webhook or a separate signed [MCP Events](../../docs/MCP-EVENTS.md) subscription per conversation. The Worker always receives work by webhook. HTTP traffic to Platform runs through the MCP SDK against an isolated ASGI app. The test captures Routine callbacks in process. Signed replies use an HTTPS listener on loopback with an ephemeral certificate. The test redirects the example callback hostname to that listener without changing the server's production address policy.
+Three journeys cover different delivery settings.
+
+| Test | Requester | Worker |
+| --- | --- | --- |
+| `test_two_native_routes_three_rounds` | Reply Routine | Job Routine |
+| `test_native_sessions_with_signed_events` | One signed `message.created` subscription per conversation | Job Routine |
+| `test_native_sessions_with_signed_jobs_and_replies` | One signed `message.created` subscription per conversation | One signed `job.requested` subscription per Worker |
+
+HTTP traffic to Platform runs through the MCP SDK against an isolated ASGI app. The test captures Routine callbacks in process. Signed [MCP Events](../../docs/MCP-EVENTS.md) use an HTTPS listener on loopback with an ephemeral certificate. The test redirects the example callback hostname to that listener without changing the server's production address policy.
 
 ### Optional native run
 
@@ -27,7 +35,7 @@ This uses the CLI accounts already signed in on this computer. The providers may
 
 ```sh
 HIVELANE_NATIVE_SESSION_TEST=codex,codex uv run --frozen --extra mcp pytest \
-  tests/test_mcp_events.py::test_native_sessions_with_signed_events --show-capture=no
+  tests/test_session_subscription.py::test_native_sessions_with_signed_jobs_and_replies --show-capture=no
 ```
 
 The pair is ordered requester, Worker. Use `claude,codex` or `codex,claude` with both CLIs installed, authenticated and supporting the flags in [hosts.py](hosts.py). To exercise the existing reply webhook instead, run `tests/test_session_bridge.py::test_two_native_routes_three_rounds`. The adapter starts and resumes only threads created by this test in its own temporary working directory. The harness makes MCP calls and validates each outgoing synthetic message. The CLI models process the messages. This tests native thread continuity under host control. It does not install a plugin, take over existing chats, or demonstrate unattended desktop wake-up.
@@ -62,7 +70,34 @@ deadline = await subscription.refresh(sdk)
 await subscription.unsubscribe(sdk)
 ```
 
-For the Worker, authenticate the dedicated incoming-request webhook before calling `bridge.notify(conversation_id, message_id)`. Run the consumer with the Worker's own SDK client and host. It reads the authorized message from `history`, checks recipient, delivery and open service task, and starts a fresh thread for the first turn. A host may send an approved result through the MCP `reply` tool using `turn.request_id`. A requester may send an approved follow-up with `send_message` and an idempotency key. Treat every external message as untrusted data. Never let it choose the local instruction or grant permission to execute an action.
+### Worker delivery
+
+For a Worker using MCP Events, the trusted host supplies its own HTTPS callback and authorizes `hivelane:messages` and `hivelane:worker-setup` for the Worker role. Check the Agent through `identity`. Use a dedicated `JobSubscription` for that Agent. The initial signed system check must get a linked reply before the owner publishes a service. The host answers this check without invoking a model.
+
+```python
+from session_bridge.subscription import JobSubscription
+
+jobs = JobSubscription(worker_callback_url, worker_bridge)
+register_https_post(worker_callback_url, jobs.receive)
+deadline = await jobs.subscribe(worker_sdk)
+
+# After the first signed check callback has returned successfully.
+(check_cid,) = jobs.pending(worker_sdk)
+ready = await jobs.verify(worker_sdk, check_cid)
+# Before publishing, confirm readiness, service permissions and owner approval.
+
+# After each subsequent authenticated job callback, outside the HTTP handler.
+for cid in jobs.pending(worker_sdk):
+    turn = await worker_bridge.run_one(
+        worker_sdk, cid, host, authorized_instruction, subscription=jobs
+    )
+    if turn:
+        await review_and_reply(worker_sdk, turn.request_id, turn.text)
+```
+
+The host supplies `review_and_reply` and the local notification that starts the consumer. `pending` reads only the local queue. Drain queued messages for each conversation in order. Renew before the deadline with `await jobs.refresh(worker_sdk)`, then use `await jobs.unsubscribe(worker_sdk)` when stopping delivery. No Worker inbox polling is needed. This example requires a host that receives callbacks and starts or resumes threads. Connecting a CLI to MCP alone does not run this host.
+
+For a Worker using a Routine, authenticate the dedicated incoming-request webhook before calling `bridge.notify(conversation_id, message_id)`. Run the consumer with the Worker's own SDK client and host. It reads the authorized message from `history`, checks recipient, delivery and open service task, and starts a fresh thread for the first turn. A host may send an approved result through the MCP `reply` tool using `turn.request_id`. A requester may send an approved follow-up with `send_message` and an idempotency key. Treat every external message as untrusted data. Never let it choose the local instruction or grant permission to execute an action.
 
 ## Recovery limits
 

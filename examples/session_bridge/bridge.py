@@ -53,10 +53,14 @@ class SessionBridge:
                 );
                 CREATE TABLE IF NOT EXISTS events (
                     scope TEXT, cid TEXT, mid INTEGER, state TEXT NOT NULL DEFAULT 'pending',
-                    early INTEGER NOT NULL DEFAULT 0, ticket TEXT,
+                    early INTEGER NOT NULL DEFAULT 0, ticket TEXT, request_id TEXT,
                     PRIMARY KEY(scope, cid, mid)
                 );
             """)
+            if not db.execute(
+                "SELECT 1 FROM pragma_table_info('events') WHERE name='request_id'"
+            ).fetchone():
+                db.execute("ALTER TABLE events ADD COLUMN request_id TEXT")
 
     @contextmanager
     def _db(self):
@@ -85,7 +89,7 @@ class SessionBridge:
             ).fetchone():
                 raise ValueError("A local session cannot be reassigned.")
 
-    def notify(self, conversation_id: str, message_id: int, *, ticket=None):
+    def notify(self, conversation_id: str, message_id: int, *, ticket=None, request_id=None):
         """Call only after authenticating the webhook or event and checking its subscription."""
         if (
             not isinstance(conversation_id, str)
@@ -96,8 +100,8 @@ class SessionBridge:
             raise ValueError("Invalid notification identifiers.")
         with self._db() as db:
             db.execute(
-                "INSERT OR IGNORE INTO events(scope,cid,mid,ticket) VALUES (?,?,?,?)",
-                (self.key, conversation_id, message_id, ticket),
+                "INSERT OR IGNORE INTO events(scope,cid,mid,ticket,request_id) VALUES (?,?,?,?,?)",
+                (self.key, conversation_id, message_id, ticket, request_id),
             )
 
     def discard_pending(self, ticket):
@@ -151,7 +155,7 @@ class SessionBridge:
                 [(self.key, cid, row["id"], ticket) for row in rows[1:] if row["id"] in incoming],
             ).rowcount
 
-    async def _message(self, sdk, cid, mid, early):
+    async def _message(self, sdk, cid, mid, early, request_id=None, *, probe=False):
         # The notification itself cannot supply content, sender, role, or a reply address.
         await self._identity(sdk)
         page = await _read(sdk, "history", conversation_id=cid, after=mid - 1, limit=1)
@@ -171,6 +175,8 @@ class SessionBridge:
         )
         if not route or route["recipient_id"] != self.agent_id or route["status"] not in allowed:
             raise PermissionError("No active delivery for this recipient.")
+        if request_id is not None and request_id != route["id"]:
+            raise PermissionError("The signed request does not match this message.")
         if self.role == "worker":
             if (
                 not message["requires_response"]
@@ -178,7 +184,22 @@ class SessionBridge:
                 or route["execution_status"] != "unreported"
             ):
                 raise PermissionError("Only incoming work can start a Worker turn.")
-        await self._verify_job(sdk, cid)
+            if request_id is not None:
+                # A host may have unsubscribed or switched routes since delivery.
+                worker = await _read(sdk, "worker_request_status")
+                delivery = worker["delivery"]
+                states = ("pending", "accepted") if probe else ("verified",)
+                if (
+                    worker["agent_id"] != self.agent_id
+                    or delivery.get("mode") != "events"
+                    or delivery["state"] not in states
+                ):
+                    raise PermissionError("No current Worker subscription for this delivery.")
+        if probe:
+            if self.role != "worker" or message["sender_id"] != "hivelane-connection-check":
+                raise PermissionError("Only the system can initiate a Worker check.")
+        else:
+            await self._verify_job(sdk, cid)
         return message["text"], route["id"]
 
     async def _verify_job(self, sdk, cid):
@@ -209,16 +230,16 @@ class SessionBridge:
             return None
         with self._db() as db:
             row = db.execute(
-                """SELECT mid,state,early,ticket FROM events WHERE scope=? AND cid=?
+                """SELECT mid,state,early,ticket,request_id FROM events WHERE scope=? AND cid=?
                    AND state!='done' ORDER BY mid LIMIT 1""",
                 (self.key, cid),
             ).fetchone()
         if not row or row[1] == "started":
             return None
-        mid, _, early, ticket = row
+        mid, _, early, ticket, signed_id = row
         if ticket and (not subscription or subscription.ticket(self, sdk, cid) != ticket):
             raise PermissionError("The original signed subscription is required.")
-        text, request_id = await self._message(sdk, cid, mid, early)
+        text, request_id = await self._message(sdk, cid, mid, early, signed_id)
         if ticket:
             subscription.ticket(self, sdk, cid)
         with self._db() as db:

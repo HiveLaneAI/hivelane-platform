@@ -14,12 +14,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from hivelane.errors import DomainError
-from hivelane.modules.messaging.event_routes import EVENT_PREFIX, permitted
+from hivelane.modules.messaging.event_routes import (
+    EVENT_PREFIX,
+    job_binding,
+    job_check_key,
+    job_grant,
+    job_state,
+    live_worker,
+    permitted,
+    worker_route,
+)
 from hivelane.security import token_digest
 
 from .event_webhook import CallbackEndpointError, EventWebhook
 
 NAME = "message.created"
+JOB = "job.requested"
 MAX_ACTIVE = 64
 TTL = 86400
 ROTATION_WINDOW = 300
@@ -33,6 +43,11 @@ def iso(timestamp):
 class Filter(BaseModel):
     model_config = ConfigDict(extra="forbid")
     conversation_id: str = Field(min_length=1, max_length=100)
+
+
+class JobFilter(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent_id: str = Field(min_length=1, max_length=100)
 
 
 class Target(BaseModel):
@@ -50,7 +65,7 @@ class Stop(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     meta: dict | None = Field(default=None, alias="_meta")
     name: str
-    arguments: Filter
+    arguments: Filter | JobFilter
     delivery: Target
 
 
@@ -80,6 +95,26 @@ DESCRIPTOR = {
 }
 
 
+JOB_DESCRIPTOR = {
+    **DESCRIPTOR,
+    "name": JOB,
+    "description": "A delivery check, an approved new job or a follow-up for this Worker. "
+    "Read history for the referenced message and reply to its request_id.",
+    "inputSchema": JobFilter.model_json_schema(),
+}
+
+
+def jobs_allowed(row):
+    return row["setup_purpose"] in ("worker", "both") and {
+        "hivelane:messages",
+        "hivelane:worker-setup",
+    } <= set(row["granted_scopes"])
+
+
+def job_forbidden():
+    return MCPError(-32024, "Use the identified Worker connection with job setup permission")
+
+
 def forbidden():
     return MCPError(-32024, "Reply notification access required for this task")
 
@@ -92,9 +127,10 @@ def allowed(row):
     )
 
 
-class ReplyEvents(Extension):
+class DeliveryEvents(Extension):
     identifier = "io.modelcontextprotocol/events"
     allowed = staticmethod(allowed)
+    jobs_allowed = staticmethod(jobs_allowed)
 
     def __init__(self, client, configuration):
         self.client = client
@@ -144,10 +180,11 @@ class ReplyEvents(Extension):
         if method == "events/list":
             if params.cursor is not None:
                 raise MCPError(-32602, "No further event pages")
-            return {"events": [DESCRIPTOR] if allowed(row) else []}
-        if not allowed(row):
-            raise forbidden()
-        if params.name != NAME:
+            choices = [DESCRIPTOR] if allowed(row) else []
+            if jobs_allowed(row):
+                choices.append(JOB_DESCRIPTOR)
+            return {"events": choices}
+        if params.name not in (NAME, JOB):
             raise MCPError(-32023, "Event not found", {"kind": "event"})
         if params.delivery.mode != "webhook":
             raise MCPError(
@@ -155,9 +192,23 @@ class ReplyEvents(Extension):
             )
         grant, agent = row["grant_id"], row["agent_id"]
         url = params.delivery.url
+        self.client.oauth.rate_limit("mcp-events:" + grant, 120, 60)
+        if params.name == JOB:
+            if not isinstance(params.arguments, JobFilter):
+                raise MCPError(-32602, "Expected a Worker agent_id")
+            if (
+                not jobs_allowed(row)
+                or not row["identity_verified_at"]
+                or params.arguments.agent_id != agent
+            ):
+                raise job_forbidden()
+            return self._jobs(method, params, beta, grant, agent)
+        if not allowed(row):
+            raise forbidden()
+        if not isinstance(params.arguments, Filter):
+            raise MCPError(-32602, "Expected a task conversation_id")
         thread = params.arguments.conversation_id
         key = "sub_" + token_digest(json.dumps([grant, url, NAME, thread]))
-        self.client.oauth.rate_limit("mcp-events:" + grant, 120, 60)
         if method == "events/unsubscribe":
             with self.database.connect() as c:
                 # The keyed update is an idempotent no-op for unknown subscriptions.
@@ -184,31 +235,15 @@ class ReplyEvents(Extension):
                 WHERE grant_id=? AND target_hash=? AND expires_at>?""",
                 (grant, target_hash, time.time()),
             ).fetchone()[0]
-        self.webhook.validate(url, secret)
-        if not verified_at or verified_at <= time.time() - VERIFY_TTL:
-            # Never hold the write lock over the challenge. Consent, quota and
-            # subscription generation are rechecked after network I/O.
-            self.client.oauth.rate_limit("event-callback:" + urlsplit(url).hostname, 300, 60)
-            self.webhook.verify(key, url, secret)
-            verified_at = time.time()
+        verified_at = self._verify(key, url, secret, verified_at)
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             version, current = self._current(c, thread, grant, agent, key)
             if version != generation:
                 raise forbidden()
-            now = time.time()
-            ttl = TTL if params.ttl_ms is None else min(TTL, max(60, params.ttl_ms / 1000))
-            expires = now + ttl
-            revision = secrets.token_hex(16)
-            previous = rotate_until = None
-            if current:
-                revision = current["revision"]
-                beta = current["beta"]
-                previous, rotate_until = current["previous_key"], current["rotate_until"]
-                if self._open(current)[1] != secret:
-                    previous = current["sealed_target"]
-                    rotate_until = now + ROTATION_WINDOW
-            sealed = self.cipher.encrypt(json.dumps([key, url, secret]).encode())
+            expires, revision, sealed, previous, rotate_until, beta = self._lease(
+                params, current, key, beta
+            )
             c.execute(
                 """UPDATE mcp_reply_routes SET subscription_id=?, revision=?,
                          sealed_target=?,target_hash=?,verified_at=?,expires_at=?,
@@ -228,12 +263,134 @@ class ReplyEvents(Extension):
                     grant,
                 ),
             )
+        return self._result(params, key, expires)
+
+    @staticmethod
+    def _result(params, key, expires):
         return {
             "id": key,
             "refreshBefore": iso(expires),
             "cursor": None,
             "truncated": params.cursor is not None,
         }
+
+    def _verify(self, key, url, secret, verified_at):
+        self.webhook.validate(url, secret)
+        if not verified_at or verified_at <= time.time() - VERIFY_TTL:
+            # Never hold the write lock over the challenge. Consent, quota and
+            # subscription generation are rechecked after network I/O.
+            self.client.oauth.rate_limit("event-callback:" + urlsplit(url).hostname, 300, 60)
+            self.webhook.verify(key, url, secret)
+            verified_at = time.time()
+        return verified_at
+
+    def _lease(self, params, current, key, beta):
+        url, secret = params.delivery.url, params.delivery.secret
+        now = time.time()
+        ttl = TTL if params.ttl_ms is None else min(TTL, max(60, params.ttl_ms / 1000))
+        expires = now + ttl
+        revision = secrets.token_hex(16)
+        previous = rotate_until = None
+        if current:
+            revision = current["revision"]
+            beta = current["beta"]
+            previous, rotate_until = current["previous_key"], current["rotate_until"]
+            if self._open(current)[1] != secret:
+                previous = current["sealed_target"]
+                rotate_until = now + ROTATION_WINDOW
+        sealed = self.cipher.encrypt(json.dumps([key, url, secret]).encode())
+        return expires, revision, sealed, previous, rotate_until, beta
+
+    def _job_target(self, c, grant, agent, key):
+        if not job_grant(c, agent, grant):
+            raise job_forbidden()
+        # Never displace an owner's configured or paused Routine.
+        if self.client.app.state.endpoints.status(agent)["configured"]:
+            raise MCPError(
+                -32025,
+                "This Worker already has a job Routine",
+                {"limit": "destinationsPerWorker", "max": 1},
+            )
+        row = worker_route(c, agent)
+        current = row if live_worker(c, row) else None
+        if current and current["subscription_id"] != key:
+            raise MCPError(
+                -32025,
+                "This Worker already has a job subscription",
+                {"limit": "destinationsPerWorker", "max": 1},
+            )
+        stop = c.execute(
+            "SELECT generation FROM mcp_worker_stops WHERE grant_id=?", (grant,)
+        ).fetchone()
+        return (row["generation"] if row else None, stop[0] if stop else 0), current
+
+    def _jobs(self, method, params, beta, grant, agent):
+        url = params.delivery.url
+        key = "sub_" + token_digest(json.dumps([grant, url, JOB, agent]))
+        if method == "events/unsubscribe":
+            with self.database.connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                route = worker_route(c, agent)
+                if route and route["grant_id"] != grant:
+                    raise job_forbidden()
+                c.execute(
+                    """INSERT INTO mcp_worker_stops VALUES(?,1) ON CONFLICT(grant_id)
+                       DO UPDATE SET generation=generation+1""",
+                    (grant,),
+                )
+                c.execute(
+                    """DELETE FROM mcp_worker_routes WHERE agent_id=?
+                       AND grant_id=? AND subscription_id=?""",
+                    (agent, grant, key),
+                )
+            return {}
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            generation, current = self._job_target(c, grant, agent, key)
+        verified_at = self._verify(
+            key, url, params.delivery.secret, current["verified_at"] if current else None
+        )
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            after, current = self._job_target(c, grant, agent, key)
+            if generation != after:
+                raise job_forbidden()
+            expires, revision, sealed, previous, rotate_until, beta = self._lease(
+                params, current, key, beta
+            )
+            now = time.time()
+            probe = not current or job_state(c, current, now) in ("failed", "timed_out", "ready")
+            if probe:
+                revision = secrets.token_hex(16)
+            c.execute(
+                """INSERT INTO mcp_worker_routes
+                      (agent_id,grant_id,subscription_id,revision,sealed_target,verified_at,
+                       expires_at,previous_key,rotate_until,beta,generation)
+                      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(agent_id) DO UPDATE SET
+                      grant_id=excluded.grant_id,subscription_id=excluded.subscription_id,
+                      revision=excluded.revision,sealed_target=excluded.sealed_target,
+                      verified_at=excluded.verified_at,expires_at=excluded.expires_at,
+                      previous_key=excluded.previous_key, rotate_until=excluded.rotate_until,
+                      beta=excluded.beta,generation=excluded.generation""",
+                (
+                    agent,
+                    grant,
+                    key,
+                    revision,
+                    sealed,
+                    verified_at,
+                    expires,
+                    previous,
+                    rotate_until,
+                    beta,
+                    secrets.token_hex(16),
+                ),
+            )
+            if probe:
+                self.client.app.state.worker_check.enqueue(
+                    c, agent, job_check_key(worker_route(c, agent)), now, now
+                )
+        return self._result(params, key, expires)
 
     @staticmethod
     def _current(c, thread, grant, agent, key):
@@ -276,17 +433,28 @@ class ReplyEvents(Extension):
         key = delivery["endpoint_key"].removeprefix(EVENT_PREFIX)
         with self.database.connect() as c:
             c.execute("BEGIN")
-            row = c.execute(
-                """SELECT * FROM mcp_reply_routes WHERE subscription_id=? AND revision=?
-                         AND conversation_id=? AND expires_at>?""",
-                (key, delivery["endpoint_revision"], delivery["conversation_id"], time.time()),
-            ).fetchone()
-            if not row or not permitted(
-                c, row["conversation_id"], row["grant_id"], delivery["recipient_id"]
-            ):
-                return 410
+            if delivery["recipient_id"] != delivery["initiator_id"]:
+                name = JOB
+                row = worker_route(c, delivery["recipient_id"])
+                if not live_worker(c, row) or job_binding(row) != (
+                    delivery["endpoint_key"],
+                    delivery["endpoint_revision"],
+                    delivery["reply_grant"],
+                ):
+                    return 410
+            else:
+                name = NAME
+                row = c.execute(
+                    """SELECT * FROM mcp_reply_routes WHERE subscription_id=? AND revision=?
+                             AND conversation_id=? AND expires_at>?""",
+                    (key, delivery["endpoint_revision"], delivery["conversation_id"], time.time()),
+                ).fetchone()
+                if not row or not permitted(
+                    c, row["conversation_id"], row["grant_id"], delivery["recipient_id"]
+                ):
+                    return 410
         data = {
-            "conversation_id": row["conversation_id"],
+            "conversation_id": delivery["conversation_id"],
             "message_id": delivery["message_id"],
             "request_id": delivery["id"],
         }
@@ -294,8 +462,8 @@ class ReplyEvents(Extension):
             # Anchor the occurrence to the source message. The extension's
             # webhook-id comes independently from the outbox delivery UUID.
             "eventId": "evt_"
-            + token_digest(json.dumps([NAME, row["conversation_id"], delivery["message_id"]])),
-            "name": NAME,
+            + token_digest(json.dumps([name, delivery["conversation_id"], delivery["message_id"]])),
+            "name": name,
             "timestamp": iso(delivery["created_at"]),
             "data": data,
             "cursor": None,
@@ -321,6 +489,16 @@ class ReplyEvents(Extension):
 
     @staticmethod
     def purge(c, now):
+        c.execute(
+            """UPDATE mcp_worker_routes SET sealed_target=NULL,previous_key=NULL,rotate_until=NULL
+                     WHERE expires_at<=? AND sealed_target IS NOT NULL""",
+            (now,),
+        )
+        c.execute(
+            """UPDATE mcp_worker_routes SET previous_key=NULL,rotate_until=NULL
+                     WHERE rotate_until<=?""",
+            (now,),
+        )
         c.execute("UPDATE mcp_reply_routes SET expires_at=0 WHERE expires_at<=?", (now,))
         c.execute(
             """UPDATE mcp_reply_routes SET previous_key=NULL,rotate_until=NULL

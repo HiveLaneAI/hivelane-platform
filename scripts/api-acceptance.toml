@@ -92,12 +92,16 @@ tests = [
 [F2]
 name = "Two tasks, three interleaved rounds and sign-in recovery"
 tests = [
+  "mcp_job_roundtrip::test_signed_jobs_and_replies_three_rounds",
+  "mcp_job_roundtrip::test_web_request_and_job_delivery_permissions",
   "session_bridge::test_two_native_routes_three_rounds",
   "session_bridge::test_worker_two_open_requests_in_one_task",
   "session_bridge::test_only_local_sessions_and_verified_scope_can_bind",
   "session_bridge::test_requester_catches_only_first_subscribe_gap",
   "session_hosts::test_cli_is_opt_in_and_only_resumes_own_sessions",
   "session_subscription::test_sdk_subscription_lifecycle",
+  "session_subscription::test_native_sessions_with_signed_jobs_and_replies",
+  "event_receiver::test_signed_jobs_are_distinct_from_task_replies",
   "mcp_events::test_native_sessions_with_signed_events",
   "mcp_events::test_two_chats_signed_replies_and_web_history",
   "network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login",
@@ -110,6 +114,16 @@ tests = [
 [F3]
 name = "Idempotency, bounded retries, receipts and loop prevention"
 tests = [
+  "job_event_lifecycle::test_owner_can_identify_and_revoke_the_expired_job_grant",
+  "job_event_lifecycle::test_capacity_cut_before_dispatch_keeps_the_oldest_admission",
+  "job_event_lifecycle::test_closing_job_subscription_preserves_task_replies",
+  "job_event_lifecycle::test_worker_only_grant_cannot_enable_an_old_reply_routine",
+  "job_event_lifecycle::test_job_events_require_consent_and_verify_the_subscribing_grant",
+  "job_event_lifecycle::test_expiration_never_revives_an_old_job_check",
+  "job_event_lifecycle::test_unsubscribe_during_job_challenge_wins",
+  "job_event_lifecycle::test_job_rechecks_access_before_retry",
+  "job_event_lifecycle::test_retries_have_stable_job_id_and_do_not_wake_for_private_chats",
+  "job_event_lifecycle::test_existing_routine_and_events_cannot_replace_each_other",
   "mcp_events::test_events_disabled_by_default",
   "mcp_events::test_background_dispatch_after_reply",
   "mcp_events::test_invalid_routine_store_does_not_block_events",

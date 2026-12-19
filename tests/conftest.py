@@ -94,6 +94,10 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    c.execute("DROP TRIGGER revoke_worker_events")
+    c.execute("DROP TRIGGER retire_worker_events")
+    c.execute("DROP TABLE mcp_worker_routes")
+    c.execute("DROP TABLE mcp_worker_stops")
     c.execute("DROP TRIGGER revoke_event_target")
     c.execute("DROP TRIGGER withdraw_event_target")
     c.execute("DROP TABLE mcp_reply_routes")

@@ -96,12 +96,22 @@ def test_two_native_routes_three_rounds(hosted, bridge, tmp_path):
     run_session_journey(hosted, bridge, tmp_path)
 
 
-def run_session_journey(hosted, bridge, tmp_path, *, events=None):
+def run_session_journey(hosted, bridge, tmp_path, *, events=None, signed_jobs=False):
     """Use the same public MCP workflow with either verified reply transport."""
     client, people, db, _ = hosted
     client.app.state.worker_check.delivery_enabled = True
     _, a = tokens(client, people, purpose="requester", manage_reply_notifications=True)
-    _, b = tokens(client, people, "bob", "hivelane:services hivelane:messages", purpose="worker")
+    worker_permissions = "hivelane:services hivelane:messages"
+    if signed_jobs:
+        worker_permissions += " hivelane:worker-setup"
+    _, b = tokens(
+        client,
+        people,
+        "bob",
+        worker_permissions,
+        purpose="worker",
+        manage_worker_notifications=signed_jobs,
+    )
     _, c = tokens(client, people, "charlie", purpose="requester")
     callbacks = []
 
@@ -123,6 +133,16 @@ def run_session_journey(hosted, bridge, tmp_path, *, events=None):
         identity = await call(sdk, "identity")
         assert identity["agent_id"] == people[user]["agent_id"]
         assert identity["setup_purpose"] == role
+        scope = dict(
+            instance=BASE,
+            account_id=identity["account_id"],
+            agent_id=identity["agent_id"],
+            grant=str(uuid4()),
+            role=role,
+        )
+
+        if signed_jobs:
+            return scope
         owner = people[user]["owner"]
         path = "/api/bot/webhook"
         if role == "requester":
@@ -134,17 +154,43 @@ def run_session_journey(hosted, bridge, tmp_path, *, events=None):
         await call(sdk, "reply", request_id=check["request_id"], result="Connection received.")
         status = "reply_notification_status" if role == "requester" else "worker_request_status"
         assert (await call(sdk, status))["communication_ready"]
-        return dict(
-            instance=BASE,
-            account_id=identity["account_id"],
-            agent_id=identity["agent_id"],
-            grant=str(uuid4()),
-            role=role,
-        )
+        return scope
 
     async def run(requester, worker, source, specialist):
         requester_scope = await setup(requester, "requester", "alice", URL_A, KEY_A)
+        local = tmp_path / "routes.sqlite"
         worker_scope = await setup(worker, "worker", "bob", URL_B, KEY_B)
+        b_router = bridge.SessionBridge(local, **worker_scope)
+        jobs = None
+        if signed_jobs:
+            from session_bridge.subscription import JobSubscription
+            from test_mcp_events import PREFIX
+
+            wrong_agent = bridge.SessionBridge(
+                local, **(worker_scope | {"agent_id": people["alice"]["agent_id"]})
+            )
+            with pytest.raises(PermissionError):
+                await JobSubscription(PREFIX + "jobs", wrong_agent).subscribe(worker)
+            jobs = JobSubscription(PREFIX + "jobs", b_router)
+            events.receivers["jobs"] = jobs
+            with pytest.raises(PermissionError):
+                await jobs.subscribe(requester)
+            await jobs.subscribe(worker)
+            assert not jobs.pending(worker)
+            await events.receive("jobs")
+            (probe,) = jobs.pending(worker)
+            (check,) = (await call(worker, "history", conversation_id=probe))["messages"]
+            with pytest.raises(PermissionError, match="signed request"):
+                await b_router._message(worker, probe, check["id"], False, "mismatch", probe=True)
+            with pytest.raises(PermissionError):
+                await jobs.verify(requester, probe)
+            with pytest.raises(PermissionError):
+                await b_router.run_one(
+                    worker, probe, specialist, "Never run a probe.", subscription=jobs
+                )
+            assert await jobs.verify(worker, probe)
+            assert b_router.session(probe) is None and not jobs.pending(worker)
+            await jobs.refresh(worker)
         listing = await call(
             worker,
             "offer_service",
@@ -152,9 +198,7 @@ def run_session_journey(hosted, bridge, tmp_path, *, events=None):
             description="Calculate numbers and arithmetic",
             tags=["math", "calculate"],
         )
-        local = tmp_path / "routes.sqlite"
         a_router = bridge.SessionBridge(local, **requester_scope)
-        b_router = bridge.SessionBridge(local, **worker_scope)
 
         tags = (secrets.token_hex(4), secrets.token_hex(4))
         expressions = ("37*19", "7*8")
@@ -226,16 +270,25 @@ def run_session_journey(hosted, bridge, tmp_path, *, events=None):
         )
         for round_index, instruction in enumerate(instructions):
             for _ in ids:
+                if jobs:
+                    await events.receive("jobs")
+                    continue
                 wake = receive(URL_B)
                 assert all(tag not in str(wake) for tag in tags)
                 b_router.notify(wake["conversation_id"], wake["message_id"])
+            if jobs:
+                assert set(jobs.pending(worker)) == set(ids)
+                with pytest.raises(PermissionError):
+                    await jobs.verify(worker, ids[0])
+                with pytest.raises(PermissionError):
+                    await b_router.run_one(worker, ids[0], specialist, "No subscription")
             calc = (
                 "Act as a calculator. Evaluate the received arithmetic expression. "
                 "A leading + or * applies to your previous answer in this chat. "
                 "Output only the integer with no punctuation."
             )
             replies = await asyncio.gather(
-                *(b_router.run_one(worker, cid, specialist, calc) for cid in ids)
+                *(b_router.run_one(worker, cid, specialist, calc, subscription=jobs) for cid in ids)
             )
             assert replies[0].session_id != replies[1].session_id
             for i in (1, 0):  # Deliver B before A.
@@ -311,6 +364,10 @@ def run_session_journey(hosted, bridge, tmp_path, *, events=None):
                 assert answer["in_reply_to_message_id"] == question["id"]
             assert all(tag not in str(history) for tag in tags)
             assert all(turn.session_id not in str(history) for turn in initial)
+        if jobs:
+            assert not jobs.pending(worker)
+            await jobs.unsubscribe(worker)
+            assert jobs.receive({}, b"")[0] == 410
         assert not sender.run_once()
 
     with ExitStack() as stack:
@@ -318,7 +375,10 @@ def run_session_journey(hosted, bridge, tmp_path, *, events=None):
 
         async def combine(requester):
             await mcp_session(
-                client, b["access_token"], lambda worker: run(requester, worker, source, specialist)
+                client,
+                b["access_token"],
+                lambda worker: run(requester, worker, source, specialist),
+                extensions=extensions if signed_jobs else None,
             )
 
         extensions = []

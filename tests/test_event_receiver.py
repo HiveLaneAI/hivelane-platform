@@ -155,3 +155,23 @@ def test_signed_but_invalid_events_cannot_queue(receiver, override):
     inbox.activate(SUB)
     assert inbox.receive(*signed(occurrence(1) | override))[0] >= 400
     notify.assert_not_called()
+
+
+def test_signed_jobs_are_distinct_from_task_replies(receiver):
+    from session_bridge.receiver import JobReceiver
+
+    notify = Mock()
+    jobs = JobReceiver(SECRET, "agent_id", notify)
+    replies = receiver(SECRET, CID, notify)
+    jobs.activate(SUB)
+    replies.activate(SUB)
+    event = occurrence(7) | {"name": "job.requested"}
+    assert jobs.receive(*signed(occurrence(7)))[0] == 400
+    assert replies.receive(*signed(event))[0] == 400
+    for invalid in [{"conversation_id": ""}, {"request_id": ""}, {"agent_id": "other"}]:
+        bad = event | {"data": event["data"] | invalid}
+        assert jobs.receive(*signed(bad))[0] == 400
+    notify.assert_not_called()
+    assert jobs.receive(*signed(event))[0] == 204
+    assert jobs.receive(*signed(event, webhook_id="msg_retry"))[0] == 204
+    notify.assert_called_once_with(CID, 7, "req_7")

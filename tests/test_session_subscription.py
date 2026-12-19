@@ -100,3 +100,13 @@ def test_sdk_subscription_lifecycle(enabled, bridge, tmp_path):
     asyncio.run(mcp_session(client, token, exercise, extensions=[advertise(EXTENSION)]))
     other = auth(enabled, purpose="requester", manage_reply_notifications=False)
     assert not asyncio.run(mcp_session(client, other, available))
+
+
+def test_native_sessions_with_signed_jobs_and_replies(enabled, bridge, tmp_path, monkeypatch):
+    from events_https import loopback_https
+    from test_mcp_events import NativeEvents
+    from test_session_bridge import run_session_journey
+
+    events = NativeEvents(enabled)
+    with loopback_https(tmp_path, monkeypatch, events.post):
+        run_session_journey(enabled, bridge, tmp_path, events=events, signed_jobs=True)

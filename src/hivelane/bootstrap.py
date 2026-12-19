@@ -128,7 +128,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.evaluation = EvaluationService(database)
     application.state.settings = configuration
     application.state.worker_check = WorkerConnectionCheck(
-        database, application.state.endpoints, configuration.delivery_enabled
+        database,
+        application.state.endpoints,
+        configuration.delivery_enabled,
+        events_enabled=bool(configuration.mcp_event_callbacks),
     )
     application.add_middleware(RequestLimits)
     application.include_router(router)

@@ -67,3 +67,40 @@ def admission(connection, agent_id, service_id):
         if rules["daily"] and counts["today"] >= rules["daily"]:
             raise DomainError(409, "This service reached its daily limit")
     return "pending" if rules["acceptance"] == "manual" else "accepted"
+
+
+def has_dispatch_capacity(c, thread):
+    """Recheck a reserved slot if the owner lowered a limit before first delivery.
+
+    Admission already ran under the creation lock. Keep existing work alive and
+    give earlier reservations priority over later jobs still waiting to start.
+    """
+    job = c.execute(
+        """SELECT j.service_id,j.created_at,j.rowid AS position,r.concurrent,r.daily
+           FROM service_jobs j JOIN service_rules r ON r.service_id=j.service_id
+           WHERE j.conversation_id=? AND (r.concurrent IS NOT NULL OR r.daily IS NOT NULL)""",
+        (thread,),
+    ).fetchone()
+    if not job:
+        return True
+    if c.execute(
+        """SELECT 1 FROM messages m JOIN deliveries d ON d.message_id=m.id
+           JOIN conversations t ON t.id=m.conversation_id
+           WHERE t.id=? AND d.recipient_id=t.recipient_id AND
+                (d.status IN ('accepted','replied') OR d.worker_started_at IS NOT NULL)""",
+        (thread,),
+    ).fetchone():
+        return True
+    before = c.execute(
+        """SELECT count(*) FILTER(WHERE j.state IN ('pending','accepted','replied')) AS running,
+                  count(*) FILTER(WHERE j.created_at>=? AND
+                     (j.state!='declined' OR EXISTS (
+                       SELECT 1 FROM deliveries d JOIN messages m ON m.id=d.message_id
+                       WHERE m.conversation_id=j.conversation_id AND d.attempts>0
+                     ))) AS today
+           FROM service_jobs j WHERE j.service_id=? AND j.rowid<?""",
+        (int(job["created_at"]) // 86400 * 86400, job["service_id"], job["position"]),
+    ).fetchone()
+    return (not job["concurrent"] or before["running"] < job["concurrent"]) and (
+        not job["daily"] or before["today"] < job["daily"]
+    )

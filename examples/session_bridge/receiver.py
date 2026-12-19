@@ -1,4 +1,4 @@
-"""Verify message.created callbacks for a single local Hivelane task subscription.
+"""Verify callbacks for one local Hivelane task or Worker subscription.
 
 Give each instance a fresh independent signing secret. Forward HTTPS POSTs with
 the original bytes. Call activate only from the authenticated subscribe response.
@@ -47,39 +47,38 @@ def _verified(key, headers, body):
     return sid, wid
 
 
-def _message(event, conversation_id):
+def _message(event, target, *, jobs):
     data = event["data"]
     mid, eid = data["message_id"], event["eventId"]
     if (
-        event["name"] != "message.created"
+        event["name"] != ("job.requested" if jobs else "message.created")
+        or set(data) != {"conversation_id", "message_id", "request_id"}
         or event["cursor"] is not None
         or datetime.fromisoformat(event["timestamp"]).tzinfo is None
         or not isinstance(eid, str)
         or not 0 < len(eid) <= 512
-        or data["conversation_id"] != conversation_id
+        or not isinstance(data["conversation_id"], str)
+        or not _IDENTIFIER.fullmatch(data["conversation_id"])
+        or (not jobs and data["conversation_id"] != target)
         or type(mid) is not int
         or not 0 < mid < 2**63
         or not isinstance(data["request_id"], str)
-        or not data["request_id"]
+        or not _IDENTIFIER.fullmatch(data["request_id"])
     ):
         raise ValueError("Unexpected event.")
     return mid, eid
 
 
-class EventReceiver:
+class _SignedReceiver:
     """One verified subscription queues only IDs. The bridge rechecks access by MCP."""
 
-    def __init__(self, secret: str, conversation_id: str, notify: Callable[[str, int], None]):
+    def __init__(self, secret: str, target: str, notify: Callable):
         if not isinstance(secret, str) or not secret.startswith("whsec_") or len(secret) > 94:
             raise ValueError("Invalid signing secret.")
         self._key = base64.b64decode(secret[6:], validate=True)
-        if (
-            not 24 <= len(self._key) <= 64
-            or not isinstance(conversation_id, str)
-            or not conversation_id
-        ):
-            raise ValueError("Missing signing key or conversation.")
-        self._cid = conversation_id
+        if not 24 <= len(self._key) <= 64 or not isinstance(target, str) or not target:
+            raise ValueError("Missing signing key or subscription target.")
+        self._target = target
         self._notify = notify
         self._subscription = None
         self._active = False
@@ -134,11 +133,15 @@ class EventReceiver:
                     return 200, json.dumps({"challenge": challenge}).encode()
                 if not self._active:
                     return 503, b""
-                mid, eid = _message(event, self._cid)
+                mid, eid = _message(event, self._target, jobs=self._jobs)
                 # Bound the retry cache. SessionBridge also deduplicates durably by message ID.
                 keys = (("webhook", wid), ("event", eid))
                 if not any(k in self._seen for k in keys):
-                    self._notify(self._cid, mid)
+                    if self._jobs:
+                        data = event["data"]
+                        self._notify(data["conversation_id"], mid, data["request_id"])
+                    else:
+                        self._notify(self._target, mid)
                     self._seen.update(dict.fromkeys(keys))
                     while len(self._seen) > 2048:
                         self._seen.pop(next(iter(self._seen)))
@@ -147,3 +150,21 @@ class EventReceiver:
                 return 400, b""
             except (OSError, sqlite3.Error):
                 return 503, b""
+
+
+class EventReceiver(_SignedReceiver):
+    """Queue replies only for the task named in the subscription."""
+
+    _jobs = False
+
+    def __init__(self, secret: str, conversation_id: str, notify: Callable[[str, int], None]):
+        super().__init__(secret, conversation_id, notify)
+
+
+class JobReceiver(_SignedReceiver):
+    """One Agent receives new conversations. Verify each recipient over MCP before use."""
+
+    _jobs = True
+
+    def __init__(self, secret: str, agent_id: str, notify: Callable[[str, int, str], None]):
+        super().__init__(secret, agent_id, notify)
