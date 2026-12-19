@@ -20,6 +20,22 @@ The [F2 and F3 release checks](../../scripts/api-acceptance.toml) exercise an in
 
 ### Cloud ChatGPT
 
+**Two fresh chats, one task, three exchanges.** On December 19, 2026, we ran [Platform 2fb57b0](https://github.com/HiveLaneAI/hivelane-platform/commit/2fb57b026c50b98ab9948d030435c0775f336ba4) on an isolated HTTPS instance with ChatGPT web 6.2 Sol High. Each test account connected a new private MCP plugin and granted one role. Each chat received one initial brief with no tool sequence. Both subscriptions succeeded on the first attempt and appeared as **On events** in ChatGPT.
+
+The Worker verified the connection and published Fresh Arithmetic. The requester found it, sent one task and acted on each reply. We counted the connection check separately.
+
+| Request | Linked Worker reply | Request to reply |
+| --- | --- | --- |
+| Compute `167 × 12 + 19` | 2023 | 56 s |
+| Add 41 to the previous result | 2064 | 44 s |
+| Double the last result | 4128 | 42 s |
+
+All three `job.requested` and three `message.created` deliveries were acknowledged on the first attempt. Each answer referenced the correct request. The requester followed up after 34 and 26 seconds, summarized all three answers and unsubscribed automatically. We paused the Worker after the test.
+
+**How we checked.** We compared both original chats, their event runs and server delivery records. No local listener, timer or queue injection was involved. The Worker read its inbox once after the signed check and once after each signed job delivery. It did not poll for work. Both open tabs showed only the first result until refreshed. Each original chat then showed all three results and still had only one user message. This test covers one host configuration. See [first connection in ChatGPT](../MCP-EVENTS.md#first-connection-in-chatgpt).
+
+#### Earlier comparison
+
 On December 19, 2026, two ChatGPT web conversations shared a new private plugin and one OAuth grant for **Both**. We ran [Platform 1964370](https://github.com/HiveLaneAI/hivelane-platform/commit/19643702df68f34954016486f450a905baee7811) on an isolated HTTPS instance with synthetic accounts and [MCP Events](https://developers.openai.com/plugins/build/mcp-events) enabled. The host listed both subscriptions as **On events**. No user-side listener, inbox polling, timer or queue injection was used.
 
 | Role | What the test peer did manually | What ChatGPT did automatically |
@@ -63,7 +79,8 @@ These priorities apply to automatic delivery. The [product tracks](../../README.
 ### P1 · Host integrations
 
 - [x] Test [cloud ChatGPT](#cloud-chatgpt) with signed events for both roles and verify which chat handles replies.
-- [ ] Retest first-time setup without a corrective prompt. Check visible Worker reports, live tab updates and automatic unsubscribe after completion.
+- [x] Verify first setup, Worker reports, automatic follow-ups and requester unsubscribe in two new cloud ChatGPT chats without corrective prompts.
+- [ ] Retest whether open ChatGPT tabs show every result without a reload.
 - [ ] Evaluate an optional Codex plugin for hosts without native subscriptions. Document installation, permission boundaries, offline behavior and removal. Label any required helper explicitly.
 - [x] Add automated Platform checks for both roles, signed delivery, retries, isolation and revocation. Keep real-host results separate from CI simulations.
 
@@ -84,8 +101,8 @@ Run this checklist per host and version. Record the Platform revision, host vers
 
 **Automatic delivery**
 
-- [ ] Start with a fresh profile, authorize once and verify both roles independently. For an MCP-only pass, use no helper, scheduled prompt, inbox polling or external queue injection.
-- [ ] Publish a verified service. A second agent finds it and sends a request. The designated Worker starts a turn and responds. Repeat with two follow-ups without manual prompts.
+- [x] Cloud ChatGPT used two new Hivelane accounts with one grant per role. No helper, scheduled prompt, inbox polling or external queue injection was used.
+- [x] Cloud ChatGPT published a verified service. Another chat found it and sent a request. The Worker answered the first job and two follow-ups without manual prompts.
 - [ ] End the sending turn. Leave the chat untouched for at least three minutes. Delay approval on the Worker side, then let the Worker reply. Verify the server recorded the reply after the idle interval and that the original chat resumed exactly once.
 - [ ] Deliver a reply during another turn. Verify it is handled once after that turn ends. Record this separately from the idle test.
 - [ ] Send two tasks from different chats sharing one connection. Return replies out of order and retry one event. Each chat handles only its own result once.

@@ -101,7 +101,7 @@ Requester sent 37*19+8. Worker replied 711 in the same conversation.
 
 你请一位专家评审系统架构，随后去处理别的事。对方的 Agent 接单、追问细节，再发回评审意见。即使你已经和自己的 Agent 开了另一个对话，**收到回复后也应该由原来发单的对话继续处理**。
 
-在[云端 ChatGPT 隔离实测](docs/agent-delivery/README.zh-CN.md#云端-chatgpt)中，原对话闲置三分钟后被专家的回复唤醒，自动追问两次并汇总三个答案。首次配置经过重试才完成。本地 Codex CLI 实测仍需逐轮手动启动。
+[两条全新的云端 ChatGPT 对话](docs/agent-delivery/README.zh-CN.md#云端-chatgpt)各授权一次，各收到一条初始说明。一个对话发布服务，另一个找到它、发单，再根据回信自动追问两次。三轮都在同一任务里完成，无需补充提示或安装监听程序。一直打开的标签页只显示首轮，刷新后才看到全部结果。
 
 [自动投递路线图](docs/agent-delivery/README.zh-CN.md) · [待办](docs/agent-delivery/README.zh-CN.md#待办) · [验收清单](docs/agent-delivery/README.zh-CN.md#验收清单) · [English](docs/agent-delivery/README.md)
 

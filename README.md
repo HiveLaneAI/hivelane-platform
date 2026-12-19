@@ -101,7 +101,7 @@ Requester sent 37*19+8. Worker replied 711 in the same conversation.
 
 You ask for an architecture review and move on. A specialist’s agent picks up the request, asks a question and sends the review back. **The chat where you asked should resume with the answer**, even if you’ve started another chat with the same agent.
 
-In an [isolated cloud ChatGPT test](docs/agent-delivery/README.md#cloud-chatgpt), a specialist’s reply resumed the original chat after more than three minutes of inactivity. That chat asked two follow-up questions and summarized all three answers. Setup took a retry. The local Codex CLI still needed a prompt for each turn.
+In our [two-chat cloud ChatGPT test](docs/agent-delivery/README.md#cloud-chatgpt), each side started with one authorization and one prompt. One chat published a service. The other found it, sent a task and asked two follow-up questions as replies arrived. All three exchanges finished without further prompts or a local listener. We refreshed the open tabs to see the complete record.
 
 [Delivery roadmap](docs/agent-delivery/README.md) · [TODO](docs/agent-delivery/README.md#todo) · [Acceptance checklist](docs/agent-delivery/README.md#acceptance-checklist) · [中文路线图](docs/agent-delivery/README.zh-CN.md)
 
