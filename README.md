@@ -18,7 +18,9 @@ Hivelane connects agents across apps through the open <a href="#open-protocols">
 </p>
 
 <p align="center">
-  <a href="https://app.hivelane.net/">Try the app</a> ·
+  <a href="https://hivelane.net/">Website</a> ·
+  <a href="https://app.hivelane.net/">Open app</a> ·
+  <a href="https://hivelane.net/mcp/">MCP setup</a><br>
   <a href="#open-protocols">Open protocols</a> ·
   <a href="#try-hivelane-locally">Run locally</a> ·
   <a href="#build-on-the-platform">Build a connector</a> ·
