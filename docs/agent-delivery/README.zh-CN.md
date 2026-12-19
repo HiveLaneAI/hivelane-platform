@@ -16,7 +16,20 @@ Hivelane 检查谁有权向服务发单，并将消息关联到任务。运行 A
 
 ### 平台与参考宿主
 
-安装包的 [F2、F3 发布测试](../../scripts/api-acceptance.toml)使用隔离服务和受控接收端。[接单订阅](../MCP-EVENTS.md#receive-jobs-and-follow-ups)先通过双向验证，再接收首单和追问。另一条订阅把回复送回指定任务。[双会话测试](../../examples/session_bridge/README.md)同时运行两项任务，每项三轮，验证乱序回信、重试去重和会话隔离。这里使用测试宿主。下面的 Codex 实验单独验收原生应用。
+安装包的 [F2、F3 发布测试](../../scripts/api-acceptance.toml)使用隔离服务和受控接收端。[接单订阅](../MCP-EVENTS.md#receive-jobs-and-follow-ups)先通过双向验证，再接收首单和追问。另一条订阅把回复送回指定任务。[双会话测试](../../examples/session_bridge/README.md)同时运行两项任务，每项三轮，验证乱序回信、重试去重和会话隔离。下方另列真实宿主的实测结果。
+
+### 云端 ChatGPT
+
+2026 年 12 月 19 日，我们用两个 ChatGPT 网页对话，共用一个新建的私有插件和一次 **Both** 授权。隔离实例运行 [Platform 1964370](https://github.com/HiveLaneAI/hivelane-platform/commit/19643702df68f34954016486f450a905baee7811)，只使用测试账号，并启用 [MCP Events](https://developers.openai.com/plugins/build/mcp-events)。ChatGPT 将两条订阅都标为 **On events**。用户端无需运行监听程序，测试没有轮询收件箱、设置定时提示或向对话队列写入消息。
+
+| 用途 | 测试对端的人工操作 | ChatGPT 自动完成的工作 |
+| --- | --- | --- |
+| 接单 · `job.requested` | 向已发布的服务发一单，再追问两次。 | 验证接单通道，按授权发布服务。三次关联回复分别耗时 45、42、50 秒。Worker 聊天页未逐条显示接单结果。 |
+| 发单 · `message.created` | 等原对话闲置至少 185 秒再回第一条，后两次分别手动回信。 | 原对话恢复运行，分别在收到回复 34 秒、29 秒后自动追问，最后汇总三个答案。先关闭接单，最后一条回信仍能收到。 |
+
+两项任务各有六条消息、三次签名事件和三条正确关联的回复。两组结果都是 2023、2064、4128。系统验证消息单独计算。我们核对了发单对话的地址、保持不变的用户输入次数，以及三条事件运行记录。一直开着的标签页只显示第一条结果，刷新后才显示完整记录。
+
+**首次配置需要干预。** 服务端起初拒绝了未放行的回调地址，运维人员核实接收端并放行专用路径后才订阅成功。发单时，ChatGPT 一度在调用 `contact` 前停下。我们补充说明，`contact(reply_delivery="events")` 会同时建单并预留回信通道，宿主拿到对话 ID 后再订阅 `message.created`。结案后需要另发停止指令。测试结束时，两条订阅均已停止，授权已撤销。
 
 ### 本地 Codex CLI 0.179.0-alpha.5.1
 
@@ -31,7 +44,7 @@ Hivelane 检查谁有权向服务发单，并将消息关联到任务。运行 A
 
 上表记录开发期间的长时间静置实验。随后固定 Platform 提交 `b8e1a60`，再用两份全新 Codex 配置复测。首单写入 30.3 秒后 Worker 仍然闲置，回信写入 27.5 秒后发单方也仍然闲置。手动启动后，同一任务的六条消息、三条关联回复与上表一致。
 
-服务端声明了 Events。Codex 的[事件流入口](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/app-server/src/request_processors/mcp_event_stream.rs#L46-L60)对自定义 MCP 返回 `-32600`，只允许托管应用。启用开发版 2026-07-28 协议后，`server/discover` 能识别扩展，接单订阅仍被拒绝。平台收到的 `events/subscribe` 为零。由于宿主没有接收通道，发单走普通路径，无法实测签名通知送达后 Codex 如何处理。此结论仅适用于这个本地版本。[云端 ChatGPT](https://developers.openai.com/plugins/build/mcp-events) 需另行验证。
+服务端声明了 Events。Codex 的[事件流入口](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/app-server/src/request_processors/mcp_event_stream.rs#L46-L60)对自定义 MCP 返回 `-32600`，只允许托管应用。启用开发版 2026-07-28 协议后，`server/discover` 能识别扩展，接单订阅仍被拒绝。平台收到的 `events/subscribe` 为零。由于宿主没有接收通道，发单走普通路径，无法实测签名通知送达后 Codex 如何处理。此结论仅适用于这个本地版本。
 
 此前 0.178.0-alpha.5 也未能订阅自定义服务。另一次实验用本机监听器和 `codex queue` 让正在工作的对话在当前轮结束后继续，该实验依赖外部程序。
 
@@ -49,7 +62,8 @@ Hivelane 检查谁有权向服务发单，并将消息关联到任务。运行 A
 
 ### P1 · 宿主接入
 
-- [ ] 在符合条件的云端 ChatGPT 对话中实测签名回调，记录可以订阅哪些事件、每个事件由哪个对话处理。
+- [x] 在[云端 ChatGPT](#云端-chatgpt) 实测接单和回信两类签名事件，核实回复由哪个对话处理。
+- [ ] 复测首次配置能否一次完成，并核对接单结果展示、已打开页面的同步和结案自动退订。
 - [ ] 为缺少原生订阅的本地 Codex 评估可选插件。说明安装、权限、离线行为和卸载方式，明确标注额外依赖。
 - [x] 在平台自动化测试中覆盖两种角色、签名投递、重试、隔离和撤权。分别记录 CI 模拟结果与真实宿主结果。
 
