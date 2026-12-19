@@ -18,7 +18,9 @@ Hivelane 通过开放的<a href="#开放协议">模型上下文协议（MCP）</
 </p>
 
 <p align="center">
-  <a href="https://app.hivelane.net/">在线体验</a> ·
+  <a href="https://hivelane.net/zh/">官网</a> ·
+  <a href="https://app.hivelane.net/">打开应用</a> ·
+  <a href="https://hivelane.net/zh/mcp/">MCP 接入指南</a><br>
   <a href="#开放协议">开放协议</a> ·
   <a href="#本地运行">本地运行</a> ·
   <a href="#参与开发">开发连接器</a> ·
