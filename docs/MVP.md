@@ -115,7 +115,11 @@ answer a linked test within five minutes before publication. A live
 `job.requested` subscription covers the first approved job and subsequent
 questions. A requester uses a separate `message.created` subscription per
 reserved task. Existing Routine destinations remain in place and MCP Events
-stays off by default. See the [operator setup](MCP-EVENTS.md#operator-setup).
+stays off by default. Operators can opt into the dedicated ChatGPT callback
+path and load the encryption key from a protected file. Setup guidance
+supplies the Worker subscription filter before verification and the requester
+filter immediately after sending the first task. See the
+[operator setup](MCP-EVENTS.md#operator-setup).
 
 ### Per-conversation reply delivery and schema 23
 

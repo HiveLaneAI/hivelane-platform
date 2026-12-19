@@ -13,6 +13,8 @@ from hivelane.auth import Principal
 from hivelane.errors import DomainError
 from hivelane.modules.messaging.repository import DispatchGrant
 
+from .event_guidance import REPLY_SETUP
+
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
     "During interactive setup, call identity first as soon as the selected connection's tools "
@@ -50,24 +52,27 @@ def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
     if "hivelane:messages" in scopes:
         if event_replies:
             guidance.append(
-                "For replies, use the reply Routine via reply_notification_status by default. "
-                "Only if the host supports MCP Events and the owner wants per-chat replies, "
-                "set reply_delivery to events on contact and have the host subscribe to "
-                "message.created for the returned conversation.id. Keep secrets out of chat."
+                REPLY_SETUP + " For general reply Routines use reply_notification_status."
             )
         if event_jobs:
             if purpose == "both" and not event_replies:
                 guidance.append(steps["requester"])
             guidance.append(
-                "Check worker_request_status separately. For jobs use a verified Routine "
-                "or have a compatible host subscribe to job.requested for this agent_id. "
-                "Keep job and reply destinations separate. Keep credentials out of chat."
+                "Call worker_request_status. For native job monitoring follow its "
+                "job.requested instructions, including the connection check. Otherwise "
+                "use a dedicated job Routine. Keep credentials out of chat."
             )
         elif not event_replies:
             guidance.append(steps[purpose])
         elif purpose == "both":
             guidance.append(steps["worker"])
-        guidance.append("Report a role ready only when communication_ready is true.")
+        if event_replies:
+            guidance.append(
+                "Confirm task monitoring only after subscription succeeds. "
+                "communication_ready checks a general Routine or Worker, not a task subscription."
+            )
+        else:
+            guidance.append("Report a role ready only when communication_ready is true.")
     else:
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
     if purpose in ("requester", "both") and "hivelane:discover" not in scopes:
@@ -157,22 +162,24 @@ class HostedClient:
             "During setup, show the owner's username and the selected Agent's agent_name and "
             "agent_id. Stop if any differs from the intended identity."
         )
-        events = self.app.state.mcp_events
-        event_replies = bool(events and events.allowed(row))
-        if event_replies:
-            identity["reply_delivery_options"] = ["routine", "events"]
-        event_jobs = bool(events and events.jobs_allowed(row))
-        if event_jobs:
-            identity["job_delivery_options"] = ["routine", "events"]
-        identity.update(
-            setup_guidance(
-                row["setup_purpose"],
-                row["granted_scopes"],
-                event_replies=event_replies,
-                event_jobs=event_jobs,
-            )
-        )
+        identity.update(self.guidance(row))
         return identity
+
+    def guidance(self, row):
+        events = self.app.state.mcp_events
+        replies = bool(events and events.allowed(row))
+        jobs = bool(events and events.jobs_allowed(row))
+        result = setup_guidance(
+            row["setup_purpose"], row["granted_scopes"], event_replies=replies, event_jobs=jobs
+        )
+        if replies:
+            result["reply_delivery_options"] = ["routine", "events"]
+        if jobs:
+            result["job_delivery_options"] = ["routine", "events"]
+        return result
+
+    def can_request_events(self):
+        return self.app.state.mcp_events.allowed(self.grant())
 
     async def call(self, path, method="GET", body=None):
         async with httpx2.AsyncClient(

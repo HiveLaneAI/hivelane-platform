@@ -1,10 +1,67 @@
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
 FACEBOOK_PROFILE_CALLBACK = "/account/facebook/callback"
 GOOGLE_PROFILE_CALLBACK = "/account/google/callback"
+
+_CHATGPT_CALLBACK = "https://connectors.api.openai.com/webhook/mcp-events/"
+# Require a dedicated HTTPS path. Only named hosts on port 443 are supported.
+_EVENT_CALLBACK = re.compile(r"https://(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*(?::443)?/[-A-Za-z0-9._~/]+")
+
+
+def check_event_callback(url: str) -> None:
+    """Apply the same syntax checks to operator rules and incoming destinations."""
+    if (
+        not isinstance(url, str)
+        or len(url) > 2048
+        or not _EVENT_CALLBACK.fullmatch(url)
+        or "//" in url[8:]
+        or any(segment in (".", "..") for segment in url.split("/"))
+    ):
+        raise ValueError("Invalid callback URL")
+    host = urlsplit(url).hostname
+    if (
+        not host
+        or host.endswith(".localhost")
+        or len(host) > 253
+        or any(len(label) > 63 or label != label.strip("-") for label in host.split("."))
+    ):
+        raise ValueError("Invalid callback hostname")
+
+
+def _event_callbacks() -> tuple[str, ...]:
+    receiver = os.environ.get("HIVELANE_MCP_EVENT_RECEIVER", "").strip()
+    callbacks = os.environ.get("HIVELANE_MCP_EVENT_CALLBACKS", "").strip()
+    if receiver:
+        if receiver != "chatgpt" or callbacks:
+            raise ValueError(
+                "Set HIVELANE_MCP_EVENT_RECEIVER=chatgpt or HIVELANE_MCP_EVENT_CALLBACKS"
+            )
+        return (_CHATGPT_CALLBACK,)
+    return tuple(value.strip() for value in callbacks.split(",") if value.strip())
+
+
+def _event_key() -> str | None:
+    key = os.environ.get("HIVELANE_MCP_EVENT_KEY") or None
+    filename = os.environ.get("HIVELANE_MCP_EVENT_KEY_FILE")
+    if not filename:
+        return key
+    if key:
+        raise ValueError("Set only one of HIVELANE_MCP_EVENT_KEY and HIVELANE_MCP_EVENT_KEY_FILE")
+    path = Path(filename)
+    try:
+        if path.is_absolute() and path.is_file():
+            # A Fernet key is 44 ASCII bytes, optionally followed by a line ending.
+            with path.open("rb") as stream:
+                data = stream.read(47).removesuffix(b"\n").removesuffix(b"\r")
+            if len(data) == 44:
+                return data.decode("ascii")
+    except (OSError, UnicodeError):
+        pass
+    raise ValueError("HIVELANE_MCP_EVENT_KEY_FILE must point to a readable Fernet key")
 
 
 @dataclass(frozen=True)
@@ -34,7 +91,7 @@ class Settings:
     source_connectors: str | None = None
     password_signup_enabled: bool = False
     webhook_endpoints: tuple[str, ...] = ()
-    mcp_event_callbacks: tuple[str, ...] = ()
+    mcp_event_callbacks: tuple[str, ...] = field(default=(), repr=False)
     mcp_event_key: str | None = field(default=None, repr=False)
 
     def __post_init__(self):
@@ -46,6 +103,10 @@ class Settings:
                 and self.mcp_event_key
             ):
                 raise ValueError("MCP Events requires hosted MCP, delivery, callbacks and a key")
+            if not re.fullmatch(r"[A-Za-z0-9_-]{43}=", self.mcp_event_key):
+                raise ValueError("MCP Events requires a valid Fernet key")
+            for callback in self.mcp_event_callbacks:
+                check_event_callback(callback)
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
             raise ValueError("HIVELANE_EMAIL_AUTH_SECRET must be at least 32 characters")
         for name in (
@@ -102,12 +163,8 @@ class Settings:
             ),
             site_origin=os.environ.get("HIVELANE_SITE_ORIGIN") or None,
             mcp_public_url=os.environ.get("HIVELANE_MCP_PUBLIC_URL") or None,
-            mcp_event_callbacks=tuple(
-                value.strip()
-                for value in os.environ.get("HIVELANE_MCP_EVENT_CALLBACKS", "").split(",")
-                if value.strip()
-            ),
-            mcp_event_key=os.environ.get("HIVELANE_MCP_EVENT_KEY") or None,
+            mcp_event_callbacks=_event_callbacks(),
+            mcp_event_key=_event_key(),
             email_auth_secret=os.environ.get("HIVELANE_EMAIL_AUTH_SECRET") or None,
             smtp_host=os.environ.get("HIVELANE_SMTP_HOST") or None,
             smtp_port=int(os.environ.get("HIVELANE_SMTP_PORT", "465")),
