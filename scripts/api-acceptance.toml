@@ -92,6 +92,12 @@ tests = [
 [F2]
 name = "Two tasks, three interleaved rounds and sign-in recovery"
 tests = [
+  "mcp_first_setup::test_first_task_reserves_before_subscription",
+  "mcp_first_setup::test_first_job_has_scoped_instructions_before_verification",
+  "mcp_first_setup::test_no_event_setup_without_consent",
+  "mcp_event_settings::test_chatgpt_preset_accepts_first_signed_callback",
+  "mcp_event_settings::test_receiver_cannot_expand_callback_policy",
+  "mcp_event_settings::test_incomplete_event_config_fails_closed",
   "mcp_job_roundtrip::test_signed_jobs_and_replies_three_rounds",
   "mcp_job_roundtrip::test_web_request_and_job_delivery_permissions",
   "session_bridge::test_two_native_routes_three_rounds",

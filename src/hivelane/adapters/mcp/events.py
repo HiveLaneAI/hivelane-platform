@@ -26,6 +26,7 @@ from hivelane.modules.messaging.event_routes import (
 )
 from hivelane.security import token_digest
 
+from .event_guidance import REPLY_SETUP
 from .event_webhook import CallbackEndpointError, EventWebhook
 
 NAME = "message.created"
@@ -78,8 +79,9 @@ class Subscribe(Stop):
 
 DESCRIPTOR = {
     "name": NAME,
-    "description": "A new message from the specialist on one task you started through this "
-    "connection. Use history to read the saved message.",
+    "description": "A specialist's reply on one task. "
+    + REPLY_SETUP
+    + " Read history on each event and continue in the originating chat.",
     "delivery": ["webhook"],
     "inputSchema": Filter.model_json_schema(),
     "payloadSchema": {
@@ -99,7 +101,8 @@ JOB_DESCRIPTOR = {
     **DESCRIPTOR,
     "name": JOB,
     "description": "A delivery check, an approved new job or a follow-up for this Worker. "
-    "Read history for the referenced message and reply to its request_id.",
+    "Use worker_request_status.event_instructions. Read history for the referenced "
+    "message and reply once to its request_id on this connection.",
     "inputSchema": JobFilter.model_json_schema(),
 }
 

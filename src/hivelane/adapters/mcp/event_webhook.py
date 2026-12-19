@@ -14,13 +14,12 @@ from contextlib import suppress
 from threading import Timer
 from urllib.parse import urlsplit
 
+from hivelane.config import check_event_callback
 from hivelane.infrastructure.http_transport import ForbiddenAddress, pinned_connection
 
 Transport = Callable[[str, dict[str, str], bytes], tuple[int, bytes]]
 _MAX_ECHO = 4096
 _MAX_BODY = 256 * 1024
-# A dedicated HTTPS path, with no user info, percent escapes, query or fragment.
-_URL = re.compile(r"https://(?:[a-z0-9-]+\.)+[a-z0-9-]+(?::443)?/[-A-Za-z0-9._~/]+")
 _HEADER_ID = re.compile(r"[-A-Za-z0-9_]{1,256}")
 
 
@@ -30,17 +29,6 @@ class CallbackEndpointError(Exception):
     def __init__(self, reason: str):
         self.reason = reason
         super().__init__(reason)
-
-
-def _check_url(url: str) -> None:
-    if (
-        not isinstance(url, str)
-        or len(url) > 2048
-        or not _URL.fullmatch(url)
-        or "//" in url[8:]
-        or any(segment in (".", "..") for segment in url.split("/"))
-    ):
-        raise ValueError("Invalid callback URL")
 
 
 def _key(secret: str) -> bytes:
@@ -87,11 +75,11 @@ class EventWebhook:
     def __init__(self, allowed_prefixes: tuple[str, ...], *, transport: Transport | None = None):
         self._allowed = tuple(allowed_prefixes)
         for prefix in self._allowed:
-            _check_url(prefix)
+            check_event_callback(prefix)
         self._transport = transport or _post
 
     def _check_destination(self, url: str) -> None:
-        _check_url(url)
+        check_event_callback(url)
         if not any(url == p or (p.endswith("/") and url.startswith(p)) for p in self._allowed):
             raise CallbackEndpointError("challenge_failed")
 
