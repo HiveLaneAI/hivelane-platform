@@ -409,7 +409,8 @@ class OAuthStore:
             rows = c.execute(
                 "SELECT o.id,o.agent_id,o.scopes,o.created_at,o.identity_verified_at,"
                 "o.manage_reply_notifications,o.setup_purpose,"
-                "g.name AS agent_name,c.metadata "
+                "EXISTS (SELECT 1 FROM mcp_worker_routes w WHERE w.grant_id=o.id) "
+                "AS owns_job_subscription,g.name AS agent_name,c.metadata "
                 "FROM oauth_grants o JOIN agents g ON g.id=o.agent_id "
                 "JOIN oauth_clients c ON c.id=o.client_id WHERE o.account_id=? "
                 "AND o.revoked_at IS NULL ORDER BY o.created_at DESC",
@@ -424,6 +425,7 @@ class OAuthStore:
                 "client_name": json.loads(row["metadata"]).get("client_name") or "MCP client",
                 "scopes": json.loads(row["scopes"]),
                 "manage_reply_notifications": bool(row["manage_reply_notifications"]),
+                "owns_job_subscription": bool(row["owns_job_subscription"]),
                 "created_at": row["created_at"],
                 "identity_verified_at": row["identity_verified_at"],
             }

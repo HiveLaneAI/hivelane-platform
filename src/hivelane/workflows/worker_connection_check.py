@@ -5,6 +5,7 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.infrastructure.secrets import EndpointStore
 from hivelane.models import NewConversation
+from hivelane.modules.messaging.event_routes import job_state, task_subscription_count, worker_route
 from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
 from hivelane.security import DUMMY_PASSWORD
 from hivelane.workflows.contact_candidate import ContactCandidate
@@ -17,7 +18,15 @@ TEST_MESSAGE = (
 
 
 class WorkerConnectionCheck:
-    def __init__(self, database: Database, endpoints: EndpointStore, delivery_enabled: bool):
+    def __init__(
+        self,
+        database: Database,
+        endpoints: EndpointStore,
+        delivery_enabled: bool,
+        *,
+        events_enabled=False,
+    ):
+        self.events_enabled = events_enabled
         self.database = database
         self.endpoints = endpoints
         self.delivery_enabled = delivery_enabled
@@ -96,7 +105,7 @@ class WorkerConnectionCheck:
                 for role in ("requester", "worker"):
                     if row["setup_purpose"] in (role, "both"):
                         granted.add(role)
-                if row["verified"]:
+                if row["verified"] and row["setup_purpose"] != "worker":
                     identified.add(identifier)
             for agent in agents:
                 identifier = agent["id"]
@@ -109,19 +118,43 @@ class WorkerConnectionCheck:
                     placeholder=bool(flag["placeholder"] and not credential and not flag["paused"]),
                     roles=sorted(roles.get(identifier, ())),
                 )
+                channels = agent["delivery_channels"] = {}
                 for role, key, prefix in (
                     ("worker", identifier, ""),
                     ("requester", f"reply:{identifier}", "reply."),
                 ):
                     route = routes.get(key)
                     verified = False
-                    if route and (role == "worker" or identifier in identified):
+                    state = "configure" if self.delivery_enabled else "delivery_disabled"
+                    mode = "webhook" if route else "none"
+                    jobs = worker_route(c, identifier) if role == "worker" else None
+                    if jobs:
+                        mode = "events"
+                        state = (
+                            job_state(c, jobs, now) if self.events_enabled else "delivery_disabled"
+                        )
+                        verified = state == "verified"
+                    elif route:
                         pattern = f"{prefix}{route.check_revision}:*"
                         row = self.latest(c, identifier, pattern)
-                        verified = self.result(row, now)["state"] == "verified"
+                        state = self.result(row, now)["state"]
+                        verified = state == "verified" and (
+                            role == "worker" or identifier in identified
+                        )
                     agent[f"{role}_verified"] = verified
+                    channels[role] = {"mode": mode, "state": state}
+                channels["requester"]["active_task_subscriptions"] = (
+                    task_subscription_count(c, identifier) if self.events_enabled else 0
+                )
 
     def require_publication(self, connection, agent_id):
+        jobs = worker_route(connection, agent_id)
+        if jobs:
+            if self.events_enabled and job_state(connection, jobs, time.time()) == "verified":
+                return
+            raise DomainError(
+                409, "Verify job delivery with a linked MCP Events reply before publishing."
+            )
         revision = self.endpoints.enabled_revision(agent_id) if self.delivery_enabled else None
         if (
             revision
@@ -135,6 +168,14 @@ class WorkerConnectionCheck:
             409, "Pass the linked reply test in Incoming requests to list this service."
         )
 
+    def save_job_webhook(self, agent_id, url, key, enabled, *, create_only=False):
+        # Serialize alternate destinations with the final subscribe transaction.
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if worker_route(c, agent_id):
+                raise DomainError(409, "Unsubscribe from job events before configuring a Routine.")
+            return self.endpoints.save(agent_id, url, key, enabled, create_only=create_only)
+
     def save_reply_webhook(self, agent_id, url, key, enabled, *, create_only=False):
         saved = self.endpoints.save(f"reply:{agent_id}", url, key, enabled, create_only=create_only)
         check = self.check(agent_id, reply=True, start=enabled, reuse_verified=True, on_save=True)
@@ -147,7 +188,7 @@ class WorkerConnectionCheck:
                 c.execute(
                     """SELECT 1 FROM oauth_grants o, json_each(o.scopes) s WHERE o.agent_id=?
                    AND o.revoked_at IS NULL AND o.identity_verified_at IS NOT NULL
-                   AND s.value='hivelane:messages' LIMIT 1""",
+                   AND o.setup_purpose IS NOT 'worker' AND s.value='hivelane:messages' LIMIT 1""",
                     (agent_id,),
                 ).fetchone()
                 is not None
@@ -162,9 +203,24 @@ class WorkerConnectionCheck:
         reply: bool = False,
         reuse_verified: bool = False,
         on_save: bool = False,
+        grant_id: str | None = None,
     ) -> dict:
         if not self.delivery_enabled:
             return {"state": "delivery_disabled"}
+        if not reply:
+            with self.database.connect() as c:
+                jobs = worker_route(c, agent_id)
+                if jobs:
+                    if start:
+                        raise DomainError(409, "Use the subscribed host to verify job delivery.")
+                    state = (
+                        job_state(c, jobs, time.time())
+                        if self.events_enabled
+                        else "delivery_disabled"
+                    )
+                    if grant_id and jobs["grant_id"] != grant_id:
+                        return {"mode": "events", "state": "other_connection"}
+                    return {"mode": "events", "state": state}
         revision = self.endpoints.enabled_revision(f"reply:{agent_id}" if reply else agent_id)
         if revision is None:
             return {"state": "configure"}
@@ -185,30 +241,32 @@ class WorkerConnectionCheck:
             earliest = recent["created_at"] + MIN_START_INTERVAL_SECONDS if recent else now
             if earliest > now and not on_save:
                 raise DomainError(429, "Wait a few seconds before starting another test.")
-            # The private sender has no usable login, credentials, or directory listing.
+            return self.enqueue(connection, agent_id, revision, now, earliest)
+
+    def enqueue(self, connection, agent_id, revision, now, earliest):
+        # The private sender has no usable login, credentials, or directory listing.
+        connection.execute(
+            "INSERT OR IGNORE INTO accounts(id,username,password_hash,created_at) VALUES(?,?,?,?)",
+            (CONNECTION_CHECK_AGENT_ID, "!hivelane-connection-check", DUMMY_PASSWORD, now),
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO agents(id,account_id,name,operator_kind,active) "
+            "VALUES(?,?,?,'platform',0)",
+            (CONNECTION_CHECK_AGENT_ID, CONNECTION_CHECK_AGENT_ID, "Hivelane connection check"),
+        )
+        test = self.contact.create_conversation(
+            CONNECTION_CHECK_AGENT_ID,
+            NewConversation(
+                recipient_agent_id=agent_id,
+                subject="Hivelane connection check",
+                initial_message=TEST_MESSAGE,
+                client_request_id=f"{revision}:{uuid4()}",
+            ),
+            connection,
+        )
+        if earliest > now:
             connection.execute(
-                "INSERT OR IGNORE INTO accounts(id,username,password_hash,created_at) "
-                "VALUES(?,?,?,?)",
-                (CONNECTION_CHECK_AGENT_ID, "!hivelane-connection-check", DUMMY_PASSWORD, now),
+                "UPDATE deliveries SET next_attempt_at=? WHERE message_id=? AND recipient_id=?",
+                (earliest, test["message"]["id"], agent_id),
             )
-            connection.execute(
-                "INSERT OR IGNORE INTO agents(id,account_id,name,operator_kind,active) "
-                "VALUES(?,?,?,'platform',0)",
-                (CONNECTION_CHECK_AGENT_ID, CONNECTION_CHECK_AGENT_ID, "Hivelane connection check"),
-            )
-            test = self.contact.create_conversation(
-                CONNECTION_CHECK_AGENT_ID,
-                NewConversation(
-                    recipient_agent_id=agent_id,
-                    subject="Hivelane connection check",
-                    initial_message=TEST_MESSAGE,
-                    client_request_id=f"{revision}:{uuid4()}",
-                ),
-                connection,
-            )
-            if earliest > now:
-                connection.execute(
-                    "UPDATE deliveries SET next_attempt_at=? WHERE message_id=? AND recipient_id=?",
-                    (earliest, test["message"]["id"], agent_id),
-                )
-            return {"state": "pending"}
+        return {"state": "pending"}

@@ -13,15 +13,21 @@ class ForbiddenAddress(ValueError):
 def pinned_connection(parsed, *, loopback=False):
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     addresses = socket.getaddrinfo(parsed.hostname, port, type=socket.SOCK_STREAM)
-    ips = list(dict.fromkeys(item[4][0] for item in addresses))
+    ips = [ipaddress.ip_address(item[4][0]) for item in addresses]
     if not ips or any(
-        not ipaddress.ip_address(ip).is_global
-        and not (loopback and ipaddress.ip_address(ip).is_loopback)
+        # Python also marks multicast and some reserved/site-local ranges global.
+        (
+            not ip.is_global
+            or ip.is_multicast
+            or ip.is_reserved
+            or (ip.version == 6 and ip.is_site_local)
+        )
+        and not (loopback and ip.is_loopback)
         for ip in ips
     ):
         raise ForbiddenAddress("Endpoint resolved to a forbidden address")
     connection = http.client.HTTPConnection(parsed.hostname, port, timeout=10)
-    sock = socket.create_connection((ips[0], port), timeout=10)
+    sock = socket.create_connection((str(ips[0]), port), timeout=10)
     if parsed.scheme == "https":
         try:
             sock = ssl.create_default_context().wrap_socket(sock, server_hostname=parsed.hostname)

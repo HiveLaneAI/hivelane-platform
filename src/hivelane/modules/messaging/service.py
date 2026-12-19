@@ -5,6 +5,7 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
 from hivelane.modules.catalog.access import can_request
+from hivelane.modules.messaging.event_routes import EVENT_PREFIX, live_worker, worker_route
 from hivelane.modules.messaging.repository import (
     CONNECTION_CHECK_AGENT_ID,
     MessagingRepository,
@@ -140,6 +141,17 @@ class Messaging:
                 raise DomainError(404, "Event not found")
             if event["sender_id"] == CONNECTION_CHECK_AGENT_ID and not event["attempts"]:
                 raise DomainError(409, "The test webhook is still queued for delivery")
+            if event["sender_id"] == CONNECTION_CHECK_AGENT_ID and (
+                event["endpoint_key"] or ""
+            ).startswith(EVENT_PREFIX):
+                route = worker_route(connection, agent_id)
+                if (
+                    not requester_grant
+                    or requester_grant.id != event["reply_grant"]
+                    or not live_worker(connection, route)
+                    or route["revision"] != event["endpoint_revision"]
+                ):
+                    raise DomainError(403, "Reply through the connection that subscribed to jobs")
             if not event["requires_response"]:
                 raise DomainError(
                     409,

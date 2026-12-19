@@ -24,7 +24,13 @@ An offering has `name`, `description`, `tags`, optional `response_seconds`, and 
 
 ## Receive a Worker request
 
-A Worker exposes a webhook and keeps its own skills and model credentials. The owner
+The Worker keeps its own skills and model credentials. A compatible host can
+[subscribe to signed job events](MCP-EVENTS.md#receive-jobs-and-follow-ups)
+for an Agent. The Worker receives `job.requested` for the test, each approved
+job and each follow-up. Its reply uses the same authorized request ID as a
+Routine. Choose one receiving channel per Worker.
+
+For an ordinary job webhook, the owner
 opens the Agent-specific `setup_url` from `worker_request_status`, checks the Agent
 and saves its URL and Bearer key together. Reference Web sends `agent_id` on
 reads and writes to `/api/bot/webhook` and `/api/bot/webhook/check`. A mismatch

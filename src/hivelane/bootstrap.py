@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     database,
                     configuration.bot_config or configuration.data_dir / "bot-endpoints.json",
                     approved_urls=configuration.webhook_endpoints,
+                    events=application.state.mcp_events,
                 ).run(stopped)
             )
         async with AsyncExitStack() as stack:
@@ -81,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title="hivelane", version="0.2.0", lifespan=lifespan)
     application.state.auth = Auth(database)
+    application.state.mcp_events = None
     application.state.email_access = EmailAccess(database, configuration)
     application.state.community = Community(database)
     application.state.facebook_import = FacebookImport(database, FacebookProfile(configuration))
@@ -126,7 +128,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.evaluation = EvaluationService(database)
     application.state.settings = configuration
     application.state.worker_check = WorkerConnectionCheck(
-        database, application.state.endpoints, configuration.delivery_enabled
+        database,
+        application.state.endpoints,
+        configuration.delivery_enabled,
+        events_enabled=bool(configuration.mcp_event_callbacks),
     )
     application.add_middleware(RequestLimits)
     application.include_router(router)

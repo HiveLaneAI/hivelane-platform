@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.modules.matching.service import Matching, is_current_recommendation
+from hivelane.modules.messaging.event_routes import reserve
 
 
 class PlatformContact:
@@ -10,7 +11,16 @@ class PlatformContact:
         self.matching = matching
         self.contact = contact
 
-    def create(self, principal, session_id, invocation_id, data, *, requester_grant=None):
+    def create(
+        self,
+        principal,
+        session_id,
+        invocation_id,
+        data,
+        *,
+        requester_grant=None,
+        event_replies=False,
+    ):
         # The snapshot check also suppresses results after data revocation.
         current = self.matching.get(principal, session_id)
         invocation = next(
@@ -45,6 +55,14 @@ class PlatformContact:
             result = self.contact.create_conversation(
                 principal.agent_id, data, connection=c, requester_grant=requester_grant
             )
+            if event_replies:
+                reserve(
+                    c,
+                    result["conversation"]["id"],
+                    requester_grant.id,
+                    principal.agent_id,
+                    retry=result["duplicate"],
+                )
             old = c.execute(
                 "SELECT invocation_id FROM matching_contacts WHERE session_id=? AND "
                 "conversation_id=?",

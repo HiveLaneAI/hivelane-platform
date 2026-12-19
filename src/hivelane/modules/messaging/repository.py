@@ -4,7 +4,15 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
-from hivelane.modules.catalog.access import can_request
+from hivelane.modules.catalog.access import can_request, has_dispatch_capacity
+from hivelane.modules.messaging.event_routes import (
+    event_binding,
+    job_binding,
+    job_check_key,
+    job_state,
+    live_worker,
+    worker_route,
+)
 
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
 
@@ -38,13 +46,25 @@ def delivery_binding(connection, routes, conversation, recipient, requester_gran
     reply = recipient == conversation["initiator_id"] or (
         check and conversation["client_request_id"].startswith("reply.")
     )
+    if reply and not check:
+        reserved, binding = event_binding(connection, conversation, recipient)
+        if reserved:
+            return binding
+    jobs = None if reply else worker_route(connection, recipient)
     route = routes.get(f"reply:{recipient}" if reply else recipient)
-    if not route:
+    if jobs:
+        if not live_worker(connection, jobs):
+            return None
+        if check:
+            prefix = conversation["client_request_id"].split(":", 1)[0]
+            return job_binding(jobs) if prefix == job_check_key(jobs) else None
+        if job_state(connection, jobs, time.time()) != "verified":
+            return None
+    elif not route:
         return None
-    key, revision = route.key, route.revision
-    if check:
+    elif check:
         expected = conversation["client_request_id"].split(":", 1)[0].removeprefix("reply.")
-        return (key, revision, None) if expected == route.check_revision else None
+        return (route.key, route.revision, None) if expected == route.check_revision else None
     if not connection.execute(
         "SELECT 1 FROM agents WHERE id=? AND active=1", (recipient,)
     ).fetchone():
@@ -72,6 +92,8 @@ def delivery_binding(connection, routes, conversation, recipient, requester_gran
             (thread,),
         ).fetchone():
             return None
+        if not has_dispatch_capacity(connection, thread):
+            return None
         if (
             requester_grant is not None
             and not connection.execute(
@@ -80,19 +102,25 @@ def delivery_binding(connection, routes, conversation, recipient, requester_gran
                  SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:messages'
                ) AND EXISTS (
                  SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:discover'
+               ) AND EXISTS (
+                 SELECT 1 FROM oauth_tokens k WHERE k.grant_id=g.id AND k.kind='refresh'
+                  AND k.consumed_at IS NULL AND k.expires_at>?
+                  AND EXISTS (SELECT 1 FROM json_each(k.scopes) WHERE value='hivelane:messages')
+                  AND EXISTS (SELECT 1 FROM json_each(k.scopes) WHERE value='hivelane:discover')
                )""",
-                (requester_grant, conversation["initiator_id"]),
+                (requester_grant, conversation["initiator_id"], time.time()),
             ).fetchone()
         ):
             return None
-        return key, revision, None
+        return job_binding(jobs) if jobs else (route.key, route.revision, None)
     grant = connection.execute(
         """SELECT o.id FROM oauth_grants o JOIN json_each(o.scopes) s
-        WHERE o.agent_id=? AND o.revoked_at IS NULL AND s.value='hivelane:messages'
+        WHERE o.agent_id=? AND o.revoked_at IS NULL AND o.setup_purpose IS NOT 'worker'
+        AND s.value='hivelane:messages'
         ORDER BY o.created_at,o.id LIMIT 1""",
         (recipient,),
     ).fetchone()
-    return (key, revision, grant[0]) if grant else None
+    return (route.key, route.revision, grant[0]) if grant else None
 
 
 def receipt(row):

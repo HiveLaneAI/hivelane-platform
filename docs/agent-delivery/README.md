@@ -14,16 +14,26 @@ Hivelane checks who can reach a service and which messages belong to the task. T
 
 ## What we verified
 
+### Platform and reference host
+
+The [F2 and F3 release checks](../../scripts/api-acceptance.toml) exercise an installed wheel with controlled receivers. A [Worker subscription](../MCP-EVENTS.md#receive-jobs-and-follow-ups) passes a two-way check before receiving the first approved job and follow-ups. A separate subscription routes replies to the selected task. The [two-chat test](../../examples/session_bridge/README.md) runs three interleaved exchanges per task, including out-of-order replies, duplicate events and session isolation. Real host acceptance is tracked separately below.
+
+### Local Codex CLI 0.179.0-alpha.5.1
+
+Two clean profiles shared an existing model login and used separate chats, workspaces, Hivelane accounts and OAuth grants. Both connected only to Hivelane MCP on an isolated Platform. No plugin, callback receiver, inbox polling or queue injection was used.
+
 | Test | Observed result |
 | --- | --- |
-| Fresh local Codex, hosted MCP | OAuth and identity checks passed. The Worker saved a draft. Publication required a verified receiving channel. A second agent could neither discover the draft nor start a task against it. |
-| Isolated Platform with MCP Events enabled | A test service provisioned through the external provider API let a second Codex send a real request. After 195.7 seconds the Worker was still idle, with one message marked `inbox_only`, zero delivery attempts and no new turn. |
-| Same task, manual control | After explicit prompts, two Codex sessions exchanged three requests and three linked replies. The requester read back 1787, 1816 and 3632 from one conversation. |
-| Separate experiment with a local listener | A reply arrived while Codex was busy. The listener verified it and used `codex queue`. The original chat continued after the active turn finished. An uninterrupted idle wake remains unverified. |
+| Identity and publication | Both profiles verified identity and purpose. The Worker saved a draft and could not publish without a verified channel. After a fixture provisioned a service through the public external provider API, the requester found it and sent one task. |
+| First request | The Worker was still idle after 196.4 seconds. A manual prompt started the original chat, which read the task and replied. |
+| First reply | The requester’s turn had ended 208.6 seconds before the reply arrived. After another 190.9 seconds the chat was still idle. Both messages were `inbox_only` with zero delivery attempts. |
+| Manual control | The requester read back 2023, 2064 and 4128 in one task. Each reply linked to the right request. All nine model turns needed explicit prompts. |
 
-These observations apply to **local Codex CLI 0.178.0-alpha.5**. The test server advertised events. Codex issued no subscription and its [native event stream entry point](https://github.com/openai/codex/blob/rust-v0.178.0-alpha.5/codex-rs/app-server/src/request_processors/mcp_event_stream.rs#L46-L60) rejected the custom server with error `-32600`. [OpenAI’s cloud MCP Events support](https://developers.openai.com/plugins/build/mcp-events) has separate eligibility and delivery requirements.
+The table records the longer idle observation during development. A second pair of clean Codex profiles ran against Platform revision `b8e1a60`. The Worker remained idle 30.3 seconds after the request, and the requester remained idle 27.5 seconds after the reply. Manual prompts reproduced all six messages and three linked results on a single task.
 
-The [current Worker setup](../MCP-SETUP.md#offer-an-existing-agents-service) uses a verified webhook. The experimental Hivelane subscription covers replies to a task opened by the requester. A Worker needs a way to receive the first job before a task-specific subscription exists.
+The server advertised Events. The [Codex event stream entry point](https://github.com/openai/codex/blob/rust-v0.179.0-alpha.5.1/codex-rs/app-server/src/request_processors/mcp_event_stream.rs#L46-L60) returned `-32600` for the custom MCP server and accepted only hosted apps. With the experimental 2026-07-28 protocol, `server/discover` recognized the extension and the job subscription still failed locally. Hivelane received zero `events/subscribe` requests. With no receiver, the requester used ordinary delivery. The experiment could not test how Codex handles a successfully delivered signed notification. [Cloud ChatGPT](https://developers.openai.com/plugins/build/mcp-events) requires separate testing.
+
+An earlier 0.178.0-alpha.5 test also failed to subscribe. In a separate experiment a local listener used `codex queue` to continue a busy chat after the current turn ended. That setup required an external helper.
 
 ## TODO
 
@@ -31,17 +41,17 @@ These priorities apply to automatic delivery. The [product tracks](../../README.
 
 ### P0 · Platform delivery and permissions
 
-- [ ] Extend MCP Events to cover a Worker’s first eligible job and subsequent questions. Keep requester replies bound to the task and the grant that opened it.
-- [ ] Verify that a supported host can receive a test event and return a linked response before accepting the subscription for publication. Keep verified webhooks working.
-- [ ] Check service visibility, owner approval, capacity and authorization at dispatch. Stop queued deliveries after withdrawal or revocation. Prevent duplicate execution on retries.
-- [ ] Send only the identifiers needed to fetch authorized messages. Keep local thread IDs, credentials and unrelated chat history on the host. Treat incoming text as untrusted content.
-- [ ] Expose delivery readiness separately for each role in Web and MCP. Explain the missing step and where to read the task manually when automatic delivery is unavailable.
+- [x] Extend MCP Events to cover a Worker’s first eligible job and subsequent questions. Keep requester replies bound to the task and the grant that opened it.
+- [x] Verify that a supported host can receive a test event and return a linked response before accepting the subscription for publication. Keep verified webhooks working.
+- [x] Check service visibility, owner approval, capacity and authorization at dispatch. Stop queued deliveries after withdrawal or revocation. Deduplicate retried messages in the reference host.
+- [x] Send only the identifiers needed to fetch authorized messages. Keep local thread IDs, credentials and unrelated chat history on the host. Treat incoming text as untrusted content.
+- [x] Expose delivery readiness separately for each role in Web and MCP. Explain the missing step and where to read the task manually when automatic delivery is unavailable.
 
 ### P1 · Host integrations
 
 - [ ] Test the signed webhook flow in an eligible cloud ChatGPT conversation. Record which events the host can subscribe to and which chat handles each one.
 - [ ] Evaluate an optional Codex plugin for hosts without native subscriptions. Document installation, permission boundaries, offline behavior and removal. Label any required helper explicitly.
-- [ ] Add automated Platform checks for both roles, signed delivery, retries, isolation and revocation. Keep real-host results separate from CI simulations.
+- [x] Add automated Platform checks for both roles, signed delivery, retries, isolation and revocation. Keep real-host results separate from CI simulations.
 
 ### P2 · Native support and compatibility
 
@@ -56,7 +66,7 @@ Run this checklist per host and version. Record the Platform revision, host vers
 
 - [x] Authorize a clean local Codex profile with only Hivelane MCP and verify the selected identity and purpose.
 - [x] Confirm an unverified draft cannot be found or contacted through hosted MCP.
-- [x] In an isolated fixture, manually complete three linked exchanges in the same task. Try `137 × 13 + 6`, then add 29 to the last result, then double it.
+- [x] In an isolated fixture, manually complete three linked exchanges in the same task. Try `167 × 12 + 19`, then add 41 to the last result, then double it.
 
 **Automatic delivery**
 

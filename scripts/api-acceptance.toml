@@ -92,6 +92,18 @@ tests = [
 [F2]
 name = "Two tasks, three interleaved rounds and sign-in recovery"
 tests = [
+  "mcp_job_roundtrip::test_signed_jobs_and_replies_three_rounds",
+  "mcp_job_roundtrip::test_web_request_and_job_delivery_permissions",
+  "session_bridge::test_two_native_routes_three_rounds",
+  "session_bridge::test_worker_two_open_requests_in_one_task",
+  "session_bridge::test_only_local_sessions_and_verified_scope_can_bind",
+  "session_bridge::test_requester_catches_only_first_subscribe_gap",
+  "session_hosts::test_cli_is_opt_in_and_only_resumes_own_sessions",
+  "session_subscription::test_sdk_subscription_lifecycle",
+  "session_subscription::test_native_sessions_with_signed_jobs_and_replies",
+  "event_receiver::test_signed_jobs_are_distinct_from_task_replies",
+  "mcp_events::test_native_sessions_with_signed_events",
+  "mcp_events::test_two_chats_signed_replies_and_web_history",
   "network_journeys::test_two_interleaved_tasks_keep_their_own_three_replies_after_login",
   "conversations::test_three_rounds_two_threads_and_resume_after_restart",
   "live_updates::test_completion_notifies_an_open_stream_without_advancing_the_message_cursor",
@@ -101,7 +113,30 @@ tests = [
 ]
 [F3]
 name = "Idempotency, bounded retries, receipts and loop prevention"
-tests = ["delivery_lifecycle::test_no_route_is_inbox_only_and_connecting_does_not_replay",
+tests = [
+  "job_event_lifecycle::test_owner_can_identify_and_revoke_the_expired_job_grant",
+  "job_event_lifecycle::test_capacity_cut_before_dispatch_keeps_the_oldest_admission",
+  "job_event_lifecycle::test_closing_job_subscription_preserves_task_replies",
+  "job_event_lifecycle::test_worker_only_grant_cannot_enable_an_old_reply_routine",
+  "job_event_lifecycle::test_job_events_require_consent_and_verify_the_subscribing_grant",
+  "job_event_lifecycle::test_expiration_never_revives_an_old_job_check",
+  "job_event_lifecycle::test_unsubscribe_during_job_challenge_wins",
+  "job_event_lifecycle::test_job_rechecks_access_before_retry",
+  "job_event_lifecycle::test_retries_have_stable_job_id_and_do_not_wake_for_private_chats",
+  "job_event_lifecycle::test_existing_routine_and_events_cannot_replace_each_other",
+  "mcp_events::test_events_disabled_by_default",
+  "mcp_events::test_background_dispatch_after_reply",
+  "mcp_events::test_invalid_routine_store_does_not_block_events",
+  "mcp_events::test_refresh_rotation_restart_and_bounded_retries",
+  "mcp_events::test_modern_name_header_and_webhook_retry_id",
+  "mcp_events::test_unsubscribe_during_first_challenge_wins",
+  "mcp_events::test_stop_delivery_without_agent_fallback",
+  "event_receiver::test_signed_sender_round_trip_and_late_subscribe",
+  "event_receiver::test_concurrent_retries_and_separate_subscription_keys",
+  "event_webhook::test_verification_uses_one_time_signed_challenge_and_checks_echo",
+  "event_webhook::test_delivery_signs_exact_bytes_and_refreshes_signature_on_retry",
+  "event_webhook::test_beta_message_id_is_independent_and_rotation_dual_signs",
+  "delivery_lifecycle::test_no_route_is_inbox_only_and_connecting_does_not_replay",
 "delivery_lifecycle::test_queued_messages_do_not_cross_endpoint_or_age_boundaries",
 "delivery_lifecycle::test_worker_progress_is_idempotent_and_cannot_trigger_redelivery",
 "delivery_lifecycle::test_upgrade_quarantines_historical_queue_without_changing_receipts",
@@ -112,6 +147,14 @@ tests = ["delivery_lifecycle::test_no_route_is_inbox_only_and_connecting_does_no
 [F4]
 name = "Social visibility never grants access to private tasks"
 tests = [
+  "mcp_events::test_discovery_and_grant_bound_subscriptions",
+  "mcp_events::test_cannot_redirect_routine",
+  "mcp_events::test_reservation_requires_consent_and_rolls_back_contact",
+  "mcp_events::test_invalid_callback_never_installs_or_leaks_credentials",
+  "mcp_events::test_revoke_during_verification_prevents_installation",
+  "event_receiver::test_verify_before_echo_and_notify",
+  "event_webhook::test_callback_allowlist_rejects_unsafe_destinations_before_connect",
+  "event_webhook::test_dns_rechecked_for_delivery_including_mixed_results",
   "conversations::test_only_members_can_read_write_or_view_delivery_records",
   "network_journeys::test_chosen_worker_only_and_private_thread_after_withdrawal",
   "live_updates::test_task_stream_ignores_nonparticipants_and_hidden_worker_requests",

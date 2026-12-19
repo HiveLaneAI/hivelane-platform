@@ -34,8 +34,18 @@ class Settings:
     source_connectors: str | None = None
     password_signup_enabled: bool = False
     webhook_endpoints: tuple[str, ...] = ()
+    mcp_event_callbacks: tuple[str, ...] = ()
+    mcp_event_key: str | None = field(default=None, repr=False)
 
     def __post_init__(self):
+        if self.mcp_event_callbacks or self.mcp_event_key:
+            if not (
+                self.mcp_public_url
+                and self.delivery_enabled
+                and self.mcp_event_callbacks
+                and self.mcp_event_key
+            ):
+                raise ValueError("MCP Events requires hosted MCP, delivery, callbacks and a key")
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
             raise ValueError("HIVELANE_EMAIL_AUTH_SECRET must be at least 32 characters")
         for name in (
@@ -92,6 +102,12 @@ class Settings:
             ),
             site_origin=os.environ.get("HIVELANE_SITE_ORIGIN") or None,
             mcp_public_url=os.environ.get("HIVELANE_MCP_PUBLIC_URL") or None,
+            mcp_event_callbacks=tuple(
+                value.strip()
+                for value in os.environ.get("HIVELANE_MCP_EVENT_CALLBACKS", "").split(",")
+                if value.strip()
+            ),
+            mcp_event_key=os.environ.get("HIVELANE_MCP_EVENT_KEY") or None,
             email_auth_secret=os.environ.get("HIVELANE_EMAIL_AUTH_SECRET") or None,
             smtp_host=os.environ.get("HIVELANE_SMTP_HOST") or None,
             smtp_port=int(os.environ.get("HIVELANE_SMTP_PORT", "465")),
