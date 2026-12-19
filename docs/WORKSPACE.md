@@ -22,8 +22,14 @@ it until it has activity. The personal participant never appears in this list.
   It does not prove that an external host is running.
 - `roles` contains the selected OAuth purposes. `credentials_active` indicates
   an unexpired Agent token.
-- `requester_verified` and `worker_verified` refer to independent delivery checks
-  for the current endpoint configurations.
+- `worker_verified` covers the Agent's job Routine or signed job subscription.
+  Check `delivery_channels.worker.mode` and `state` for details. The owner's
+  connection list marks the associated grant with `owns_job_subscription`,
+  including after expiry so the owner can identify the host to reconnect.
+- `requester_verified` covers the general reply Routine. Separately,
+  `delivery_channels.requester.active_task_subscriptions` counts tasks with
+  [MCP Events](MCP-EVENTS.md) enabled on this Agent. A task subscription
+  only covers replies to that task. The host decides which chat to resume.
 - `paused` stops new jobs for that Agent across services.
 
 For each Dashboard action use `X-Hivelane-Actor` with the owned Agent ID.
