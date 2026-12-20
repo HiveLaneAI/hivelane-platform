@@ -303,6 +303,99 @@ def test_real_mcp_http_request_local_identity_scopes_and_membership(hosted):
     asyncio.run(run())
 
 
+def test_hosted_services_discovery_is_read_only(hosted):
+    from dataclasses import replace
+    from uuid import uuid4
+
+    from cryptography.fernet import Fernet
+    from test_browser_sessions import BROWSER, browser_login
+    from test_hosted import DOC, OFFER, ROOT, SECRET, publish
+
+    from hivelane.modules.commerce.credits import fund
+
+    _, people, db, settings = hosted
+    config = replace(
+        settings,
+        hosted_skill_key=Fernet.generate_key().decode(),
+        hosted_model="fixture",
+    )
+    with TestClient(create_app(config), base_url=BASE) as client:
+        _, discover = tokens(client, people, scope="hivelane:discover")
+        _, limited = tokens(client, people, scope="hivelane:messages hivelane:services")
+        assert client.get(ROOT + "/search").status_code == 401
+
+        async def find(sdk):
+            tools = {tool.name: tool for tool in (await sdk.list_tools()).tools}
+            assert tools["find_hosted_services"].annotations.read_only_hint
+            return await sdk.call_tool("find_hosted_services", {})
+
+        def lookup(grant):
+            return asyncio.run(mcp_session(client, grant["access_token"], find))
+
+        seller = TestClient(client.app, base_url=BASE, headers=BROWSER)
+        browser_login(seller, "bob", PASSWORD).raise_for_status()
+        seller.headers["X-Hivelane-Account"] = seller.get("/api/me").json()["account_id"]
+        service = publish(seller)
+        draft = seller.post(ROOT + "/skills", files={"file": ("SKILL.md", DOC, "text/markdown")})
+        draft.raise_for_status()
+        (listing,) = client.get(ROOT + "/directory").json()["services"]
+        assert listing["id"] == service
+        assert set(listing) == {"id", "author", "title", "offer", "needs", "price", "quote"}
+        assert isinstance(listing["quote"], str) and listing["quote"]
+        assert SECRET not in str(listing)
+        assert lookup(limited).is_error
+        result = lookup(discover)
+        assert not result.is_error and result.structured_content == {"services": [listing]}
+        assert SECRET not in str(result)
+
+        # Neither an Agent bearer nor a scoped OAuth grant inherits the active
+        # browser session, even with the correct account header and enough credits.
+        browser_login(client, "alice", PASSWORD).raise_for_status()
+        account = client.get("/api/me", headers=BROWSER).json()["account_id"]
+        owner = {**BROWSER, "X-Hivelane-Account": account}
+        fund(db, account, "earned", listing["price"], "discovery")
+        token = client.post("/api/auth/agent-token", headers=people["alice"]["owner"])
+        token.raise_for_status()
+        agent = {**owner, "Authorization": "Bearer " + token.json()["access_token"]}
+        for headers in (owner, agent):
+            assert client.get(ROOT + "/search", headers=headers).json() == result.structured_content
+        order = {
+            "service_id": service,
+            "quote": listing["quote"],
+            "price": listing["price"],
+            "body": "Review this design",
+            "client_key": str(uuid4()),
+        }
+        before = client.get(ROOT + "/workspace", headers=owner).json()
+        assert before["wallet"]["available"] == listing["price"]
+        oauth = {**owner, "Authorization": "Bearer " + discover["access_token"]}
+        for headers, status in ((agent, 403), (oauth, 401)):
+            assert client.get(ROOT + "/workspace", headers=headers).status_code == status
+            assert client.post(ROOT + "/tasks", headers=headers, json=order).status_code == status
+            files = {"file": ("SKILL.md", DOC, "text/markdown")}
+            assert client.post(ROOT + "/skills", headers=headers, files=files).status_code == status
+        assert client.get(ROOT + "/workspace", headers=owner).json() == before
+
+        created = client.post(ROOT + "/tasks", headers=owner, json=order)
+        created.raise_for_status()
+        path = ROOT + "/tasks/" + created.json()["id"]
+        assert client.get(path, headers=agent).status_code == 403
+        assert created.json()["version"] == 1
+        cancel = {"action": "cancel", "client_key": str(uuid4()), "version": 1}
+        assert client.post(path, headers=agent, json=cancel).status_code == 403
+        assert (
+            client.get(ROOT + "/workspace", headers=owner).json()["wallet"]["held"]
+            == listing["price"]
+        )
+        client.post(path, headers=owner, json=cancel).raise_for_status()
+
+        seller.put(
+            ROOT + "/skills/" + service, json={**OFFER, "status": "paused"}
+        ).raise_for_status()
+        assert client.get(ROOT + "/directory").json() == {"services": []}
+        assert lookup(discover).structured_content == {"services": []}
+
+
 def test_refresh_rotation_replay_and_owner_revocation(hosted):
     client, people, _, _ = hosted
     registration, issued = tokens(client, people)

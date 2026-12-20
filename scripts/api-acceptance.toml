@@ -177,6 +177,7 @@ tests = [
   "mcp_consent::test_omitting_scopes_never_silently_enables_worker_registration",
   "mcp_consent::test_cached_requester_client_cannot_elevate_at_authorization",
   "endpoints::test_worker_link_cannot_follow_another_tabs_active_agent",
+  "mcp_http::test_hosted_services_discovery_is_read_only",
   "mcp_http::test_both_roles_keep_independent_routines_on_the_same_connection",
   "mcp_http::test_official_oauth_client_discovers_registers_authorizes_and_calls_mcp",
   "mcp_http::test_browser_and_hosted_mcp_conversation_permissions",
@@ -215,4 +216,24 @@ tests = [
   "discovery_flow::test_registration_search_contact_notification_and_reply_form_one_flow",
   "mcp_http::test_worker_dispatch_needs_scopes_and_live_grant",
   "mcp_http::test_replies_never_wake_the_requesters_worker",
+]
+
+[H1]
+name = "Hosted skills and account credits across both sides of a task"
+tests = [
+  "hosted::test_hosted_earn_and_reuse",
+  "hosted::test_hosted_upload_capacity_and_burst_are_per_owner",
+  "hosted::test_stale_quote_and_stale_delivery",
+  "hosted::test_cancel_during_inference_and_disabled_revision",
+  "hosted::test_repeated_model_question_releases_hold",
+  "hosted_sessions::test_account_closed_before_write_cannot_leave_a_hold",
+  "hosted_sessions::test_revoked_owner_cannot_modify_hosted_data",
+  "hosted::test_owner_isolation_and_paused_work",
+  "hosted::test_hosted_private_file_and_output_guard",
+  "hosted::test_disabled_has_no_spend_path",
+  "hosted_credits::test_reserve_earn_and_spend_original_quote_once",
+  "hosted_credits::test_cancellation_releases_and_settlement_can_use_both_sources",
+  "hosted_credits::test_bad_amounts_self_purchase_and_unknown_holds",
+  "hosted_credits::test_failed_task_transition_rolls_back_transfer",
+  "hosted_credits::test_concurrent_reservations_cannot_overspend_and_acceptance_is_idempotent",
 ]

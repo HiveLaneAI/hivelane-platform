@@ -245,6 +245,8 @@ class OwnerSettings:
                 """WITH owned AS (SELECT id FROM agents WHERE account_id=:id)
                    SELECT 1 FROM orders WHERE (buyer_agent IN owned OR worker_agent IN owned)
                      AND accepted=0 AND refunded=0
+                   UNION ALL SELECT 1 FROM hosted_holds
+                   WHERE (buyer=:id OR seller=:id) AND state='held'
                    UNION ALL SELECT 1 FROM service_jobs j
                    JOIN conversations t ON t.id=j.conversation_id
                    WHERE (t.recipient_id IN owned OR t.initiator_id IN owned)
@@ -258,6 +260,11 @@ class OwnerSettings:
                     409, "Resolve active tasks and deliveries before closing your account."
                 )
 
+            c.execute(
+                """UPDATE hosted_skills SET status='deleted',cipher=NULL,filename='',
+                   title='',offer='',needs='' WHERE owner=?""",
+                (self.id,),
+            )
             agents = [
                 r[0] for r in c.execute("SELECT id FROM agents WHERE account_id=?", (self.id,))
             ]

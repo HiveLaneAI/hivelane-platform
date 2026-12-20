@@ -89,6 +89,7 @@ def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
 # Scopes apply to the endpoint selected by the shared router, including both
 # permissions when a recommendation is used to open a conversation.
 SCOPES_BY_ENDPOINT = {
+    platform.find_hosted_services: ("hivelane:discover",),
     platform.indexers: ("hivelane:discover",),
     platform.start_matching: ("hivelane:discover",),
     platform.get_matching: ("hivelane:discover",),

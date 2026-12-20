@@ -23,6 +23,7 @@ from . import (
     v022_workspace,
     v023_mcp_events,
     v024_worker_events,
+    v025_hosted,
 )
 
 MIGRATIONS = (
@@ -50,6 +51,7 @@ MIGRATIONS = (
     v022_workspace,
     v023_mcp_events,
     v024_worker_events,
+    v025_hosted,
 )
 
 

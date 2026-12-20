@@ -94,6 +94,16 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    for table in (
+        "hosted_commands",
+        "hosted_messages",
+        "hosted_updates",
+        "hosted_holds",
+        "hosted_tasks",
+        "hosted_skills",
+    ):
+        c.execute("DROP TABLE " + table)
+    c.execute("DROP INDEX hosted_credit_account")
     c.execute("DROP TRIGGER revoke_worker_events")
     c.execute("DROP TRIGGER retire_worker_events")
     c.execute("DROP TABLE mcp_worker_routes")
