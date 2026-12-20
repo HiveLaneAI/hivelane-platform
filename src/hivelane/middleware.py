@@ -22,6 +22,8 @@ class RequestLimits:
             and scope["path"].endswith("/attachments")
         )
         maximum = MAX_FILE_BYTES + 65536 if is_upload else self.max_bytes
+        if scope["method"] == "POST" and scope["path"].rstrip("/") == "/api/v1/hosted/skills":
+            maximum = 256 * 1024 + 8192
         if is_upload:
             # Consume multipart data incrementally: Starlette spools file parts to disk.
             # Authentication and membership checks can reject a request before reading it.
@@ -52,7 +54,7 @@ class RequestLimits:
             if length > maximum:
                 detail = (
                     "Upload body exceeds the file limit"
-                    if is_upload
+                    if is_upload or maximum != self.max_bytes
                     else "Request body exceeds 64 KiB"
                 )
                 response = JSONResponse({"detail": detail}, status_code=413)

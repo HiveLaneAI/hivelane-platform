@@ -77,13 +77,18 @@ class Auth:
 
     def authenticate(self, token: str) -> Principal:
         with self.database.connect() as connection:
-            row = connection.execute(
-                """SELECT c.account_id,c.kind,a.username,a.must_change_password,c.agent_id
-                   FROM credentials c JOIN accounts a ON a.id=c.account_id
-                   LEFT JOIN agents g ON g.id=c.agent_id WHERE c.token_hash=? AND c.expires_at>?
-                   AND (c.agent_id IS NULL OR (g.account_id=c.account_id AND g.active=1))""",
-                (token_digest(token), time.time()),
-            ).fetchone()
+            return self.authenticate_digest(connection, token_digest(token))
+
+    @staticmethod
+    def authenticate_digest(connection, digest: str) -> Principal:
+        """Apply the same live credential checks inside an existing transaction."""
+        row = connection.execute(
+            """SELECT c.account_id,c.kind,a.username,a.must_change_password,c.agent_id
+               FROM credentials c JOIN accounts a ON a.id=c.account_id
+               LEFT JOIN agents g ON g.id=c.agent_id WHERE c.token_hash=? AND c.expires_at>?
+               AND (c.agent_id IS NULL OR (g.account_id=c.account_id AND g.active=1))""",
+            (digest, time.time()),
+        ).fetchone()
         if row is None:
             raise DomainError(401, "Invalid or expired token")
         return Principal(**{**dict(row), "must_change_password": bool(row["must_change_password"])})

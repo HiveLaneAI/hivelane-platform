@@ -94,7 +94,15 @@ class Settings:
     mcp_event_callbacks: tuple[str, ...] = field(default=(), repr=False)
     mcp_event_key: str | None = field(default=None, repr=False)
 
+    hosted_model: str | None = None
+    hosted_model_port: int = 18862
+    hosted_skill_key: str | None = field(default=None, repr=False)
+
     def __post_init__(self):
+        if bool(self.hosted_model) != bool(self.hosted_skill_key):
+            raise ValueError("Hosted skills require both a private key and a local model")
+        if not 1 <= self.hosted_model_port <= 65535:
+            raise ValueError("Invalid local inference port")
         if self.mcp_event_callbacks or self.mcp_event_key:
             if not (
                 self.mcp_public_url
@@ -184,6 +192,11 @@ class Settings:
             google_profile_client_secret=(
                 os.environ.get("HIVELANE_GOOGLE_PROFILE_CLIENT_SECRET") or None
             ),
+            hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,
+            hosted_model_port=int(os.environ.get("HIVELANE_HOSTED_MODEL_PORT", "18862")),
+            hosted_skill_key=Path(key).expanduser().read_text().strip()
+            if (key := os.environ.get("HIVELANE_HOSTED_KEY_FILE"))
+            else None,
             password_signup_enabled=os.environ.get("HIVELANE_PASSWORD_SIGNUP_ENABLED") == "1",
             google_signin_enabled=os.environ.get("HIVELANE_GOOGLE_SIGNIN_ENABLED") == "1",
         )

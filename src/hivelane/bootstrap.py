@@ -31,6 +31,8 @@ from hivelane.modules.authorization.service import AuthorizedData
 from hivelane.modules.commerce.service import Orders
 from hivelane.modules.evaluation.service import EvaluationService
 from hivelane.modules.evidence.service import Evidence
+from hivelane.modules.hosted.runner import recover_disabled
+from hivelane.modules.hosted.service import Hosted
 from hivelane.modules.identity.community import Community
 from hivelane.modules.identity.email_access import EmailAccess
 from hivelane.modules.identity.facebook_import import FacebookImport
@@ -52,12 +54,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         database.initialize()
+        if not application.state.hosted.enabled:
+            recover_disabled(database)
         sync = application.state.google_import.sync
         sync.initialize()
         sync.sweep()
         stopped = asyncio.Event()
         maintenance = asyncio.gather(
-            sync.run(stopped), application.state.source_activity.run(stopped)
+            sync.run(stopped),
+            application.state.source_activity.run(stopped),
+            application.state.hosted.run(stopped),
         )
         task = None
         if configuration.delivery_enabled:
@@ -82,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title="hivelane", version="0.2.0", lifespan=lifespan)
     application.state.auth = Auth(database)
+    application.state.hosted = Hosted(database, configuration)
     application.state.mcp_events = None
     application.state.email_access = EmailAccess(database, configuration)
     application.state.community = Community(database)

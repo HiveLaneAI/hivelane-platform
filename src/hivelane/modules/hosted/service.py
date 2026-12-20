@@ -1,0 +1,219 @@
+"""Hosted skills belong to accounts, regardless of linked Agent identities."""
+
+import json
+import re
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from uuid import uuid4
+
+from cryptography.fernet import Fernet
+
+from hivelane.errors import DomainError
+from hivelane.infrastructure.rate_limits import rate_limit
+from hivelane.modules.commerce import hosted_credits
+from hivelane.modules.hosted import runner, tasks
+from hivelane.modules.identity.service import Auth
+
+MAX_BYTES = 256 * 1024
+MAX_SKILLS = 32
+UPLOADS_PER_HOUR = 60
+FIELDS = "id,filename,title,offer,needs,price,status"
+SECRET = re.compile(
+    r"(?i)-----BEGIN [\w ]*PRIVATE KEY-----|"
+    r"(?:api[_-]?key|password|access_token|secret)\s*[:=]\s*\S+|\b(?:sk-|ghp_)[\w-]{16,}"
+)
+
+
+@dataclass(frozen=True)
+class OwnerSession:
+    account_id: str
+    digest: str = field(repr=False)
+
+
+def owned(c, owner, identifier):
+    row = c.execute(
+        f"SELECT {FIELDS} FROM hosted_skills WHERE id=? AND owner=? AND status!='deleted'",
+        (identifier, owner),
+    ).fetchone()
+    if not row:
+        raise DomainError(404, "Skill not found")
+    return dict(row)
+
+
+def revision(c, owner):
+    row = c.execute("SELECT revision FROM hosted_updates WHERE account_id=?", (owner,)).fetchone()
+    return row[0] if row else 0
+
+
+class Hosted:
+    def __init__(self, database, settings):
+        self.database = database
+        self.settings = settings
+        self.cipher = Fernet(settings.hosted_skill_key) if settings.hosted_skill_key else None
+        self.enabled = self.cipher is not None
+        self.loop = None
+
+    async def run(self, stopped):
+        await runner.run(self, stopped)
+
+    @contextmanager
+    def _write(self, session: OwnerSession):
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            principal = Auth.authenticate_digest(c, session.digest)
+            if (
+                principal.kind != "owner"
+                or principal.account_id != session.account_id
+                or principal.must_change_password
+                or principal.username.startswith("~")
+            ):
+                raise DomainError(401, "Sign in again to continue.")
+            yield c
+
+    def directory(self):
+        if not self.enabled:
+            return {"services": []}
+        with self.database.connect() as c:
+            return {
+                "services": [
+                    tasks.listing(r)
+                    for r in c.execute("""
+                SELECT s.id,s.title,s.offer,s.needs,s.price,s.updated_at,a.username AS author
+                FROM hosted_skills s JOIN accounts a ON a.id=s.owner
+                WHERE s.status='published' ORDER BY s.updated_at DESC,s.id""")
+                ]
+            }
+
+    def revision(self, owner):
+        with self.database.connect() as c:
+            return revision(c, owner)
+
+    def workspace(self, owner):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            skills = [
+                dict(r)
+                for r in c.execute(
+                    f"""SELECT {FIELDS} FROM hosted_skills
+                WHERE owner=? AND status!='deleted' ORDER BY updated_at DESC""",
+                    (owner,),
+                )
+            ]
+            items = [
+                tasks.item(r, owner)
+                for r in c.execute(
+                    tasks.TASKS + " WHERE t.buyer=? OR t.seller=? ORDER BY t.updated_at DESC",
+                    (owner, owner),
+                )
+            ]
+            wallet = hosted_credits.summary(c, owner)
+            wallet["activity"] = [
+                {k: r[k] for k in ("id", "side", "price", "title", "status", "updated_at")}
+                for r in items
+            ]
+            return dict(
+                account_id=owner,
+                enabled=self.enabled,
+                revision=revision(c, owner),
+                skills=skills,
+                tasks=items,
+                wallet=wallet,
+            )
+
+    def upload(self, session: OwnerSession, filename, raw):
+        if not self.enabled:
+            raise DomainError(503, "Hosted work is disabled")
+        if len(raw) > MAX_BYTES:
+            raise DomainError(413, "Skill files can be at most 256 KiB")
+        if not filename or not re.fullmatch(r"[^/\\\x00-\x1f\x7f]{1,116}\.md", filename, re.I):
+            raise DomainError(422, "Choose a Markdown file such as SKILL.md")
+        try:
+            text = raw.decode("utf-8-sig").strip()
+        except UnicodeDecodeError:
+            raise DomainError(422, "Use UTF-8 Markdown") from None
+        if not text or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text) or SECRET.search(text):
+            raise DomainError(422, "Use plain Markdown instructions without credentials")
+        identifier = str(uuid4())
+        owner = session.account_id
+        rate_limit(self.database, "hosted-upload:" + owner, UPLOADS_PER_HOUR, 3600)
+        payload = json.dumps(dict(id=identifier, owner=owner, text=text)).encode()
+        sealed = self.cipher.encrypt(payload)
+        with self._write(session) as c:
+            count = c.execute(
+                "SELECT count(*) FROM hosted_skills WHERE owner=? AND status!='deleted'", (owner,)
+            ).fetchone()[0]
+            if count >= MAX_SKILLS:
+                raise DomainError(409, "Skill limit reached. Remove an unused skill first.")
+            c.execute(
+                "INSERT INTO hosted_skills(id,owner,filename,cipher,updated_at) VALUES(?,?,?,?,?)",
+                (identifier, owner, filename, sealed, time.time()),
+            )
+            tasks.notify(c, owner)
+            return owned(c, owner, identifier)
+
+    def edit(self, session: OwnerSession, identifier, data):
+        owner = session.account_id
+        with self._write(session) as c:
+            previous = owned(c, owner, identifier)
+            publishing = data.status == "published"
+            if publishing and not self.enabled:
+                raise DomainError(503, "Hosted work is disabled")
+            if publishing and not data.consent:
+                raise DomainError(
+                    409, "Confirm the public listing and permission to host this skill"
+                )
+            if previous["status"] == "draft" and data.status == "paused":
+                raise DomainError(409, "Only a published service can be paused")
+            if previous["status"] != "draft" and data.status == "draft":
+                raise DomainError(409, "Pause a published service instead")
+            now = time.time()
+            c.execute(
+                """UPDATE hosted_skills SET title=?,offer=?,needs=?,price=?,status=?,updated_at=?,
+                    published_at=coalesce(?,published_at) WHERE id=?""",
+                (
+                    data.title,
+                    data.offer,
+                    data.needs,
+                    data.price,
+                    data.status,
+                    now,
+                    now if publishing else None,
+                    identifier,
+                ),
+            )
+            tasks.notify(c, owner)
+            return owned(c, owner, identifier)
+
+    def delete(self, session: OwnerSession, identifier):
+        owner = session.account_id
+        with self._write(session) as c:
+            skill = owned(c, owner, identifier)
+            if (
+                skill["status"] == "published"
+                or c.execute(
+                    """SELECT 1 FROM hosted_tasks t
+                JOIN hosted_holds h ON t.id=h.task_id WHERE t.service_id=? AND h.state='held'""",
+                    (identifier,),
+                ).fetchone()
+            ):
+                raise DomainError(409, "Pause this service and finish all open tasks first")
+            c.execute(
+                """UPDATE hosted_skills SET status='deleted',cipher=NULL,filename='',
+                    title='',offer='',needs='',updated_at=? WHERE id=?""",
+                (time.time(), identifier),
+            )
+            tasks.notify(c, owner)
+            return {"deleted": True}
+
+    def detail(self, owner, job):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            return tasks.detail(c, owner, job)
+
+    def command(self, session: OwnerSession, job, data):
+        with self._write(session) as c:
+            result = tasks.command(c, session.account_id, job, data, self.enabled)
+        if result["status"] == "accepted" and self.loop:
+            self.loop.call_soon_threadsafe(self.wakeup.set)
+        return result

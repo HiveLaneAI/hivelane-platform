@@ -107,6 +107,13 @@ def directory_services(request: Request, response: Response):
     return {"services": request.app.state.catalog.directory()}
 
 
+@agent_router.get("/hosted/search")
+def find_hosted_services(request: Request, response: Response, value: SignedIn):
+    """Scoped discovery uses exactly the same public listings as the Web directory."""
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.hosted.directory()
+
+
 @router.get("/services")
 def services(request: Request, value: SignedIn):
     return {"services": request.app.state.catalog.services(owner_id=value.account_id)}

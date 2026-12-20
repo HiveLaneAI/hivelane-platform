@@ -6,6 +6,7 @@ from hivelane.api.routers import (
     board,
     catalog,
     community,
+    hosted,
     identity,
     matching,
     messaging,
@@ -20,6 +21,7 @@ agent_router.include_router(messaging.agent_router)
 router = APIRouter()
 router.include_router(agent_router)
 for domain in (
+    hosted,
     identity,
     agent_access,
     catalog,
