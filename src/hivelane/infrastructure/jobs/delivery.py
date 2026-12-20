@@ -10,6 +10,8 @@ from hivelane.adapters.delivery.grok import ConfigurationError, load_endpoint, s
 from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.infrastructure.secrets import EndpointStore
+from hivelane.modules.commerce import turns
+from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.event_routes import EVENT_PREFIX
 from hivelane.modules.messaging.repository import attachment_metadata, delivery_binding
 
@@ -85,7 +87,9 @@ class DeliveryWorker:
                     status, reason = "failed", "receipt_missing_after_progress"
                 elif row["attempts"] >= MAX_ATTEMPTS:
                     status, reason = "failed", "attempts_exhausted"
-                elif now - row["created_at"] >= MAX_QUEUE_AGE:
+                elif now - row["created_at"] >= MAX_QUEUE_AGE or turn_billing.expired(
+                    connection, row["message_id"]
+                ):
                     status, reason = "expired", "queue_timeout"
                 elif unavailable and not is_event:
                     connection.execute(
@@ -97,7 +101,12 @@ class DeliveryWorker:
                     continue
                 elif (
                     delivery_binding(
-                        connection, routes or {}, row, row["recipient_id"], row["requester_grant"]
+                        connection,
+                        routes or {},
+                        row,
+                        row["recipient_id"],
+                        row["requester_grant"],
+                        requires_response=row["requires_response"],
                     )
                     != bound
                 ):
@@ -109,6 +118,7 @@ class DeliveryWorker:
                        WHERE id=?""",
                     (status, reason, row["id"]),
                 )
+                turns.release(connection, f"agent:{row['message_id']}")
             else:
                 return None
             event = dict(row)
@@ -143,7 +153,7 @@ class DeliveryWorker:
                    AND d.lease_until>?""",
                 (event["id"], event["lease_token"], time.time()),
             ).fetchone()
-            if not row:
+            if not row or turn_billing.expired(c, event["message_id"]):
                 return False
             routes = (
                 {}
@@ -151,7 +161,12 @@ class DeliveryWorker:
                 else EndpointStore(self.config_path, self.approved_urls).delivery_routes()
             )
             return delivery_binding(
-                c, routes, row, event["recipient_id"], row["requester_grant"]
+                c,
+                routes,
+                row,
+                event["recipient_id"],
+                row["requester_grant"],
+                requires_response=event["requires_response"],
             ) == (event["endpoint_key"], event["endpoint_revision"], event["reply_grant"])
 
     def _dispatch(self, event, is_event):
@@ -227,14 +242,14 @@ class DeliveryWorker:
                 (time.time(), status_code, error, event["lease_token"]),
             )
             # A fast callback may already have set 'replied'; do not overwrite it.
-            connection.execute(
+            updated = connection.execute(
                 """UPDATE deliveries SET
                    status=CASE WHEN ?='pending' AND (worker_started_at IS NOT NULL
                                OR worker_failed_at IS NOT NULL)
                                THEN 'failed' ELSE ? END,
                    http_status=?,last_error=?,next_attempt_at=?,
                    lease_until=NULL,lease_token=NULL WHERE id=? AND status='in_flight'
-                   AND lease_token=?""",
+                   AND lease_token=? RETURNING status""",
                 (
                     status,
                     status,
@@ -244,7 +259,9 @@ class DeliveryWorker:
                     event["id"],
                     event["lease_token"],
                 ),
-            )
+            ).fetchone()
+            if updated and updated["status"] in ("failed", "expired"):
+                turns.release(connection, f"agent:{event['message_id']}")
         return True
 
     async def run(self, stopped: asyncio.Event):

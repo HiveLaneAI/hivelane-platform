@@ -340,7 +340,16 @@ def test_hosted_services_discovery_is_read_only(hosted):
         draft.raise_for_status()
         (listing,) = client.get(ROOT + "/directory").json()["services"]
         assert listing["id"] == service
-        assert set(listing) == {"id", "author", "title", "offer", "needs", "price", "quote"}
+        assert set(listing) == {
+            "id",
+            "author",
+            "title",
+            "offer",
+            "needs",
+            "price",
+            "quote",
+            "runtime",
+        }
         assert isinstance(listing["quote"], str) and listing["quote"]
         assert SECRET not in str(listing)
         assert lookup(limited).is_error
@@ -367,7 +376,7 @@ def test_hosted_services_discovery_is_read_only(hosted):
             "client_key": str(uuid4()),
         }
         before = client.get(ROOT + "/workspace", headers=owner).json()
-        assert before["wallet"]["available"] == listing["price"]
+        assert before["wallet"]["available"] == 100 + listing["price"]
         oauth = {**owner, "Authorization": "Bearer " + discover["access_token"]}
         for headers, status in ((agent, 403), (oauth, 401)):
             assert client.get(ROOT + "/workspace", headers=headers).status_code == status

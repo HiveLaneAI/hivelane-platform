@@ -53,6 +53,8 @@ def register(client, mail, username):
     assert "access_token" not in created.json()
     assert "HttpOnly" in created.headers["set-cookie"]
     assert client.post("/api/auth/register", json=details).status_code == 400
+    wallet = client.get("/api/v1/hosted/workspace").json()["wallet"]
+    assert wallet["available"] == 100 and len(wallet["activity"]) == 1
     return client.get("/api/me").json()
 
 

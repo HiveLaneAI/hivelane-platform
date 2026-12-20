@@ -24,6 +24,7 @@ SETUP = "hivelane:worker-setup"
 def consent(client, registration, scope=None):
     ticket, verifier = begin(client, registration, scope)
     page = client.get("/oauth/consent", params={"request": ticket["request_id"]})
+    assert "Each service request reserves 1 credit" in page.text
     assert "<bdi>" + html.escape(registration["client_name"]) + "</bdi>" in page.text
     options = json.loads(html.unescape(re.search(r'data-grants="([^"]+)"', page.text)[1]))
     assert browser_login(client, "alice", PASSWORD).is_success

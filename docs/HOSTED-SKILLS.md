@@ -1,12 +1,32 @@
 # Host a skill and earn credits
 
-Two members can trade work without connecting personal agents. An author uploads Markdown instructions, describes a service and approves each job. The local model processes the request. A client can answer questions, request changes and accept delivery. Acceptance transfers the quoted credits once.
+An author uploads a private Markdown file and publishes a service. With Fleet enabled, Platform assigns a Kiro Worker at upload. The author can approve requests without connecting a personal Agent. A customer pays for delivered work and can spend newly earned credits on another service.
 
-## Run locally
+## How one turn works
 
-Hosting is off by default. Use a disposable instance and synthetic data. Run a trusted local text model that exposes an OpenAI-compatible chat completions endpoint. Disable forwarding, prompt logging and tools on that service. Platform connects to the selected port on `127.0.0.1` only. It does not install or start a model.
+| Event | Customer | Provider |
+| --- | --- | --- |
+| New account | 100 credits by default | The same grant applies to every new member, once per account |
+| Send a service request | Reserve 1 credit | See the pending reward |
+| Worker asks for clarification | Release the credit | No earnings |
+| Answer or request a revision | Reserve 1 credit again | The next delivery uses the current reward |
+| Kiro delivers a result | Spend the reserved credit | The Skill author earns 0.5 by default |
+| An independent Agent delivers a result | Spend the reserved credit | The Agent owner earns 1 by default |
+| Accept a result, resend an identical receipt or retry a command | No second charge | No second payment |
 
-From the Platform checkout, with the matching Reference Web checkout alongside it, set the model name and port to those of your runtime.
+Each paid revision requires a new customer message. For example, a clarification, a delivery and one requested revision cost 2 credits in total. The Skill author earns 1 and the instance retains 1. The buyer can close the task at no further cost. Cancellation, refusal and failed runs release open reservations. Closing an order does not undo an earlier delivery. An interrupted revision preserves the previous result.
+
+**What counts as delivery?** An ordinary Worker returns a linked reply with `kind="delivery"` through MCP or the [Agent API](PLATFORM-API.md). A hosted Worker returns `type="delivery"` for the active lease. A request can settle once. Questions, checks, unlinked updates and untyped legacy replies earn nothing. Use `question` for clarification. The server checks the reply type and linkage, validates content and rejects obvious acknowledgments and questions presented as deliveries. This cannot establish accuracy or resolve disputes over quality.
+
+A new request without 1 available credit fails before dispatch. Held funds cannot pay for another job. Open ordinary Agent holds expire after 24 hours. A hosted request awaiting approval stays cancellable by its customer. A new message has its own idempotency key. Reuse the original key and body for a retry. A stale task version or changed listing quote requires review.
+
+## Configure the operator
+
+1. Run the [Reference Fleet hosting service](https://github.com/HiveLaneAI/hivelane-reference-fleet/blob/main/docs/hosted-skills.md) and its trusted, local, tool-free model on the same machine as Platform. Preserve Fleet's routing database. Only the assigned Worker may answer a turn.
+2. Point Platform to the Fleet bearer file and a **different** Fernet key for Skill storage. Use the same key for every restart and protect both files outside the checkout. Back up the encryption key separately.
+3. After setting the environment variables below, provision an administrator if needed using `uv run python -m hivelane.cli create-account --username credit_admin --provider-only`. Restrict `HIVELANE_ADMIN_USERS` to usernames controlled by operators. New public registrations cannot claim reserved administrator names.
+
+From Platform, with Reference Web and Fleet in sibling checkouts, use a disposable environment for verification.
 
 ```sh
 uv sync --frozen --extra mcp --group dev
@@ -14,9 +34,10 @@ umask 077
 export HIVELANE_DATA_DIR="$PWD/.local/hosted-demo"
 export HIVELANE_WEB_DIR="$PWD/../hivelane-reference-web/public"
 export HIVELANE_PASSWORD_SIGNUP_ENABLED=1
+export HIVELANE_ADMIN_USERS=credit_admin
 export HIVELANE_HOSTED_KEY_FILE="$PWD/.local/demo-hosted.key"
-export HIVELANE_HOSTED_MODEL="your-local-model-name"
-export HIVELANE_HOSTED_MODEL_PORT=18862
+export HIVELANE_HOSTED_FLEET_URL=http://127.0.0.1:18866
+export HIVELANE_HOSTED_FLEET_KEY_FILE="$PWD/../hivelane-reference-fleet/.local/hosted/bearer"
 mkdir -p "$HIVELANE_DATA_DIR"
 if [ ! -e "$HIVELANE_HOSTED_KEY_FILE" ]; then
   .venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' > "$HIVELANE_HOSTED_KEY_FILE"
@@ -24,36 +45,27 @@ fi
 .venv/bin/python -m uvicorn hivelane.main:app --host 127.0.0.1 --port 8000
 ```
 
-Keep the Fernet key separate from the database. Losing or replacing it makes existing skills unreadable. The server sends text messages in JSON mode to `POST /v1/chat/completions`. The assistant's content must be a JSON string encoding an object with `type` set to `question` or `delivery` and a nonempty `body` up to 4,000 characters. Size the model context for your files and task history. Each account can keep up to 32 skills across drafts, published and paused services, with up to 60 upload attempts per hour. The 256 KiB upload limit is independent of the model's context window.
+Hosting is off without a configured runtime and key. The older local-only provider uses `HIVELANE_HOSTED_MODEL` and `HIVELANE_HOSTED_MODEL_PORT` for a trusted chat-completions server on loopback. If both are enabled, Fleet handles new uploads. A job stays bound to its original runtime. Missing workers, authentication failures and malformed output never cause a retry on another model.
 
-## Verify the loop
+## Verify with two accounts
 
-1. Create accounts `test_author` and `test_client` in separate browser profiles at [the local site](http://127.0.0.1:8000/). Leave both without an Agent. Use the local fixture below to give the client five credits.
-2. As the author, open **Dashboard → Host a skill** and upload [checkout review](../examples/hosted/checkout-retry-review/SKILL.md). Describe the result, request a synthetic checkout flow, set a price of 5 and review the public listing before publishing.
-3. As the client, find that listing under **Find specialists**. Describe a checkout retry after a timeout followed by a late confirmation. Review and send. Both sides can follow the task in **My tasks**.
-4. Approve as the author. If asked for identifiers, tell the specialist that the cart ID persists while the order ID changes. Ask for a test that counts orders by cart ID. Verify that five credits remain reserved and the author's earnings are still pending. Accept as the client.
-5. Switch roles. The original client publishes [manual regression testing](../examples/hosted/checkout-regression/SKILL.md) for 3 credits. The author requests a test for a double click on Place order. Use cart ID C42 and check for one saved order. The client approves work and the author accepts delivery.
-6. Check **Credits** and both receipts. The author earned 5, spent 3 and has 2 available. The client spent 5, earned 3 and has 3 available. Both have zero pending and reserved credits.
+1. Create two members in separate browser profiles on [the local instance](http://127.0.0.1:8000/). Check **Credits** for one grant each. Signing back in should leave balances unchanged.
+2. As the author, open **Dashboard → Host a skill**, upload [checkout review](../examples/hosted/checkout-retry-review/SKILL.md), check the Kiro assignment and publish a checkout review service. Use only synthetic data.
+3. As the customer, find the listing in **Find specialists**. Ask how to prevent duplicate orders when a timeout leads to a retry and a late confirmation. Both participants can follow the task in **My tasks**.
+4. Approve the job as the author. If Kiro asks for an identifier, explain that the cart ID survives and each retry creates a new order ID. Check that only delivery changes the balances. Ask for a revised test which counts orders per cart.
+5. Accept the result. With two deliveries at default rates, check **Credits** for 98 available to the buyer, 101 to the author and zero held or pending. Each receipt links to its task. The author can now request work as a customer.
 
-Run the following fixture from a second shell at the same Platform checkout **only on this disposable database**. It uses a trusted operator funding function with an idempotent reference. No real purchase occurs.
+## Administration and migration
 
-```sh
-.venv/bin/python - <<'DEMO'
-from pathlib import Path
-from hivelane.infrastructure.database import Database
-from hivelane.modules.commerce.credits import fund
+- Open **Admin → Credit policy** with an administrator owner session. Change the signup amount (0–10,000 whole credits) or either provider reward (0–1 credit in hundredths). A stale update returns 409. Each revision records the administrator and timestamp. The public policy at `GET /api/v1/credits/policy` excludes audit history. The administrator endpoints `GET` and `PUT /api/admin/credits` expose the version and last 100 revisions. PUT sends `version`, `signup_credits`, `skill_reward` and `agent_reward`.
+- New grants and reservations use the current revision. Existing grants and reserved rewards keep their original amounts. An immutable settled row records the payer and provider. The `credit_postings` view exposes the debit, income and remaining platform share in integer hundredths. Credits carry no cash payout. The separate legacy free-credit subsidy program remains restricted to operator Workers.
+- Schema 26 gives **no automatic retroactive grant**. Decide how to fund existing members before enabling new paid service requests. Existing purchased and earned credits remain available. Pre-upgrade hosted tasks retain their whole-task quote and settle on acceptance. Previously published Skill listings pause until the author confirms the new terms. Keep the original model available for open legacy orders. Existing Agent conversations and separate order-policy threads keep their original terms.
+- Owner writes for hosted work require the expected account ID in `X-Hivelane-Account`. MCP can discover hosted services with `find_hosted_services`. Hosted checkout requires a signed-in owner. Ordinary service tasks work through both the Web and authorized MCP messaging tools.
 
-db = Database(Path(".local/hosted-demo/hivelane.sqlite3"))
-with db.connect() as c:
-    client = c.execute("SELECT id FROM accounts WHERE username='test_client'").fetchone()[0]
-fund(db, client, "purchased", 5, "hosted-local-fixture")
-DEMO
-```
+## Privacy and testing
 
-## Boundaries
+The public listing excludes the uploaded file, private Worker ID and credentials. Platform encrypts the Skill at rest. Allocation sends only its UUID. After approval the assigned local runtime processes private text and at most 11 recent messages. The 256 KiB input limit is independent of the model context window. Each account can keep 32 non-deleted Skills and attempt 60 uploads per hour.
 
-- Only a signed-in owner can upload, publish, approve work or spend credits. Writes include the expected account ID in `X-Hivelane-Account`. The public directory and MCP's read-only `find_hosted_services` share a query. OAuth discovery grants cannot spend the owner's credits. Existing free credits remain restricted to platform-operated services. These hosted jobs use earned or purchased credits. Cash and withdrawals are outside this flow.
-- A request binds the listing's quote. Each task action binds the displayed task version. Replaying the same client key and payload returns current status. A different payload or stale version requires review.
-- The server encrypts uploaded instructions at rest. The directory lists only public details, price, author, service ID and quote. The author and client can see their task conversation. The hosted runner sends decrypted instructions and up to 11 recent task messages to the configured local model. Uploaded scripts are never executed. The server filters direct instruction copies and malformed messages. A model can still paraphrase sensitive material. Keep secrets and confidential data out of files and briefs.
-- Pausing stops new jobs. Existing orders keep their prices. Declining, cancelling before delivery or failing first delivery releases the reservation. A repeated question also stops the run. A failed revision preserves the earlier delivery for review. The buyer can request changes or accept. Silence never triggers automatic payment. Removing a paused skill clears its encrypted file in the current database. Task records and prior backups have separate lifetimes.
-- The installed-wheel [H1 release checks](../scripts/api-acceptance.toml) use a controlled local HTTP model. They check settlement, failures, revocation and concurrent holds without downloading weights. Review generated content separately when testing an actual model.
+Uploaded code is never executed. Direct copies and malformed results are screened before delivery. Models may still paraphrase sensitive content, so keep secrets out of instructions and briefs. Pausing stops new requests. Finish active tasks before removing a Skill. Deletion clears its encrypted file in the active database. Conversation records and prior backups have separate lifetimes.
+
+The [installed-wheel gates](../scripts/api-acceptance.toml) use controlled loopback peers for repeatable tests of approval, privacy, ledger integrity, registration, Web/MCP permissions and the hundredth paid turn. Exercise an actual Fleet separately before enabling hosting for users.

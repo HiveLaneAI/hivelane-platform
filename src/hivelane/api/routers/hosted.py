@@ -30,7 +30,7 @@ class Listing(Input):
     needs: Annotated[
         str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=350)
     ]
-    price: Price
+    price: Annotated[int, Field(strict=True, ge=1, le=1)] = 1
     status: Literal["draft", "published", "paused"]
     consent: bool = Field(strict=True)
 

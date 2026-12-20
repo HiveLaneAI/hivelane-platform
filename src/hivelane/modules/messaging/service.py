@@ -5,6 +5,8 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
 from hivelane.modules.catalog.access import can_request
+from hivelane.modules.commerce import turns
+from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.event_routes import EVENT_PREFIX, live_worker, worker_route
 from hivelane.modules.messaging.repository import (
     CONNECTION_CHECK_AGENT_ID,
@@ -65,12 +67,18 @@ class Messaging:
             c.execute(
                 "UPDATE service_jobs SET state=? WHERE conversation_id=?", (state, conversation_id)
             )
+            if state in ("declined", "completed"):
+                turns.release_thread(c, "agent", conversation_id)
             if decision == "approve":
                 delivery = c.execute(
                     """SELECT d.* FROM deliveries d JOIN messages m ON m.id=d.message_id
                        WHERE m.conversation_id=? AND d.recipient_id=? ORDER BY m.id LIMIT 1""",
                     (conversation_id, agent_id),
                 ).fetchone()
+                if turn_billing.expired(c, delivery["message_id"]):
+                    raise DomainError(
+                        409, "The request has expired. Ask the client to start a new task."
+                    )
                 routes = self.repository.endpoints.delivery_routes()
                 binding = delivery_binding(c, routes, thread, agent_id, delivery["requester_grant"])
                 if (
@@ -96,7 +104,8 @@ class Messaging:
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             event = c.execute(
-                """SELECT d.status,d.attempts,d.worker_started_at,d.worker_failed_at,d.failure_code,
+                """SELECT d.message_id,d.status,d.attempts,d.worker_started_at,d.worker_failed_at,
+                   d.failure_code,
                    m.requires_response FROM deliveries d JOIN messages m ON m.id=d.message_id
                    WHERE d.id=? AND d.recipient_id=?""",
                 (report.request_id, agent_id),
@@ -127,9 +136,13 @@ class Messaging:
                     report.request_id,
                 ),
             )
+            if failed:
+                turns.release(c, f"agent:{event['message_id']}")
             return {"request_id": report.request_id, "execution_status": report.status}
 
-    def reply(self, agent_id: str, request_id: str, result: str, *, requester_grant=None) -> dict:
+    def reply(
+        self, agent_id: str, request_id: str, result: str, *, kind=None, requester_grant=None
+    ) -> dict:
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             event = connection.execute(
@@ -169,7 +182,10 @@ class Messaging:
                 ),
                 in_reply_to_message_id=event["message_id"],
                 requester_grant=requester_grant,
+                reply_kind=kind,
             )
+            if not message["duplicate"]:
+                turn_billing.finish(connection, conversation, event, kind, message["text"])
             connection.execute(
                 "UPDATE deliveries SET status='replied',lease_token=NULL,"
                 "lease_until=NULL,last_error=NULL "
@@ -210,6 +226,9 @@ class Messaging:
                 return rows, tasks != previous
 
             yield caught_up, poll
+
+    def message_page(self, *args):
+        return self.repository.message_page(*args)
 
     def messages(self, *args):
         return self.repository.messages(*args)

@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from hivelane.db import Database
 from hivelane.models import Card
+from hivelane.modules.commerce.turns import grant_signup
 from hivelane.security import PASSWORDS
 
 
@@ -27,6 +28,7 @@ class ProvisionAgent:
                 "VALUES (?, ?, ?, 1, ?)",
                 (account_id, username, PASSWORDS.hash(password), time.time()),
             )
+            grant_signup(connection, account_id)
             if display_name:
                 connection.execute(
                     "INSERT INTO account_profiles(account_id,display_name) VALUES (?,?)",

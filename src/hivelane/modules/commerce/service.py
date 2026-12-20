@@ -49,6 +49,13 @@ class Orders:
                 raise DomainError(
                     404, "An active service on your selected conversation is required"
                 )
+            # A requester cannot replace a reserved turn with an unpaid quote,
+            # or introduce an independent charge for work that already settled.
+            if c.execute(
+                "SELECT 1 FROM credit_turns WHERE channel='agent' AND reference=?",
+                (quote.conversation_id,),
+            ).fetchone():
+                raise DomainError(409, "This conversation already uses per-turn credits")
             links = c.execute(
                 "SELECT i.id,i.result,s.id AS session,s.engine_id,e.provider_account_id "
                 "FROM matching_contacts k JOIN matching_invocations i ON i.id=k.invocation_id "

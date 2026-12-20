@@ -7,6 +7,7 @@ from hivelane.errors import DomainError
 from hivelane.models import NewConversation, NewMessage
 from hivelane.modules.board.service import Board
 from hivelane.modules.catalog.access import admission
+from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.service import Messaging, message_dict
 
 
@@ -101,6 +102,7 @@ class ContactCandidate:
                     "INSERT INTO service_jobs VALUES(?,?,?,?)",
                     (conversation_id, data.service_id, job_status, conversation["created_at"]),
                 )
+                turn_billing.reserve(connection, conversation, message["id"], initial=True)
                 if job_status == "pending":
                     # Preserve the original binding. No attempt or worker read is
                     # allowed until the owner approves this particular request.

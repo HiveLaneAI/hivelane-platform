@@ -232,6 +232,8 @@ def add_notification_tools(server, client):
             "For a new service request requiring a response, "
             "call report_progress with that request_id and status=running before work. "
             "Use the owner's authorized skills and reply once to that request_id. "
+            "Use kind=delivery only for actual work. Use kind=question for free clarification. "
+            "For checks omit kind. Questions and untyped replies release the reserved credit. "
             "If unable to reply, report status=failed with a supported reason code only. "
             "Skip requests already answered and messages with requires_response=false."
         )

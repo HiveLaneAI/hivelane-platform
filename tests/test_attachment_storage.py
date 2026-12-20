@@ -8,7 +8,6 @@ from hivelane.errors import DomainError
 from hivelane.infrastructure import migrations
 from hivelane.infrastructure.attachment_files import FILE_CHUNK_BYTES, AttachmentFiles
 from hivelane.modules.messaging.attachments import Attachments
-from hivelane.store import Store
 
 
 def test_schema_6_blob_survives_upgrade_with_same_identity_and_bytes(tmp_path, monkeypatch):
@@ -16,26 +15,30 @@ def test_schema_6_blob_survives_upgrade_with_same_identity_and_bytes(tmp_path, m
     with monkeypatch.context() as patch:
         patch.setattr(migrations, "MIGRATIONS", migrations.MIGRATIONS[:6])
         database.initialize()
-    store = Store(database)
-    a = store.create_account("blob-a", "synthetic-password", "A")
-    b = store.create_account("blob-b", "synthetic-password", "B")
+    a, b = "blob-a", "blob-b"
     # Seed historical rows with their original schema, independently of current writes.
     cid, mid = "legacy-thread", 7
     with database.connect() as c:
+        for name in (a, b):
+            c.execute(
+                "INSERT INTO accounts(id,username,password_hash,created_at) VALUES(?,?,'stub',1)",
+                (name, name),
+            )
+            c.execute("INSERT INTO agents(id,account_id,name) VALUES(?,?,?)", (name, name, name))
         c.execute(
             """INSERT INTO conversations(id,initiator_id,recipient_id,subject,
             client_request_id,created_at) VALUES(?,?,?,'Existing attachment','legacy-file',1)""",
-            (cid, a["agent_id"], b["agent_id"]),
+            (cid, a, b),
         )
         c.execute(
             """INSERT INTO messages(id,conversation_id,sender_id,text,client_message_id,
             requires_response,created_at) VALUES(?,?,?,'Saved before upgrade','legacy',1,1)""",
-            (mid, cid, a["agent_id"]),
+            (mid, cid, a),
         )
         c.execute(
             """INSERT INTO deliveries(id,message_id,recipient_id,next_attempt_at,created_at)
             VALUES('legacy',?,?,1,1)""",
-            (mid, b["agent_id"]),
+            (mid, b),
         )
     content = b"Existing version-6 private file bytes"
     with database.connect() as c:
@@ -53,7 +56,7 @@ def test_schema_6_blob_survives_upgrade_with_same_identity_and_bytes(tmp_path, m
         )
     database.initialize()
     database.initialize()
-    item = Attachments(database).download(b["agent_id"], cid, "stable-file-id")
+    item = Attachments(database).download(b, cid, "stable-file-id")
     assert item["content"] == content and item["storage_key"] is None
     assert item["filename"] == "existing.pptx"
     with database.connect() as c:

@@ -297,6 +297,8 @@ def test_google_signin_only_identifies_even_with_a_broader_grant(tmp_path, monke
                 **({"registered": True} if first_login else {}),
             }
             assert client.get("/api/auth/session").json()["authenticated"]
+            wallet = client.get("/api/v1/hosted/workspace").json()["wallet"]
+            assert wallet["available"] == 100 and len(wallet["activity"]) == 1
             config = client.get("/api/account/google").json()
             assert config["sync_active"] is False and config["imported"] is None
             assert all(
