@@ -237,3 +237,34 @@ tests = [
   "hosted_credits::test_failed_task_transition_rolls_back_transfer",
   "hosted_credits::test_concurrent_reservations_cannot_overspend_and_acceptance_is_idempotent",
 ]
+
+[H2]
+name = "Signup credit, admin pricing, Kiro assignment and exactly one charge per delivery"
+tests = [
+  "turn_credits::test_registration_and_versioned_admin_policy",
+  "turn_credits::test_concurrent_last_credit_snapshot_and_exact_split",
+  "turn_credits::test_failed_delivery_transaction_leaves_no_posting",
+  "turn_credits::test_upgrade_keeps_existing_holds_and_requires_republication",
+  "turn_credits::test_legacy_grant_is_once_per_member_and_independent_of_later_pricing",
+  "credit_journey::test_signup_skill_then_agent_hundred_deliveries_and_reuse",
+  "hosted_fleet::test_fleet_assignment_delivery_and_binding",
+  "hosted_fleet::test_fleet_configuration_fails_closed",
+  "account_onboarding::test_private_inbox_and_accepted_contact_across_registrations",
+  "account_settings::test_active_service_job_blocks_closure_but_history_survives",
+]
+
+[H3]
+name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
+tests = [
+  "agent_turn_billing::test_web_and_mcp_share_linked_turns_and_permission_checks",
+  "agent_turn_billing::test_only_explicit_delivery_can_settle_a_linked_service_request",
+  "agent_turn_billing::test_manual_approval_blocks_early_reply_then_settles_once",
+  "agent_turn_billing::test_pending_reservations_are_not_income",
+  "agent_turn_billing::test_permanent_failure_releases_holds_and_late_delivery_cannot_charge",
+  "agent_turn_billing::test_explicit_orders_cannot_supersede_per_turn_or_charge_twice",
+  "agent_turn_billing::test_personal_file_followup_cannot_pay_for_an_unlinked_message",
+  "agent_turn_billing::test_a_hundred_live_requests_cannot_overdraw_or_enqueue_an_unfunded_turn",
+  "agent_turn_billing::test_check_personal_self_and_private_messages_have_no_billing",
+  "agent_turn_billing::test_distinct_followups_settle_independently_in_reverse_order",
+  "agent_turn_billing::test_independent_order_policy_stays_with_the_thread",
+]

@@ -5,6 +5,8 @@ from uuid import uuid4
 from hivelane.errors import DomainError
 from hivelane.models import NewMessage
 from hivelane.modules.catalog.access import can_request, has_dispatch_capacity
+from hivelane.modules.commerce import turns
+from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.event_routes import (
     event_binding,
     job_binding,
@@ -41,7 +43,9 @@ class DispatchGrant:
     can_dispatch: bool
 
 
-def delivery_binding(connection, routes, conversation, recipient, requester_grant=None):
+def delivery_binding(
+    connection, routes, conversation, recipient, requester_grant=None, *, requires_response=True
+):
     check = conversation["initiator_id"] == CONNECTION_CHECK_AGENT_ID
     reply = recipient == conversation["initiator_id"] or (
         check and conversation["client_request_id"].startswith("reply.")
@@ -50,6 +54,9 @@ def delivery_binding(connection, routes, conversation, recipient, requester_gran
         reserved, binding = event_binding(connection, conversation, recipient)
         if reserved:
             return binding
+    if not reply and not requires_response:
+        # A requester's FYI is visible in history but cannot wake a Worker for free.
+        return None
     jobs = None if reply else worker_route(connection, recipient)
     route = routes.get(f"reply:{recipient}" if reply else recipient)
     if jobs:
@@ -196,6 +203,7 @@ class MessagingRepository:
         in_reply_to_message_id: int | None = None,
         attachment: dict | None = None,
         requester_grant: DispatchGrant | None = None,
+        reply_kind: str | None = None,
     ) -> dict:
         if (
             requester_grant is not None
@@ -225,6 +233,7 @@ class MessagingRepository:
                 previous["conversation_id"] != conversation["id"]
                 or previous["text"] != message.text
                 or previous["requires_response"] != message.requires_response
+                or previous["reply_kind"] != reply_kind
                 or not same_file
             ):
                 raise DomainError(409, "Idempotency key already used for a different message")
@@ -235,6 +244,7 @@ class MessagingRepository:
             (conversation["initiator_id"], conversation["recipient_id"], CONNECTION_CHECK_AGENT_ID),
         ).fetchone():
             raise DomainError(409, "This conversation belongs to a retired Agent")
+        job = None
         if conversation["service_id"] is not None:
             job = connection.execute(
                 "SELECT state FROM service_jobs WHERE conversation_id=?", (conversation["id"],)
@@ -242,17 +252,17 @@ class MessagingRepository:
             if job:
                 if job["state"] not in ("accepted", "replied"):
                     raise DomainError(409, "This task is not open for messages")
-                connection.execute(
-                    "UPDATE service_jobs SET state=? WHERE conversation_id=?",
-                    (
-                        "replied" if sender_id == conversation["recipient_id"] else "accepted",
-                        conversation["id"],
-                    ),
-                )
+                from_worker = sender_id == conversation["recipient_id"]
+                if from_worker or message.requires_response:
+                    connection.execute(
+                        "UPDATE service_jobs SET state=? WHERE conversation_id=?",
+                        ("replied" if from_worker else "accepted", conversation["id"]),
+                    )
         now = time.time()
         cursor = connection.execute(
             """INSERT INTO messages(conversation_id,sender_id,text,client_message_id,
-               requires_response,created_at,in_reply_to_message_id) VALUES(?,?,?,?,?,?,?)""",
+               requires_response,created_at,in_reply_to_message_id,reply_kind)
+               VALUES(?,?,?,?,?,?,?,?)""",
             (
                 conversation["id"],
                 sender_id,
@@ -261,6 +271,7 @@ class MessagingRepository:
                 message.requires_response,
                 now,
                 in_reply_to_message_id,
+                reply_kind,
             ),
         )
         recipient = (
@@ -268,6 +279,8 @@ class MessagingRepository:
             if sender_id == conversation["initiator_id"]
             else conversation["initiator_id"]
         )
+        if job and sender_id == conversation["initiator_id"] and message.requires_response:
+            turn_billing.reserve(connection, conversation, cursor.lastrowid)
         if attachment:
             connection.execute(
                 "INSERT INTO attachments(id,message_id,filename,media_type,size_bytes,sha256,"
@@ -291,7 +304,14 @@ class MessagingRepository:
             except DomainError:
                 routes = {}
             grant_id = requester_grant.id if requester_grant else None
-            binding = delivery_binding(connection, routes, conversation, recipient, grant_id)
+            binding = delivery_binding(
+                connection,
+                routes,
+                conversation,
+                recipient,
+                grant_id,
+                requires_response=message.requires_response,
+            )
             connection.execute(
                 """INSERT INTO deliveries(id,message_id,recipient_id,next_attempt_at,created_at,
                    status,endpoint_key,endpoint_revision,reply_grant,requester_grant)
@@ -325,6 +345,11 @@ class MessagingRepository:
             return [
                 {
                     **dict(row),
+                    **(
+                        {"billing": turns.billing(connection, "agent", row["id"])}
+                        if row["service_id"]
+                        else {}
+                    ),
                     "acting_agent_retired": bool(row["acting_agent_retired"]),
                     "archived": bool(row["acting_agent_retired"] or row["archived"]),
                 }
@@ -411,18 +436,27 @@ class MessagingRepository:
                 )
             ]
 
-    def messages(
+    def message_page(
         self, agent_id: str, conversation_id: str, after: int, limit: int, owner_review=False
-    ) -> list:
+    ) -> dict:
         with self.database.connect() as connection:
-            self.conversation_for(connection, conversation_id, agent_id, owner_review)
-            return [
+            connection.execute("BEGIN")
+            thread = self.conversation_for(connection, conversation_id, agent_id, owner_review)
+            rows = [
                 message_dict(row, connection)
                 for row in connection.execute(
                     "SELECT * FROM messages WHERE conversation_id=? AND id>? ORDER BY id LIMIT ?",
                     (conversation_id, after, limit),
                 )
             ]
+
+            result = {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
+            if thread["service_id"]:
+                result["billing"] = turns.billing(connection, "agent", conversation_id)
+            return result
+
+    def messages(self, *args, **kwargs):
+        return self.message_page(*args, **kwargs)["messages"]
 
     def inbox(self, agent_id: str, after: int, limit: int) -> dict:
         with self.database.connect() as connection:

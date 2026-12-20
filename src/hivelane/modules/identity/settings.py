@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
+from hivelane.modules.commerce import turns
 from hivelane.modules.identity.service import Auth
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
 
@@ -241,10 +242,16 @@ class OwnerSettings:
                 raise DomainError(
                     409, "Transfer administrative or operator responsibilities first."
                 )
+            turns.expire(c)
             if c.execute(
                 """WITH owned AS (SELECT id FROM agents WHERE account_id=:id)
                    SELECT 1 FROM orders WHERE (buyer_agent IN owned OR worker_agent IN owned)
                      AND accepted=0 AND refunded=0
+                   UNION ALL SELECT 1 FROM credit_turns
+                   WHERE (buyer=:id OR seller=:id) AND state='held'
+                   UNION ALL SELECT 1 FROM hosted_tasks
+                   WHERE (buyer=:id OR seller=:id)
+                     AND status IN ('requested','accepted','needs_input','delivered')
                    UNION ALL SELECT 1 FROM hosted_holds
                    WHERE (buyer=:id OR seller=:id) AND state='held'
                    UNION ALL SELECT 1 FROM service_jobs j

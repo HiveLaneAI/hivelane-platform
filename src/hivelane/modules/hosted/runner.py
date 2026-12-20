@@ -9,8 +9,8 @@ import sqlite3
 import time
 from uuid import uuid4
 
-from hivelane.modules.commerce import hosted_credits
-from hivelane.modules.hosted import tasks
+from hivelane.modules.commerce import hosted_credits, turns
+from hivelane.modules.hosted import fleet, tasks
 
 SYSTEM = (
     "You are a hosted specialist. Apply the private skill below to this customer's task.\n"
@@ -50,6 +50,8 @@ def check_output(content, skill):
     for line in skill.splitlines():
         if len(line.strip()) >= 22 and " ".join(line.casefold().split()) in clean:
             raise ValueError("Private line in output")
+    if result["type"] == "delivery" and not turns.valid_delivery(body):
+        raise ValueError("No deliverable")
     return result["type"], body.strip()
 
 
@@ -97,7 +99,9 @@ def claim(database):
     with database.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         row = c.execute(
-            """SELECT t.*,s.cipher FROM hosted_tasks t JOIN hosted_skills s ON s.id=t.service_id
+            """SELECT t.*,s.cipher,q.turn_key,q.id AS turn_id
+             FROM hosted_tasks t JOIN hosted_skills s ON s.id=t.service_id
+             LEFT JOIN credit_turns q ON q.channel='skill' AND q.reference=t.id AND q.state='held'
              WHERE t.status='accepted' AND t.lease_until<=? ORDER BY t.updated_at LIMIT 1""",
             (time.time(),),
         ).fetchone()
@@ -124,6 +128,14 @@ def finish(database, row, lease, kind, body):
             "SELECT 1 FROM hosted_tasks WHERE id=? AND status='accepted' AND lease=?", (job, lease)
         ).fetchone():
             return  # Cancelled or reclaimed while inference ran.
+        if row["turn_key"]:
+            if kind == "delivery":
+                if not turns.settle(c, row["turn_key"]):
+                    raise RuntimeError("Skill reservation was lost")
+            else:
+                turns.release(c, row["turn_key"])
+        elif not tasks.legacy(c, job):
+            raise RuntimeError("Missing Skill reservation")
         if row["delivered_once"] and kind == "question":
             # The client can still choose the previous delivery or clarify via Request changes.
             status = "delivered"
@@ -138,7 +150,8 @@ def finish(database, row, lease, kind, body):
             else:
                 status = "failed"
                 body = "No delivery was made. Your reserved credits are available again."
-                hosted_credits.release(c, job)
+                if not row["turn_key"]:
+                    hosted_credits.release(c, job)
             tasks.message(c, job, "system", body)
         else:
             status = "needs_input" if kind == "question" else "delivered"
@@ -163,6 +176,7 @@ def recover_disabled(database):
         jobs = c.execute("""SELECT id,buyer,seller FROM hosted_tasks
             WHERE status='accepted' AND delivered_once=1""").fetchall()
         for job in jobs:
+            turns.release_thread(c, "skill", job["id"])
             c.execute(
                 """UPDATE hosted_tasks SET version=version+1,status='delivered',
                 updated_at=?,lease=NULL,lease_until=0 WHERE id=?""",
@@ -186,7 +200,13 @@ def process(database, settings, cipher):
         payload = json.loads(cipher.decrypt(row["cipher"]))
         if payload["id"] != row["service_id"] or payload["owner"] != row["seller"]:
             raise ValueError("Wrong skill")
-        kind, body = generate(settings, payload["text"], history)
+        if row["worker_id"]:
+            raw = fleet.turn(settings, row, payload["text"], history)
+            kind, body = check_output(raw, payload["text"])
+        elif settings.hosted_model:
+            kind, body = generate(settings, payload["text"], history)
+        else:
+            raise ValueError("Original runtime not configured")
         if kind == "question":
             question = normalized_question(body)
             if any(

@@ -159,10 +159,9 @@ def messages(
     after: After = 0,
     limit: Limit = 100,
 ):
-    rows = request.app.state.messaging.messages(
+    return request.app.state.messaging.message_page(
         value.agent_id, conversation_id, after, limit, value.kind == "owner"
     )
-    return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
 
 
 @agent_router.post("/conversations/{conversation_id}/messages")
@@ -286,6 +285,7 @@ def reply(data: BotReply, request: Request, value: Actor):
         value.agent_id,
         data.request_id,
         data.result,
+        kind=data.kind,
         requester_grant=getattr(request.state, "requester_grant", None),
     )
     return {"received": True, "duplicate": message["duplicate"], "message": message}

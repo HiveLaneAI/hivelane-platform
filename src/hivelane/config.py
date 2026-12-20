@@ -64,6 +64,25 @@ def _event_key() -> str | None:
     raise ValueError("HIVELANE_MCP_EVENT_KEY_FILE must point to a readable Fernet key")
 
 
+def _fleet_key():
+    filename = os.environ.get("HIVELANE_HOSTED_FLEET_KEY_FILE")
+    if not filename:
+        return None
+    path = Path(filename)
+    if (
+        not path.is_absolute()
+        or path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_mode & 0o077
+    ):
+        raise ValueError("Use a private, absolute Fleet key file")
+    with path.open("rb") as f:
+        key = f.read(514).removesuffix(b"\n")
+    if not re.fullmatch(rb"[A-Za-z0-9_-]{32,512}", key):
+        raise ValueError("Invalid Fleet key file")
+    return key.decode("ascii")
+
+
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
@@ -94,13 +113,23 @@ class Settings:
     mcp_event_callbacks: tuple[str, ...] = field(default=(), repr=False)
     mcp_event_key: str | None = field(default=None, repr=False)
 
+    hosted_fleet_url: str | None = None
+    hosted_fleet_key: str | None = field(default=None, repr=False)
     hosted_model: str | None = None
     hosted_model_port: int = 18862
     hosted_skill_key: str | None = field(default=None, repr=False)
 
     def __post_init__(self):
-        if bool(self.hosted_model) != bool(self.hosted_skill_key):
-            raise ValueError("Hosted skills require both a private key and a local model")
+        if bool(self.hosted_model or self.hosted_fleet_url) != bool(self.hosted_skill_key):
+            raise ValueError("Hosted skills require a private key and a configured runtime")
+        if self.hosted_fleet_url is not None or self.hosted_fleet_key is not None:
+            if not (
+                re.fullmatch(r"http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}", self.hosted_fleet_url or "")
+                and urlsplit(self.hosted_fleet_url).port
+                and re.fullmatch(r"[a-zA-Z0-9_-]{32,512}", self.hosted_fleet_key or "")
+                and self.hosted_fleet_key != self.hosted_skill_key
+            ):
+                raise ValueError("Configure a loopback Fleet URL and a separate private bearer")
         if not 1 <= self.hosted_model_port <= 65535:
             raise ValueError("Invalid local inference port")
         if self.mcp_event_callbacks or self.mcp_event_key:
@@ -192,6 +221,8 @@ class Settings:
             google_profile_client_secret=(
                 os.environ.get("HIVELANE_GOOGLE_PROFILE_CLIENT_SECRET") or None
             ),
+            hosted_fleet_url=os.environ.get("HIVELANE_HOSTED_FLEET_URL") or None,
+            hosted_fleet_key=_fleet_key(),
             hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,
             hosted_model_port=int(os.environ.get("HIVELANE_HOSTED_MODEL_PORT", "18862")),
             hosted_skill_key=Path(key).expanduser().read_text().strip()

@@ -6,6 +6,7 @@ from hivelane.api.routers import (
     board,
     catalog,
     community,
+    credits,
     hosted,
     identity,
     matching,
@@ -30,6 +31,7 @@ for domain in (
     board,
     platform,
     community,
+    credits,
     admin,
     orders,
 ):

@@ -208,14 +208,25 @@ def test_active_service_job_blocks_closure_but_history_survives(pilot):
     path = "/api/account/delete"
     assert client.post(path, json=payload).status_code == 409
     assert client.get(SETTINGS).is_success
-    with db.connect() as c:
-        c.execute("UPDATE service_jobs SET state='completed' WHERE conversation_id=?", (job,))
+    worker = people["bob"]["agent"]
+    event = client.get("/api/agent/inbox", headers=worker).json()["messages"][0]
+    assert event["conversation_id"] == job
+    client.post(
+        "/api/agent/replies",
+        headers=worker,
+        json={"request_id": event["request_id"], "result": "391", "kind": "delivery"},
+    ).raise_for_status()
+    client.post(
+        f"/api/conversations/{job}/decision",
+        headers=people["alice"]["owner"],
+        json={"decision": "complete"},
+    ).raise_for_status()
     assert client.post(path, json=payload).status_code == 204
     with db.connect() as c:
-        assert (
-            c.execute("SELECT text FROM messages WHERE conversation_id=?", (job,)).fetchone()[0]
-            == "23*17"
+        messages = c.execute(
+            "SELECT text FROM messages WHERE conversation_id=? ORDER BY id", (job,)
         )
+        assert [row[0] for row in messages] == ["23*17", "391"]
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
 
 

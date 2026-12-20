@@ -63,6 +63,7 @@ class WorkerProgress(Input):
 class BotReply(Input):
     request_id: ClientID
     result: Text
+    kind: Literal["question", "delivery"] | None = None
 
 
 class WebhookConfig(Input):

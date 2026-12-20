@@ -11,14 +11,17 @@ from cryptography.fernet import Fernet
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
-from hivelane.modules.commerce import hosted_credits
-from hivelane.modules.hosted import runner, tasks
+from hivelane.modules.commerce import turns
+from hivelane.modules.hosted import fleet, runner, tasks
 from hivelane.modules.identity.service import Auth
 
 MAX_BYTES = 256 * 1024
 MAX_SKILLS = 32
 UPLOADS_PER_HOUR = 60
-FIELDS = "id,filename,title,offer,needs,price,status"
+FIELDS = (
+    "id,filename,title,offer,needs,price,status,worker_id,"
+    "CASE WHEN worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime"
+)
 SECRET = re.compile(
     r"(?i)-----BEGIN [\w ]*PRIVATE KEY-----|"
     r"(?:api[_-]?key|password|access_token|secret)\s*[:=]\s*\S+|\b(?:sk-|ghp_)[\w-]{16,}"
@@ -52,6 +55,11 @@ class Hosted:
         self.settings = settings
         self.cipher = Fernet(settings.hosted_skill_key) if settings.hosted_skill_key else None
         self.enabled = self.cipher is not None
+        self.runtime = ("kiro" if settings.hosted_fleet_url else "local") if self.enabled else None
+        self.runtimes = {
+            "kiro": bool(settings.hosted_fleet_url),
+            "local": bool(settings.hosted_model),
+        }
         self.loop = None
 
     async def run(self, stopped):
@@ -78,10 +86,16 @@ class Hosted:
             return {
                 "services": [
                     tasks.listing(r)
-                    for r in c.execute("""
-                SELECT s.id,s.title,s.offer,s.needs,s.price,s.updated_at,a.username AS author
+                    for r in c.execute(
+                        """
+                SELECT s.id,s.title,s.offer,s.needs,s.price,s.updated_at,a.username AS author,
+                  CASE WHEN s.worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime
                 FROM hosted_skills s JOIN accounts a ON a.id=s.owner
-                WHERE s.status='published' ORDER BY s.updated_at DESC,s.id""")
+                WHERE s.status='published'
+                AND CASE WHEN s.worker_id IS NULL THEN :local ELSE :kiro END
+                ORDER BY s.updated_at DESC,s.id""",
+                        self.runtimes,
+                    )
                 ]
             }
 
@@ -101,20 +115,24 @@ class Hosted:
                 )
             ]
             items = [
-                tasks.item(r, owner)
+                tasks.item(c, r, owner)
                 for r in c.execute(
                     tasks.TASKS + " WHERE t.buyer=? OR t.seller=? ORDER BY t.updated_at DESC",
                     (owner, owner),
                 )
             ]
-            wallet = hosted_credits.summary(c, owner)
-            wallet["activity"] = [
+            wallet = turns.summary(c, owner)
+            wallet["activity"] = turns.activity(c, owner) + [
                 {k: r[k] for k in ("id", "side", "price", "title", "status", "updated_at")}
                 for r in items
+                if "billing" not in r
             ]
+            wallet["activity"].sort(key=lambda row: row["updated_at"], reverse=True)
             return dict(
                 account_id=owner,
                 enabled=self.enabled,
+                runtime=self.runtime,
+                policy=turns.policy(c),
                 revision=revision(c, owner),
                 skills=skills,
                 tasks=items,
@@ -139,24 +157,42 @@ class Hosted:
         rate_limit(self.database, "hosted-upload:" + owner, UPLOADS_PER_HOUR, 3600)
         payload = json.dumps(dict(id=identifier, owner=owner, text=text)).encode()
         sealed = self.cipher.encrypt(payload)
+        # Recheck identity and quota on both sides of I/O, with no outstanding write lock.
+        if self.settings.hosted_fleet_url:
+            with self._write(session) as c:
+                self._capacity(c, owner)
+        worker = fleet.assign(self.settings, identifier)
         with self._write(session) as c:
-            count = c.execute(
-                "SELECT count(*) FROM hosted_skills WHERE owner=? AND status!='deleted'", (owner,)
-            ).fetchone()[0]
-            if count >= MAX_SKILLS:
-                raise DomainError(409, "Skill limit reached. Remove an unused skill first.")
+            self._capacity(c, owner)
             c.execute(
-                "INSERT INTO hosted_skills(id,owner,filename,cipher,updated_at) VALUES(?,?,?,?,?)",
-                (identifier, owner, filename, sealed, time.time()),
+                "INSERT INTO hosted_skills(id,owner,filename,cipher,updated_at,price,worker_id)"
+                " VALUES(?,?,?,?,?,1,?)",
+                (identifier, owner, filename, sealed, time.time(), worker),
             )
             tasks.notify(c, owner)
             return owned(c, owner, identifier)
 
+    @staticmethod
+    def _capacity(c, owner):
+        count = c.execute(
+            "SELECT count(*) FROM hosted_skills WHERE owner=? AND status!='deleted'", (owner,)
+        ).fetchone()[0]
+        if count >= MAX_SKILLS:
+            raise DomainError(409, "Skill limit reached. Remove an unused skill first.")
+
     def edit(self, session: OwnerSession, identifier, data):
         owner = session.account_id
+        publishing = data.status == "published"
+        assigned = None
+        if publishing and data.consent and self.settings.hosted_fleet_url:
+            with self._write(session) as c:
+                old = owned(c, owner, identifier)
+            if old["worker_id"] is None:
+                assigned = fleet.assign(self.settings, identifier)
         with self._write(session) as c:
             previous = owned(c, owner, identifier)
-            publishing = data.status == "published"
+            if publishing and previous["worker_id"] and not self.settings.hosted_fleet_url:
+                raise DomainError(503, "Kiro is currently unavailable")
             if publishing and not self.enabled:
                 raise DomainError(503, "Hosted work is disabled")
             if publishing and not data.consent:
@@ -170,7 +206,8 @@ class Hosted:
             now = time.time()
             c.execute(
                 """UPDATE hosted_skills SET title=?,offer=?,needs=?,price=?,status=?,updated_at=?,
-                    published_at=coalesce(?,published_at) WHERE id=?""",
+                    published_at=coalesce(?,published_at),
+                    worker_id=coalesce(worker_id,?) WHERE id=?""",
                 (
                     data.title,
                     data.offer,
@@ -179,6 +216,7 @@ class Hosted:
                     data.status,
                     now,
                     now if publishing else None,
+                    assigned,
                     identifier,
                 ),
             )
@@ -193,7 +231,8 @@ class Hosted:
                 skill["status"] == "published"
                 or c.execute(
                     """SELECT 1 FROM hosted_tasks t
-                JOIN hosted_holds h ON t.id=h.task_id WHERE t.service_id=? AND h.state='held'""",
+                WHERE t.service_id=?
+                AND t.status IN ('requested','accepted','needs_input','delivered')""",
                     (identifier,),
                 ).fetchone()
             ):
@@ -213,7 +252,7 @@ class Hosted:
 
     def command(self, session: OwnerSession, job, data):
         with self._write(session) as c:
-            result = tasks.command(c, session.account_id, job, data, self.enabled)
+            result = tasks.command(c, session.account_id, job, data, self.runtimes)
         if result["status"] == "accepted" and self.loop:
             self.loop.call_soon_threadsafe(self.wakeup.set)
         return result

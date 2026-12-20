@@ -24,6 +24,8 @@ from . import (
     v023_mcp_events,
     v024_worker_events,
     v025_hosted,
+    v026_turns,
+    v027_existing_member_grants,
 )
 
 MIGRATIONS = (
@@ -52,6 +54,8 @@ MIGRATIONS = (
     v023_mcp_events,
     v024_worker_events,
     v025_hosted,
+    v026_turns,
+    v027_existing_member_grants,
 )
 
 

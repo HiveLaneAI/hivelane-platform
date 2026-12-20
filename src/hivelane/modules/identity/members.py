@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
+from hivelane.modules.commerce.turns import grant_signup
 from hivelane.modules.identity.service import Auth
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS
 
@@ -33,6 +34,7 @@ def create_member(connection, username, name, email, *, password_hash=DUMMY_PASS
             "UPDATE contact_requests SET recipient_id=? WHERE target=? AND recipient_id IS NULL",
             (account_id, email),
         )
+    grant_signup(connection, account_id)
     return account_id
 
 

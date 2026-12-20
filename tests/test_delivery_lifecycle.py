@@ -138,17 +138,20 @@ def test_upgrade_quarantines_historical_queue_without_changing_receipts(tmp_path
     from hivelane.db import Database
     from hivelane.infrastructure import migrations
     from hivelane.infrastructure.secrets import EndpointStore
-    from hivelane.store import Store
 
     db = Database(tmp_path / "history.sqlite3")
     with monkeypatch.context() as patch:
         patch.setattr(migrations, "MIGRATIONS", migrations.MIGRATIONS[:18])
         db.initialize()
-    store = Store(db)
-    a, b = [
-        store.create_account(name, "synthetic-password", name)["agent_id"]
-        for name in ("first", "second")
-    ]
+    # Seed v18 rows directly. Current signup writes to the v26 grant ledger.
+    a, b = "first", "second"
+    with db.connect() as c:
+        for name in (a, b):
+            c.execute(
+                "INSERT INTO accounts(id,username,password_hash,created_at) VALUES(?,?,'stub',1)",
+                (name, name),
+            )
+            c.execute("INSERT INTO agents(id,account_id,name) VALUES(?,?,?)", (name, name, name))
     old = ["pending"] * 139 + ["in_flight", "accepted", "replied", "failed"]
     with db.connect() as c:
         c.execute(

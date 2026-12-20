@@ -7,6 +7,7 @@ from hivelane.errors import DomainError
 from hivelane.models import Card
 from hivelane.modules.catalog.repository import CatalogRepository
 from hivelane.modules.catalog.repository import card_dict as card_dict
+from hivelane.modules.commerce import turns
 
 
 class Catalog:
@@ -122,6 +123,14 @@ class Catalog:
                 (identifier, *rules.values()),
             )
             if not data.active:
+                # Withdrawal is permanent for the existing threads, even on relisting.
+                for row in c.execute(
+                    """SELECT DISTINCT j.conversation_id FROM service_jobs j JOIN credit_turns t
+                       ON j.conversation_id=t.reference AND t.channel='agent'
+                       WHERE j.service_id=? AND t.state='held'""",
+                    (identifier,),
+                ).fetchall():
+                    turns.release_thread(c, "agent", row[0])
                 c.execute(
                     "UPDATE service_jobs SET state='declined' "
                     "WHERE service_id=? AND state='pending'",
@@ -140,11 +149,14 @@ class Catalog:
             c.execute("BEGIN IMMEDIATE")
             if paused:
                 c.execute("INSERT OR IGNORE INTO paused_agents VALUES(?)", (agent_id,))
-                c.execute(
+                pending = c.execute(
                     """UPDATE service_jobs SET state='declined' WHERE state='pending'
-                       AND service_id IN (SELECT id FROM services WHERE agent_id=?)""",
+                       AND service_id IN (SELECT id FROM services WHERE agent_id=?)
+                       RETURNING conversation_id""",
                     (agent_id,),
-                )
+                ).fetchall()
+                for row in pending:
+                    turns.release_thread(c, "agent", row[0])
             else:
                 c.execute("DELETE FROM paused_agents WHERE agent_id=?", (agent_id,))
         return {"paused": paused}

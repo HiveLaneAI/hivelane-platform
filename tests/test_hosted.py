@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 
 from hivelane.config import Settings
 from hivelane.main import create_app
-from hivelane.modules.commerce.credits import fund
 
 ROOT = "/api/v1/hosted"
 SECRET = "Private marker 561934290500 must stay inside the hosted worker."
@@ -21,7 +20,7 @@ OFFER = dict(
     title="Checkout review",
     offer="One fix",
     needs="A diagram",
-    price=5,
+    price=1,
     status="published",
     consent=True,
 )
@@ -68,13 +67,6 @@ def market(tmp_path):
             )
             with TestClient(app):
                 a, b = signup(app, "author"), signup(app, "client")
-                fund(
-                    app.state.auth.database,
-                    b.headers["X-Hivelane-Account"],
-                    "purchased",
-                    5,
-                    "fixture",
-                )
                 yield a, b, requests, replies
         finally:
             http.shutdown()
@@ -85,7 +77,7 @@ def workspace(client):
     return client.get(ROOT + "/workspace").json()
 
 
-def publish(client, price=5):
+def publish(client, price=1):
     upload = client.post(ROOT + "/skills", files={"file": ("SKILL.md", DOC, "text/markdown")})
     assert upload.status_code == 201, upload.text
     path = ROOT + "/skills/" + upload.json()["id"]
@@ -96,7 +88,7 @@ def publish(client, price=5):
     return listed.json()["id"]
 
 
-def order(client, service, price=5, key=None, quote=None):
+def order(client, service, price=1, key=None, quote=None):
     if quote is None:
         listings = client.get(ROOT + "/directory").json()["services"]
         quote = next((s["quote"] for s in listings if s["id"] == service), "removed")
@@ -132,7 +124,7 @@ def until(client, job, status):
 
 def test_hosted_earn_and_reuse(market):
     a, b, requests, replies = market
-    assert workspace(a)["wallet"]["available"] == 0
+    assert workspace(a)["wallet"]["available"] == 100
     service = publish(a)
     public = b.get(ROOT + "/directory")
     assert set(public.json()["services"][0]) == {
@@ -143,13 +135,14 @@ def test_hosted_earn_and_reuse(market):
         "needs",
         "price",
         "quote",
+        "runtime",
     }
     assert SECRET not in public.text and not requests
     key = str(uuid4())
     job = order(b, service, key=key).json()["id"]
     assert order(b, service, key=key).json()["id"] == job
-    assert order(b, service).status_code == 409
-    assert workspace(a)["wallet"]["pending"] == workspace(b)["wallet"]["held"] == 5
+    assert workspace(a)["wallet"]["pending"] == 0.5
+    assert workspace(b)["wallet"]["held"] == 1
     assert act(b, job, "approve").status_code == 403
     assert not requests
     replies.extend(
@@ -163,6 +156,8 @@ def test_hosted_earn_and_reuse(market):
     )
     assert act(a, job, "approve").json()["status"] == "accepted"
     until(b, job, "needs_input")
+    assert workspace(b)["wallet"]["available"] == 100
+    assert workspace(a)["wallet"]["pending"] == 0
     assert act(b, job, "reply", "The cart ID.").is_success
     until(b, job, "delivered")
     assert act(b, job, "revise", "Include the database.").is_success
@@ -170,8 +165,9 @@ def test_hosted_earn_and_reuse(market):
     assert result["messages"][-1]["body"] == "Store the key first."
     assert SECRET in str(requests[0]) and SECRET not in str(result)
     assert act(a, job, "accept").status_code == 403
-    assert workspace(b)["wallet"]["available"] == 0
-    assert workspace(a)["wallet"]["earned"] == 0
+    assert workspace(b)["wallet"]["available"] == 98
+    assert workspace(a)["wallet"]["earned"] == 1
+    assert result["billing"]["turns"] == 2
     key = str(uuid4())
     for _ in range(2):
         assert (
@@ -179,12 +175,12 @@ def test_hosted_earn_and_reuse(market):
             == "completed"
         )
     assert act(b, job, "cancel", key=key).status_code == 409
-    assert workspace(a)["wallet"]["available"] == 5
-    reverse = order(a, publish(b, 3), 3).json()["id"]
+    assert workspace(a)["wallet"]["available"] == 101
+    reverse = order(a, publish(b)).json()["id"]
     assert act(b, reverse, "approve").is_success
     until(a, reverse, "delivered")
     assert act(a, reverse, "accept").is_success
-    for client, available, earned, spent in [(a, 2, 5, 3), (b, 3, 3, 5)]:
+    for client, available, earned, spent in [(a, 100, 1, 1), (b, 98.5, 0.5, 2)]:
         ledger = workspace(client)["wallet"]
         assert (ledger["available"], ledger["earned"], ledger["spent"]) == (
             available,
@@ -192,7 +188,8 @@ def test_hosted_earn_and_reuse(market):
             spent,
         )
         assert ledger["held"] == ledger["pending"] == 0
-        assert len(ledger["activity"]) == 2
+        assert len(ledger["activity"]) == 5
+        assert sum(i["status"] == "released" for i in ledger["activity"]) == 1
 
 
 def test_owner_isolation_and_paused_work(market):
@@ -225,12 +222,14 @@ def test_owner_isolation_and_paused_work(market):
             ).status_code
             == 409
         )
-    assert a.put(url, json={**OFFER, "status": "paused", "price": 2, "consent": False}).is_success
+    assert a.put(url, json={**OFFER, "price": 2}).status_code == 422
+    assert a.put(url, json={**OFFER, "price": True}).status_code == 422
+    assert a.put(url, json={**OFFER, "status": "paused", "consent": False}).is_success
     assert not b.get(ROOT + "/directory").json()["services"]
     assert order(b, service, 2).status_code == 409
     assert a.delete(url).status_code == 409
-    assert act(a, job, "decline").json()["price"] == 5
-    assert workspace(b)["wallet"]["available"] == 5
+    assert act(a, job, "decline").json()["price"] == 1
+    assert workspace(b)["wallet"]["available"] == 100
     assert not requests
     assert a.delete(url).is_success
     assert workspace(a)["skills"] == []
@@ -273,7 +272,7 @@ def test_hosted_private_file_and_output_guard(market):
         assert act(a, job, "approve").is_success
         result = until(b, job, "failed")
         assert SECRET not in str(result)
-        assert workspace(b)["wallet"]["available"] == 5
+        assert workspace(b)["wallet"]["available"] == 100
         assert workspace(a)["wallet"]["earned"] == 0
     assert len(requests) == 3
 
@@ -313,13 +312,13 @@ def test_stale_quote_and_stale_delivery(market):
     act(b, job, "revise", "Add a test").raise_for_status()
     until(b, job, "delivered")
     assert act(b, job, "accept", version=v1).status_code == 409
-    assert workspace(b)["wallet"]["held"] == 5
+    assert workspace(b)["wallet"]["held"] == 0
     act(b, job, "revise", "Include two cases").raise_for_status()
     result = until(b, job, "delivered")
     assert result["messages"][-1]["role"] == "system" and not result["can_cancel"]
     assert act(b, job, "cancel").status_code == 409
     assert act(b, job, "accept").is_success
-    assert workspace(b)["wallet"]["spent"] == 5
+    assert workspace(b)["wallet"]["spent"] == 2
     assert len(requests) == 3
 
 
@@ -346,7 +345,7 @@ def test_cancel_during_inference_and_disabled_revision(market, monkeypatch):
             act(b, job, "cancel").raise_for_status()
     finally:
         complete.set()
-    assert workspace(b)["wallet"]["available"] == 5
+    assert workspace(b)["wallet"]["available"] == 100
     second = order(b, service).json()["id"]
     replies.append(json.dumps({"type": "delivery", "body": "The first delivered version"}))
     act(a, second, "approve").raise_for_status()
@@ -357,7 +356,7 @@ def test_cancel_during_inference_and_disabled_revision(market, monkeypatch):
     runner.recover_disabled(a.app.state.auth.database)
     assert until(b, second, "delivered")["messages"][-1]["role"] == "system"
     act(b, second, "accept").raise_for_status()
-    assert workspace(a)["wallet"]["available"] == 5
+    assert workspace(a)["wallet"]["available"] == 100.5
 
 
 def test_repeated_model_question_releases_hold(market):
@@ -371,7 +370,7 @@ def test_repeated_model_question_releases_hold(market):
     until(b, job, "needs_input")
     act(b, job, "reply", "The value is 395.").raise_for_status()
     until(b, job, "failed")
-    assert workspace(b)["wallet"]["available"] == 5
+    assert workspace(b)["wallet"]["available"] == 100
     assert workspace(a)["wallet"]["pending"] == 0
 
 

@@ -5,7 +5,7 @@ import time
 from uuid import uuid4
 
 from hivelane.errors import DomainError
-from hivelane.modules.commerce import hosted_credits
+from hivelane.modules.commerce import hosted_credits, turns
 
 TASKS = """SELECT t.*, a.username AS buyer_name, b.username AS seller_name
            FROM hosted_tasks t JOIN accounts a ON a.id=t.buyer JOIN accounts b ON b.id=t.seller"""
@@ -28,10 +28,20 @@ def notify(c, *owners):
 
 
 def message(c, job, role, text, kind=None):
-    c.execute(
+    return c.execute(
         "INSERT INTO hosted_messages(task_id,role,body,created_at,kind) VALUES(?,?,?,?,?)",
         (job, role, text, time.time(), kind),
-    )
+    ).lastrowid
+
+
+def legacy(c, job):
+    return bool(c.execute("SELECT 1 FROM hosted_holds WHERE task_id=?", (job,)).fetchone())
+
+
+def buyer_message(c, job, buyer, seller, title, body):
+    mid = message(c, job, "buyer", body)
+    if not legacy(c, job):
+        turns.reserve(c, f"skill:{job}:{mid}", buyer, seller, "skill", job, title)
 
 
 def quote(row):
@@ -44,11 +54,12 @@ def listing(row):
     return {**result, "quote": quote(row)}
 
 
-def item(row, owner):
+def item(c, row, owner):
     side = "buy" if row["buyer"] == owner else "sell"
     peer = row["seller_name" if side == "buy" else "buyer_name"]
     return {
         **{k: row[k] for k in ("id", "service_id", "title", "price", "status", "updated_at")},
+        **({"billing": turns.billing(c, "skill", row["id"])} if not legacy(c, row["id"]) else {}),
         "account_id": owner,
         "version": row["version"],
         "side": side,
@@ -67,7 +78,7 @@ def lookup(c, owner, job):
 
 
 def detail(c, owner, job):
-    result = item(lookup(c, owner, job), owner)
+    result = item(c, lookup(c, owner, job), owner)
     result["messages"] = [
         dict(m)
         for m in c.execute(
@@ -77,11 +88,15 @@ def detail(c, owner, job):
     return result
 
 
-def create(c, owner, data):
+def configured(runtimes, row):
+    return runtimes["kiro" if row["worker_id"] else "local"]
+
+
+def create(c, owner, data, runtimes):
     service = c.execute(
         "SELECT * FROM hosted_skills WHERE id=? AND status='published'", (data.service_id,)
     ).fetchone()
-    if not service:
+    if not service or not configured(runtimes, service):
         raise DomainError(409, "This service is no longer available")
     if service["owner"] == owner:
         raise DomainError(409, "You cannot request your own service")
@@ -91,17 +106,26 @@ def create(c, owner, data):
     now = time.time()
     c.execute(
         """INSERT INTO hosted_tasks(id,service_id,buyer,seller,title,price,
-        created_at,updated_at,status)
-        VALUES(?,?,?,?,?,?,?,?,'requested')""",
-        (job, data.service_id, owner, service["owner"], service["title"], data.price, now, now),
+        created_at,updated_at,status,worker_id)
+        VALUES(?,?,?,?,?,?,?,?,'requested',?)""",
+        (
+            job,
+            data.service_id,
+            owner,
+            service["owner"],
+            service["title"],
+            data.price,
+            now,
+            now,
+            service["worker_id"],
+        ),
     )
-    hosted_credits.reserve(c, job, owner, service["owner"], data.price)
-    message(c, job, "buyer", data.body)
+    buyer_message(c, job, owner, service["owner"], service["title"], data.body)
     notify(c, owner, service["owner"])
     return job
 
 
-def transition(c, owner, job, data, enabled):
+def transition(c, owner, job, data, runtimes):
     row = lookup(c, owner, job)
     role, allowed, status = ACTIONS[data.action]
     if row[role] != owner:
@@ -110,17 +134,20 @@ def transition(c, owner, job, data, enabled):
         raise DomainError(409, "The task changed. Review the latest messages.")
     if row["status"] not in allowed or (data.action == "cancel" and row["delivered_once"]):
         raise DomainError(409, "This action is no longer available")
-    if status == "accepted" and not enabled:
+    if status == "accepted" and not configured(runtimes, row):
         raise DomainError(503, "Hosted work is disabled")
     if data.action in ("reply", "revise"):
         if not data.body:
             raise DomainError(422, "Write a message first")
-        message(c, job, "buyer", data.body)
+        buyer_message(c, job, row["buyer"], row["seller"], row["title"], data.body)
     elif data.body:
         raise DomainError(422, "Unexpected message for this action")
     if status in ("declined", "cancelled"):
-        hosted_credits.release(c, job)
-    elif status == "completed":
+        if legacy(c, job):
+            hosted_credits.release(c, job)
+        else:
+            turns.release_thread(c, "skill", job)
+    elif status == "completed" and legacy(c, job):
         hosted_credits.settle(c, job)
     c.execute(
         "UPDATE hosted_tasks SET version=version+1,status=?,updated_at=?,lease=NULL WHERE id=?",
@@ -129,7 +156,7 @@ def transition(c, owner, job, data, enabled):
     notify(c, row["buyer"], row["seller"])
 
 
-def command(c, owner, job, data, enabled):
+def command(c, owner, job, data, runtimes):
     # A retry after a lost response returns the current task without another hold or run.
     digest = hashlib.sha256(((job or "") + "\n" + data.model_dump_json()).encode()).hexdigest()
     existing = c.execute(
@@ -141,10 +168,10 @@ def command(c, owner, job, data, enabled):
             raise DomainError(409, "This request identifier has already been used")
         return detail(c, owner, existing["task_id"])
     if job is None:
-        if not enabled:
+        if not any(runtimes.values()):
             raise DomainError(503, "Hosted work is disabled")
-        job = create(c, owner, data)
+        job = create(c, owner, data, runtimes)
     else:
-        transition(c, owner, job, data, enabled)
+        transition(c, owner, job, data, runtimes)
     c.execute("INSERT INTO hosted_commands VALUES(?,?,?,?)", (owner, data.client_key, digest, job))
     return detail(c, owner, job)
