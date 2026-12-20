@@ -245,6 +245,7 @@ tests = [
   "turn_credits::test_concurrent_last_credit_snapshot_and_exact_split",
   "turn_credits::test_failed_delivery_transaction_leaves_no_posting",
   "turn_credits::test_upgrade_keeps_existing_holds_and_requires_republication",
+  "turn_credits::test_legacy_grant_is_once_per_member_and_independent_of_later_pricing",
   "credit_journey::test_signup_skill_then_agent_hundred_deliveries_and_reuse",
   "hosted_fleet::test_fleet_assignment_delivery_and_binding",
   "hosted_fleet::test_fleet_configuration_fails_closed",

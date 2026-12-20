@@ -198,21 +198,71 @@ def test_upgrade_keeps_existing_holds_and_requires_republication(tmp_path, monke
     db.initialize()
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        assert not c.execute("SELECT 1 FROM credit_grants").fetchone()
+        assert c.execute("SELECT count(*) FROM credit_grants").fetchone()[0] == 2
+        assert turns.summary(c, "client")["held"] == 5
+        assert not turns.grant_signup(c, "client")
         assert tuple(c.execute("SELECT status,cipher FROM hosted_skills").fetchone()) == (
             "paused",
             b"\x01\x02",
         )
-        assert turns.summary(c, "client")["available"] == 1
+        assert turns.summary(c, "client")["available"] == 101
         turns.reserve(c, "agent:1", "client", "author", "agent", "task", "Review")
-        assert turns.summary(c, "client")["available"] == 0
+        assert turns.summary(c, "client")["available"] == 100
         data = Action(action="accept", client_key="accept", version=1)
         for _ in range(2):
             result = tasks.command(c, "client", "old", data, {"kiro": False, "local": False})
             assert result["status"] == "completed" and "billing" not in result
-        assert turns.summary(c, "client")["available"] == 0
+        assert turns.summary(c, "client")["available"] == 100
         assert turns.summary(c, "author")["earned"] == 5
         assert turns.settle(c, "agent:1")
-        assert turns.summary(c, "author")["available"] == 6
+        assert turns.summary(c, "author")["earned"] == 6
         assert turns.summary(c, "client")["spent"] == 6
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()
+        assert turns.summary(c, "author")["available"] == 106
+
+
+def test_legacy_grant_is_once_per_member_and_independent_of_later_pricing(tmp_path, monkeypatch):
+    from hivelane.db import Database
+    from hivelane.infrastructure import migrations
+
+    db = Database(tmp_path / "accounts.sqlite")
+    with monkeypatch.context() as patch:
+        patch.setattr(migrations, "MIGRATIONS", migrations.MIGRATIONS[:26])
+        db.initialize()
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        c.executemany(
+            """INSERT INTO accounts (id,username,password_hash,created_at)
+                VALUES(?,?,'legacy',1)""",
+            [
+                ("a", "alice"),
+                ("b", "bob"),
+                ("c", "existing"),
+                ("closed", "~closed_01234567"),
+                ("hivelane-connection-check", "!hivelane-connection-check"),
+            ],
+        )
+        c.executemany(
+            "INSERT INTO agents (id,account_id,name) VALUES(?,'a',?)",
+            [("first", "First"), ("second", "Second")],
+        )
+        turns.change_policy(c, "operator", 1, 12, 0.4, 0.7)
+        assert turns.grant_signup(c, "c")
+    db.initialize()
+    db.initialize()
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        grants = [
+            tuple(row)
+            for row in c.execute(
+                "SELECT account_id, hundredths FROM credit_postings "
+                "WHERE kind='signup' ORDER BY account_id"
+            )
+        ]
+        assert grants == [("a", 10000), ("b", 10000), ("c", 1200)]
+        assert not turns.grant_signup(c, "a")
+        assert turns.policy(c)["signup_credits"] == 12
+        assert turns.summary(c, "a")["available"] == 100
+        assert turns.summary(c, "a")["earned"] == 0
+        assert len(turns.activity(c, "a")) == 1
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
