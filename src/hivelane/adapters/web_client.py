@@ -101,7 +101,11 @@ def mount_web_client(application, configuration):
             images += f" {cdn}assets/images/"
             billing_policy = (
                 "; script-src 'self' https://cdn.paddle.com/paddle/v2/paddle.js"
-                f"; style-src 'self' {cdn}assets/css/; style-src-attr 'unsafe-inline'"
+                # Paddle.js v2 injects one static spinner keyframe and positions the iframe
+                # with style attributes. Keep all other inline stylesheets blocked.
+                f"; style-src 'self' {cdn}assets/css/"
+                " 'sha256-DZJGI9GW1KarnkjWFGQEtAWrfY4TQZwE9gIsAtq6sTk='"
+                "; style-src-attr 'unsafe-inline'"
                 f"; frame-src 'self' {cdn}error.html https://{prefix}buy.paddle.com"
                 f" https://{prefix}create-checkout.paddle.com"
                 f"; connect-src 'self' https://{prefix}api.paddle.com"

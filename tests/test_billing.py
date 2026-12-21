@@ -281,6 +281,10 @@ def test_no_excess_scope(configured, web_dir):
         for path in ("/app", "/sign-in"):
             csp = web.get(path).headers["Content-Security-Policy"]
             assert "https://cdn.paddle.com/paddle/v2/paddle.js" in csp
+            assert "style-src-attr 'unsafe-inline'" in csp
+            styles = csp.split("; style-src ")[1].split(";")[0]
+            assert "sandbox-cdn.paddle.com/paddle/v2/assets/css/" in styles
+            assert "'sha256-" in styles and "'unsafe-inline'" not in styles
             assert "https://sandbox-buy.paddle.com" in csp and "https://buy.paddle.com" not in csp
         for path in ("/", "/privacy"):
             assert "paddle" not in web.get(path).headers["Content-Security-Policy"]
