@@ -15,6 +15,7 @@ from hivelane.modules.commerce.credits import fund
 @pytest.fixture
 def db(tmp_path):
     db = Database(tmp_path / "ledger.sqlite")
+    db.path.touch(mode=0o600, exist_ok=False)
     with db.connect() as c:
         c.execute("CREATE TABLE accounts (id TEXT PRIMARY KEY)")
         c.execute("INSERT INTO accounts VALUES ('alice'),('bob'),('carol')")

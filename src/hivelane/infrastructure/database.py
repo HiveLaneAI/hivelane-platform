@@ -19,7 +19,7 @@ class Database:
             pass
         else:
             os.close(descriptor)
-        with closing(sqlite3.connect(self.path)) as connection, connection:
+        with self.connect() as connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS schema_metadata "
                 "(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
@@ -38,7 +38,9 @@ class Database:
 
     @contextmanager
     def connect(self):
-        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+        # Only initialize() creates the file. Background jobs must fail if it disappears.
+        uri = self.path.resolve().as_uri() + "?mode=rw"
+        with closing(sqlite3.connect(uri, uri=True, timeout=10)) as connection:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys=ON")
             with connection:
