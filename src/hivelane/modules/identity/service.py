@@ -147,8 +147,13 @@ class Auth:
         with self.database.connect() as connection:
             connection.execute("DELETE FROM credentials WHERE token_hash=?", (token_digest(token),))
 
-    def select_agent(self, principal, agent_id):
+    def select_agent(self, principal, agent_id, owner_token):
         with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            # A role change may have revoked the session after the initial HTTP check.
+            current = self.authenticate_digest(c, token_digest(owner_token))
+            if current != principal or current.kind != "owner" or current.must_change_password:
+                raise DomainError(403, "Sign in as the account owner again.")
             if not c.execute(
                 "SELECT 1 FROM agents WHERE id=? AND account_id=? AND active=1",
                 (agent_id, principal.account_id),

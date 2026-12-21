@@ -29,6 +29,7 @@ from . import (
     v028_subscriptions,
     v029_specialists,
     v030_credit_deposits,
+    v031_account_roles,
 )
 
 MIGRATIONS = (
@@ -62,6 +63,7 @@ MIGRATIONS = (
     v028_subscriptions,
     v029_specialists,
     v030_credit_deposits,
+    v031_account_roles,
 )
 
 

@@ -7,6 +7,7 @@ from uuid import uuid4
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.commerce import subscriptions, turns
+from hivelane.modules.identity.roles import is_administrator
 from hivelane.modules.identity.service import Auth
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
 
@@ -85,7 +86,7 @@ class OwnerSettings:
                 "email": account["email"],
                 "google_linked": bool(account["google_linked"]),
                 "has_password": bool(account["password_set"]),
-                "admin": account["username"] in self.admin_users,
+                "admin": is_administrator(c, self.id, self.admin_users),
                 "discovery_email": account["discovery_email"],
                 "discoverable": bool(account["contact_discoverable"]),
                 "network_visible": bool(account["network_visible"]),
@@ -153,7 +154,7 @@ class OwnerSettings:
 
     def rename(self, data):
         with self.confirmed(data.current_password) as (c, account):
-            if account["username"] in self.admin_users or data.username in self.admin_users:
+            if is_administrator(c, self.id, self.admin_users) or data.username in self.admin_users:
                 raise DomainError(409, "That username is reserved.")
             if c.execute(
                 "SELECT 1 FROM accounts WHERE username=? AND id!=?", (data.username, self.id)
@@ -231,7 +232,7 @@ class OwnerSettings:
             if account["username"] != data.username:
                 raise DomainError(409, "Type your current username to confirm account closure.")
             if (
-                data.username in self.admin_users
+                is_administrator(c, self.id, self.admin_users)
                 or c.execute(
                     """SELECT 1 FROM organizations WHERE owner_account_id=:id
                    UNION ALL SELECT 1 FROM indexer_engines WHERE provider_account_id=:id

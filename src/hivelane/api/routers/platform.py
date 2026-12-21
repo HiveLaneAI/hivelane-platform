@@ -90,8 +90,9 @@ def select_agent(
     response: Response,
     browser: BrowserClient,
     value: AccountOwner,
+    credentials: Credentials,
 ):
-    result = request.app.state.auth.select_agent(value, data.agent_id)
+    result = request.app.state.auth.select_agent(value, data.agent_id, credentials.credentials)
     return session_result(request, response, result, browser, authenticated=False)
 
 

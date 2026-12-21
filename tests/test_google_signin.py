@@ -146,6 +146,7 @@ def test_signin_is_browser_bound_and_existing_accounts_require_explicit_link(tmp
         ("primary", 200),
         ("ambiguous", 409),
         ("admin", 409),
+        ("granted_admin", 409),
         ("password_change", 409),
         ("workspace", 409),
     ],
@@ -198,6 +199,14 @@ def test_previous_google_import_signs_into_only_the_matching_member(
             member, parse_qs(urlsplit(import_url).query)["state"][0], "fixture-import"
         )
         with imported.database.connect() as connection:
+            if case == "granted_admin":
+                operator = create_member(connection, "operator", "Operator", None)
+                connection.execute(
+                    """INSERT INTO account_role_changes
+                       (operator_id,operator_username,account_id,username,role,changed_at)
+                       VALUES (?,'operator',?,'previous_member','administrator',123)""",
+                    (operator, member),
+                )
             if case == "ambiguous":
                 create_member(connection, "other_member", "Conflicting profile", email)
             if case == "password_change":

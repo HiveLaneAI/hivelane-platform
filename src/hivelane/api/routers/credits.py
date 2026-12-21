@@ -4,12 +4,10 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import Field, StrictFloat, StrictInt
 
 from hivelane.api.dependencies import AccountOwner, Credentials
-from hivelane.api.routers.admin import require_admin
+from hivelane.api.routers.admin import Admin, require_admin
 from hivelane.errors import DomainError
 from hivelane.models import Input, Username
 from hivelane.modules.commerce import turns
-from hivelane.modules.identity.service import Auth
-from hivelane.security import token_digest
 
 router = APIRouter(tags=["Credit policies"])
 
@@ -36,15 +34,12 @@ def history(request: Request, owner: AccountOwner):
         )
 
 
-@router.put("/admin/credits", dependencies=[Depends(require_admin)])
-def update(request: Request, owner: AccountOwner, credentials: Credentials, data: Pricing):
+@router.put("/admin/credits")
+def update(request: Request, admin: Admin, data: Pricing):
     with request.app.state.auth.database.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        principal = Auth.authenticate_digest(c, token_digest(credentials.credentials))
-        if principal != owner or principal.must_change_password or principal.kind != "owner":
-            raise DomainError(403, "Administrator sign-in required")
-        require_admin(request, principal)
-        return turns.change_policy(c, principal.username, **data.model_dump())
+        admin.check(c)
+        return turns.change_policy(c, admin.owner.username, **data.model_dump())
 
 
 class Deposit(Input):
@@ -54,16 +49,13 @@ class Deposit(Input):
     reference: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]{5,63}$")
 
 
-@router.post("/admin/credits/deposits", dependencies=[Depends(require_admin)])
-def preload(request: Request, owner: AccountOwner, credentials: Credentials, data: Deposit):
+@router.post("/admin/credits/deposits")
+def preload(request: Request, admin: Admin, credentials: Credentials, data: Deposit):
     if credentials.scheme != "session":
         raise DomainError(403, "Use the administrator’s browser session.")
-    if owner.account_id != data.operator_id:
+    if admin.owner.account_id != data.operator_id:
         raise DomainError(409, "Administrator changed. Reload before continuing.")
     with request.app.state.auth.database.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        current = Auth.authenticate_digest(c, token_digest(credentials.credentials))
-        if current != owner or current.must_change_password or current.kind != "owner":
-            raise DomainError(403, "Administrator sign-in required")
-        require_admin(request, current)
+        admin.check(c)
         return turns.deposit(c, **data.model_dump())
