@@ -151,6 +151,17 @@ def deposit(c, operator_id, username, credits, reference):
     return dict(id=identifier, username=username, credits=credits, reference=reference)
 
 
+def purchase(c, account_id, credits, reference):
+    """Post a verified sandbox receipt and publish the wallet change atomically."""
+    _writer(c)
+    c.execute(
+        """INSERT INTO credit_entries(account_id,source,kind,units,event_key)
+        VALUES (?,'purchased','creem_test',?,?)""",
+        (account_id, credits, "creem:" + reference),
+    )
+    _notify(c, account_id)
+
+
 def deposits(c):
     return [
         dict(row)
@@ -233,6 +244,25 @@ def activity(c, owner):
             "SELECT id,credits,created_at FROM credit_deposits WHERE account_id=?", (owner,)
         )
     ]
+    result.extend(
+        dict(
+            id=row["id"],
+            channel="creem",
+            side="preload",
+            task_id=None,
+            amount=row["credits"],
+            price=row["credits"],
+            title="Test Credit top-up",
+            peer="Creem",
+            status="completed",
+            updated_at=row["paid_at"],
+        )
+        for row in c.execute(
+            """SELECT id,credits,paid_at FROM creem_checkouts
+               WHERE account_id=? AND paid_at IS NOT NULL""",
+            (owner,),
+        )
+    )
     grant = c.execute(
         """SELECT g.id,g.created_at,p.signup_credits FROM credit_grants g
         JOIN credit_policies p ON p.version=g.policy WHERE g.account_id=?""",

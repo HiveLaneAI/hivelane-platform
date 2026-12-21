@@ -153,6 +153,48 @@ class Billing:
 
 
 @dataclass(frozen=True)
+class Creem:
+    """Local test-store credentials only. A pricing preview needs no secrets."""
+
+    test_enabled: bool = False
+    api_key: str = field(default="", repr=False)
+    webhook_secret: str = field(default="", repr=False)
+    starter: str = ""
+    standard: str = ""
+    plus: str = ""
+
+    def __post_init__(self):
+        if not self.test_enabled:
+            return
+        products = (self.starter, self.standard, self.plus)
+        if not (
+            self.test_enabled is True
+            and re.fullmatch(r"creem_test_[a-zA-Z0-9_-]{8,500}", self.api_key)
+            and re.fullmatch(r"[!-~]{16,512}", self.webhook_secret)
+            and self.webhook_secret != self.api_key
+            and len(set(products)) == 3
+            and all(re.fullmatch(r"prod_[a-zA-Z0-9_-]{1,100}", item) for item in products)
+        ):
+            raise ValueError("Provide complete, distinct Creem test-store settings")
+
+    @classmethod
+    def from_environment(cls):
+        def setting(name):
+            return os.environ.get("HIVELANE_CREEM_" + name, "").strip()
+
+        if setting("TEST_ENABLED") != "1":
+            return cls()
+        return cls(
+            test_enabled=True,
+            api_key=setting("API_KEY"),
+            webhook_secret=setting("WEBHOOK_SECRET"),
+            starter=setting("STARTER_PRODUCT_ID"),
+            standard=setting("STANDARD_PRODUCT_ID"),
+            plus=setting("PLUS_PRODUCT_ID"),
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     bot_config: Path | None = None
@@ -184,6 +226,7 @@ class Settings:
     mcp_event_key: str | None = field(default=None, repr=False)
 
     billing: Billing = field(default_factory=Billing)
+    creem: Creem = field(default_factory=Creem)
     hosted_fleet_url: str | None = None
     hosted_fleet_key: str | None = field(default=None, repr=False)
     hosted_model: str | None = None
@@ -217,6 +260,12 @@ class Settings:
                 check_event_callback(callback)
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
             raise ValueError("HIVELANE_EMAIL_AUTH_SECRET must be at least 32 characters")
+        if self.creem.test_enabled and urlsplit(self.site_origin or "").hostname not in {
+            "localhost",
+            "127.0.0.1",
+            "::1",
+        }:
+            raise ValueError("Creem test credits require an isolated loopback site origin")
         for name in (
             "site_origin",
             "mcp_public_url",
@@ -294,6 +343,7 @@ class Settings:
                 os.environ.get("HIVELANE_GOOGLE_PROFILE_CLIENT_SECRET") or None
             ),
             billing=Billing.from_environment(),
+            creem=Creem.from_environment(),
             hosted_fleet_url=os.environ.get("HIVELANE_HOSTED_FLEET_URL") or None,
             hosted_fleet_key=_fleet_key(),
             hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,
