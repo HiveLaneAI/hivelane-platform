@@ -316,6 +316,7 @@ tests = [
 name = "Specialist profiles and verified reviews respect discovery and service permissions"
 tests = [
   "specialists::test_only_settled_requesters_can_rate_a_specialist_once",
+  "specialists::test_review_order_is_shared_before_pagination",
   "specialists::test_specialist_profiles_follow_service_visibility",
   "specialists::test_mcp_and_web_share_specialist_discovery_and_scope",
 ]

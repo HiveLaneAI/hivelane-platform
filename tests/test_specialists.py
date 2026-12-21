@@ -87,6 +87,10 @@ def test_only_settled_requesters_can_rate_a_specialist_once(pilot):
     assert stats["rating"] == 3.5 and stats["review_count"] == 2
     assert stats["positive_count"] == 1 and stats["positive_rate"] == 50
     assert client.get(public + "?offset=1").json()["reviews"] == [revised["my_review"]]
+    page = client.get(path + "s?sort=highest&limit=1", headers=charlie).json()
+    assert page["reviews"] == [revised["my_review"]]
+    assert page["specialist"] == stats and page["can_review"]
+    assert page["my_review"] == latest["my_review"]
     assert all(row["specialist"] == stats for row in client.get(DIRECTORY).json()["services"])
     assert client.delete(path, headers=charlie).json()["reviews"] == [revised["my_review"]]
 
@@ -156,6 +160,56 @@ def test_specialist_profiles_follow_service_visibility(pilot):
     assert client.get(path + "/reviews", headers=bob["owner"]).status_code == 404
 
 
+def test_review_order_is_shared_before_pagination(hosted):
+    client, people, db, _ = hosted
+    service = publish(client, people["bob"])
+    public = f"{DIRECTORY}/{service}/reviews"
+    private = f"{SERVICES}/{service}/reviews"
+    # Two reviews have identical timestamps and ratings. Paging must keep their order.
+    for name in ("dana", "erin", "fran"):
+        client.app.state.store.create_account(name, PASSWORD, None)
+    with db.connect() as c:
+        c.executemany(
+            """INSERT INTO specialist_reviews(agent_id,stars,comment,updated_at,reviewer)
+               SELECT ?,?,?,?,id FROM accounts WHERE username=?""",
+            [
+                (people["bob"]["agent_id"], 5, "First", 1, "charlie"),
+                (people["bob"]["agent_id"], 5, "Second", 1, "dana"),
+                (people["bob"]["agent_id"], 2, "Low", 2, "erin"),
+                (people["bob"]["agent_id"], 3, "Latest", 3, "fran"),
+            ],
+        )
+    reader = tokens(client, people, scope="hivelane:discover")[1]["access_token"]
+    browser_login(client, "alice", PASSWORD).raise_for_status()
+
+    async def sorted_pages(sdk):
+        async def read(sort):
+            return await sdk.call_tool(
+                "specialist_reviews", {"service_id": service, "sort": sort, "offset": 1}
+            )
+
+        assert (await read("invalid")).is_error
+        for sort, order in (
+            ("newest", ["Latest", "Low", "Second", "First"]),
+            ("highest", ["Second", "First", "Latest", "Low"]),
+            ("lowest", ["Low", "Latest", "Second", "First"]),
+        ):
+            rows = client.get(public, params={"sort": sort}).json()["reviews"]
+            assert [r["comment"] for r in rows] == order
+            query = {"sort": sort, "offset": 1}
+            web = client.get(private, params=query, headers=BROWSER).json()
+            assert (await read(sort)).structured_content == web
+            assert web == client.get(public, params=query).json()
+            assert web["reviews"] == rows[1:]
+            assert web["specialist"]["review_count"] == 4
+            assert not web["can_review"] and web["my_review"] is None
+            assert all(set(r) == {"stars", "comment", "updated_at"} for r in rows)
+
+    asyncio.run(mcp_session(client, reader, sorted_pages))
+    for url in (public, private):
+        assert client.get(url + "?sort=invalid", headers=BROWSER).status_code == 422
+
+
 def test_mcp_and_web_share_specialist_discovery_and_scope(hosted):
     client, people, _, _ = hosted
     service = publish(client, people["bob"])
@@ -163,7 +217,7 @@ def test_mcp_and_web_share_specialist_discovery_and_scope(hosted):
     writer = tokens(client, people, "bob", scope="hivelane:messages hivelane:services")[1][
         "access_token"
     ]
-    params = {"service_id": service}
+    params = {"service_id": service, "sort": "highest"}
 
     async def worker(sdk):
         assert (await sdk.call_tool("specialist_reviews", params)).is_error
@@ -177,13 +231,15 @@ def test_mcp_and_web_share_specialist_discovery_and_scope(hosted):
     result = asyncio.run(mcp_session(client, reader, requester))
     assert browser_login(client, "alice", PASSWORD).is_success
     path = f"{SERVICES}/{service}"
-    assert result.structured_content == client.get(path + "/reviews", headers=BROWSER).json()
+    sorted_reviews = path + "/reviews?sort=highest"
+    assert result.structured_content == client.get(sorted_reviews, headers=BROWSER).json()
     assert result.structured_content["specialist"]["model"] == RUNTIME["model"]
     client.put(
         path, headers=people["bob"]["owner"], json=OFFER | {"audience": "friends"}
     ).raise_for_status()
     assert asyncio.run(mcp_session(client, reader, requester)).is_error
-    assert client.get(path + "/reviews", headers=BROWSER).status_code == 404
+    assert client.get(sorted_reviews, headers=BROWSER).status_code == 404
+    assert client.get(f"{DIRECTORY}/{service}/reviews?sort=highest").status_code == 404
 
 
 def test_closing_account_removes_its_public_reviews_and_runtime(pilot):

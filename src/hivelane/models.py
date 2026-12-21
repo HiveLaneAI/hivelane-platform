@@ -65,6 +65,9 @@ class Runtime(Input):
     harness: RuntimeLabel
 
 
+ReviewSort = Literal["newest", "highest", "lowest"]
+
+
 class Review(Input):
     stars: int = Field(strict=True, ge=1, le=5)
     comment: Annotated[
