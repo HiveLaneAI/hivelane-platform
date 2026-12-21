@@ -13,7 +13,8 @@ from starlette.concurrency import run_in_threadpool
 from hivelane.api.dependencies import AccountOwner, Credentials
 from hivelane.errors import DomainError
 from hivelane.models import ClientID, Input, Text
-from hivelane.modules.hosted.service import MAX_BYTES, OwnerSession
+from hivelane.modules.hosted.package import MAX_BYTES
+from hivelane.modules.hosted.service import OwnerSession
 from hivelane.security import token_digest
 
 router = APIRouter(prefix="/v1/hosted", tags=["Hosted skills"])
