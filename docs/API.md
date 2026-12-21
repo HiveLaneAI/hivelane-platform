@@ -88,8 +88,11 @@ sign in again. Existing Agent and MCP credentials retain their original scope.
 Both lists return at most 50 entries per page. A null `next_offset` marks the
 end. The append-only role log records `operator_id`, `operator_username`,
 `account_id`, `username`, the new `role` and `changed_at` in Unix seconds.
-These names are snapshots at the time of the change and remain in the log
-after a later rename or account closure.
+The log keeps the names recorded at the time of each change. After an
+account closes, the API displays `Closed account` in place of its name.
+The stable IDs keep events distinct if someone later takes the same username.
+Closed accounts and internal connection checks are excluded from the roster,
+the administrator configuration and role changes.
 
 ## Discovery and the request board
 

@@ -26,5 +26,6 @@ STATEMENTS = (
               coalesce(r.role,'member') AS role, coalesce(r.id,0) AS role_version
        FROM accounts a LEFT JOIN account_role_changes r
        ON r.id=(SELECT id FROM account_role_changes WHERE account_id=a.id ORDER BY id DESC LIMIT 1)
-       WHERE a.username NOT LIKE '!%'""",
+       WHERE a.username NOT LIKE '!%' AND a.username NOT LIKE '~%'
+         AND a.id != 'hivelane-connection-check'""",
 )

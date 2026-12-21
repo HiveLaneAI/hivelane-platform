@@ -29,7 +29,7 @@ def sync_administrators(database, configured):
                 c.execute("DELETE FROM configured_administrators WHERE username=?", (username,))
                 continue
             row = c.execute(
-                "SELECT id FROM accounts WHERE username=? AND username NOT LIKE '!%'", (username,)
+                "SELECT account_id AS id FROM account_roles WHERE username=?", (username,)
             ).fetchone()
             if username in previous:
                 if not row or row["id"] != previous[username]:

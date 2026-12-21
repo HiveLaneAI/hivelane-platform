@@ -320,4 +320,6 @@ tests = [
   "account_roles::test_configured_administrator_cannot_be_replaced_by_name",
   "account_roles::test_select_agent_cannot_replace_an_owner_token_during_promotion",
   "mcp_account_roles::test_hosted_oauth_has_no_administrator_authority",
+  "account_roles::test_closed_member_is_excluded_from_roles_and_stale_grants",
+  "account_roles::test_startup_and_grants_only_consider_live_owner_accounts",
 ]

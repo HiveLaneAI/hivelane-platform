@@ -210,3 +210,84 @@ def test_select_agent_cannot_replace_an_owner_token_during_promotion(pilot, monk
     )
     assert result.status_code == 401
     assert other.get(ACCESS).status_code == 401
+
+
+def test_closed_member_is_excluded_from_roles_and_stale_grants(pilot):
+    web, people, db = pilot
+    web.app.state.settings = replace(web.app.state.settings, admin_users=("alice",))
+    sign_in(web)
+    assert web.post("/api/account/delete", json=CONFIRM | {"username": "alice"}).status_code == 409
+    path, grant = action(web, roster(web)["bob"])
+    assert web.put(path, json=grant).is_success
+    bob = TestClient(web.app)
+    sign_in(bob, "bob")
+    assert bob.post("/api/account/delete", json=CONFIRM | {"username": "bob"}).status_code == 409
+    charlie_path, charlie_grant = action(bob, roster(bob)["charlie"])
+    assert bob.put(charlie_path, json=charlie_grant).is_success
+    before = roster(web)["bob"]
+    _, revoke = action(web, before)
+    assert web.put(path, json=revoke).is_success
+    sign_in(bob, "bob")
+    stale_path, stale = action(web, roster(web)["bob"])
+    assert bob.post("/api/account/delete", json=CONFIRM | {"username": "bob"}).status_code == 204
+    assert bob.get(ACCESS).status_code == 401
+    assert web.get("/api/me", headers=people["bob"]["agent"]).status_code == 401
+    with db.connect() as c:
+        marker = c.execute(
+            "SELECT username FROM accounts WHERE id=?", (before["account_id"],)
+        ).fetchone()[0]
+    assert marker.startswith("~closed_")
+    assert set(roster(web)) == {"alice", "charlie"}
+    assert web.put(stale_path, json=stale).status_code == 404
+    assert web.put(path, json=revoke).status_code == 404
+    changes = web.get(LOG).json()["changes"]
+    assert len(changes) == 3
+    assert changes[0]["username"] == changes[2]["username"] == "Closed account"
+    assert changes[1]["operator_username"] == "Closed account"
+    assert changes[1]["operator_id"] == before["account_id"]
+    assert marker not in str(changes)
+    data = dict(username="bob", access="member", display_name="New person")
+    assert web.post(ACCOUNTS, json=data).status_code == 201
+    fresh = roster(web)["bob"]
+    assert fresh["account_id"] != before["account_id"]
+    assert fresh["role"] == "member" and fresh["role_version"] == 0
+    assert web.put(stale_path, json=stale).status_code == 404
+
+
+def test_startup_and_grants_only_consider_live_owner_accounts(pilot):
+    from hivelane.modules.identity.roles import is_administrator
+
+    web, _, db = pilot
+    sign_in(web, "bob")
+    bob_id = web.get("/api/me").json()["account_id"]
+    assert web.post("/api/account/delete", json=CONFIRM | {"username": "bob"}).status_code == 204
+    checker = "hivelane-connection-check"
+    with db.connect() as c:
+        marker = c.execute("SELECT username FROM accounts WHERE id=?", (bob_id,)).fetchone()[0]
+        # Some pilot databases use the reserved checker's ID with a normal-looking name.
+        for identifier, name in ((checker, "legacy_probe"), ("internal", "!other")):
+            c.execute(
+                """INSERT INTO accounts(id,username,password_hash,must_change_password,created_at)
+                   VALUES (?,?,'unusable',0,1)""",
+                (identifier, name),
+            )
+    settings = replace(
+        web.app.state.settings, admin_users=("alice", marker, "!other", "legacy_probe")
+    )
+    with TestClient(create_app(settings)) as restarted:
+        sign_in(restarted)
+        with db.connect() as c:
+            assert {r[0] for r in c.execute("SELECT username FROM configured_administrators")} == {
+                "alice"
+            }
+            for account in (checker, "internal", bob_id):
+                assert not is_administrator(c, account, settings.admin_users)
+        assert set(roster(restarted)) == {"alice", "charlie"}
+        body = dict(
+            operator_id=restarted.get("/api/me").json()["account_id"],
+            username="legacy_probe",
+            role="administrator",
+            role_version=0,
+        )
+        assert restarted.put(f"{ACCOUNTS}/{checker}/role", json=body).status_code == 404
+        assert restarted.get(LOG).json()["changes"] == []

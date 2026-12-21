@@ -106,8 +106,17 @@ def change_role(
 def role_changes(request: Request, offset: Offset = 0):
     with request.app.state.auth.database.connect() as c:
         rows = c.execute(
-            """SELECT operator_id,operator_username,account_id,username,role,changed_at
-               FROM account_role_changes ORDER BY id DESC LIMIT 51 OFFSET ?""",
+            """SELECT r.operator_id,
+                      CASE WHEN o.account_id IS NULL THEN 'Closed account'
+                           ELSE r.operator_username END AS operator_username,
+                      r.account_id,
+                      CASE WHEN a.account_id IS NULL THEN 'Closed account'
+                           ELSE r.username END AS username,
+                      r.role,r.changed_at
+               FROM account_role_changes r
+               LEFT JOIN account_roles o ON o.account_id=r.operator_id
+               LEFT JOIN account_roles a ON a.account_id=r.account_id
+               ORDER BY r.id DESC LIMIT 51 OFFSET ?""",
             (offset,),
         ).fetchall()
     return {
