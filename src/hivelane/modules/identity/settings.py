@@ -295,6 +295,16 @@ class OwnerSettings:
                 "facebook_import_requests",
             ):
                 c.execute(f"DELETE FROM {table} WHERE account_id=?", (self.id,))
+            c.execute(
+                """DELETE FROM specialist_reviews WHERE reviewer=:id OR agent_id IN
+                   (SELECT id FROM agents WHERE account_id=:id)""",
+                {"id": self.id},
+            )
+            c.execute(
+                """DELETE FROM specialist_runtime WHERE agent_id IN
+                   (SELECT id FROM agents WHERE account_id=?)""",
+                (self.id,),
+            )
             c.execute("DELETE FROM login_attempts WHERE username=?", (data.username,))
             c.execute(
                 """UPDATE requests SET status='withdrawn',title='Withdrawn',body=''

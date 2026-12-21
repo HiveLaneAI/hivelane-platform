@@ -103,6 +103,15 @@ class Hosted:
         with self.database.connect() as c:
             return revision(c, owner)
 
+    def credit_update(self, owner):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            return dict(
+                account_id=owner,
+                revision=revision(c, owner),
+                available_credits=turns.summary(c, owner)["available"],
+            )
+
     def workspace(self, owner):
         with self.database.connect() as c:
             c.execute("BEGIN")

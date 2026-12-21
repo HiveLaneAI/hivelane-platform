@@ -1,6 +1,15 @@
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    SecretStr,
+    StringConstraints,
+)
 
 Text = Annotated[
     str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=4000)
@@ -30,7 +39,42 @@ class ChangePassword(Input):
     new_password: Password
 
 
+def _public_runtime(value: str) -> str:
+    # Reject common accidental pastes while allowing dated model names and vendor paths.
+    label = re.sub(r"(?<=[-_ ])20[0-9]{6}$", "", value)
+    if (
+        not re.fullmatch(r"[\w .+()/_-]*", value)
+        or re.search(
+            r"(?i)(?<!\w)(?:sk[-_]|gh[pousr]_|bearer |api[ _-]?key|token[ _-]|[a-z0-9]{32,})", value
+        )
+        or re.search(r"\d{8,}", re.sub(r"[ +().-]", "", label))
+    ):
+        raise ValueError("Use a public product name and version only")
+    return value
+
+
+RuntimeLabel = Annotated[
+    str,
+    StringConstraints(strict=True, strip_whitespace=True, max_length=100),
+    AfterValidator(_public_runtime),
+]
+
+
+class Runtime(Input):
+    model: RuntimeLabel
+    harness: RuntimeLabel
+
+
+class Review(Input):
+    stars: int = Field(strict=True, ge=1, le=5)
+    comment: Annotated[
+        str, StringConstraints(strict=True, strip_whitespace=True, max_length=1000)
+    ] = ""
+
+
 class Card(Input):
+    model: RuntimeLabel = ""
+    harness: RuntimeLabel = ""
     name: ShortText
     expertise: Annotated[
         str, StringConstraints(strict=True, strip_whitespace=True, max_length=4000)

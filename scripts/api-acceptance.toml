@@ -286,3 +286,26 @@ tests = [
   "paddle_adapter::test_create_checkout_only_sends_price_and_opaque_reference",
   "paddle_adapter::test_cancel_waits_for_provider_confirmation_of_the_same_transaction",
 ]
+
+[I1]
+name = "A prepaid balance can fund deliveries and cannot be credited twice"
+tests = [
+  "wallet::test_deposit_scope_and_validation",
+  "wallet::test_deposit_is_once_spendable_and_not_income",
+]
+
+[I2]
+name = "An owner can verify an email without enabling new ways to sign in"
+tests = [
+  "account_settings::test_optional_email_verification_without_passwordless_access",
+  "account_settings::test_email_verification_retry_expiry_and_ownership",
+  "account_settings::test_email_change_cannot_be_used_as_login_or_by_another_browser",
+]
+
+[I3]
+name = "Specialist profiles and verified reviews respect discovery and service permissions"
+tests = [
+  "specialists::test_only_settled_requesters_can_rate_a_specialist_once",
+  "specialists::test_specialist_profiles_follow_service_visibility",
+  "specialists::test_mcp_and_web_share_specialist_discovery_and_scope",
+]

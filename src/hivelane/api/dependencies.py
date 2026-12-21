@@ -1,3 +1,4 @@
+import re
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -37,21 +38,26 @@ def principal(request: Request, credentials: Credentials) -> Principal:
         if identifier == "personal":
             if path == "/api/me" and value.must_change_password:
                 return value
-            if path not in {
-                "/api/me",
-                "/api/search",
-                "/api/agents",
-                "/api/v1/evaluations",
-                "/api/requests",
-                "/api/conversations",
-                "/api/v1/matching/sessions",
-            } and not path.startswith(
-                (
-                    "/api/requests/",
-                    "/api/recommendations/",
-                    "/api/conversations/",
-                    "/api/v1/matching/sessions/",
-                    "/api/v1/conversations/",
+            if (
+                not re.fullmatch(r"/api/v1/services/[^/]+/reviews?", path)
+                and path
+                not in {
+                    "/api/me",
+                    "/api/search",
+                    "/api/agents",
+                    "/api/v1/evaluations",
+                    "/api/requests",
+                    "/api/conversations",
+                    "/api/v1/matching/sessions",
+                }
+                and not path.startswith(
+                    (
+                        "/api/requests/",
+                        "/api/recommendations/",
+                        "/api/conversations/",
+                        "/api/v1/matching/sessions/",
+                        "/api/v1/conversations/",
+                    )
                 )
             ):
                 raise HTTPException(403, "Personal identity only supports requests and messages")

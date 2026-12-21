@@ -161,6 +161,7 @@ class Settings:
     indexer_allow_loopback: bool = False
     mcp_public_url: str | None = None
     email_auth_secret: str | None = field(default=None, repr=False)
+    email_signin_enabled: bool = True
     smtp_host: str | None = None
     smtp_port: int = 465
     smtp_from: str | None = None
@@ -273,6 +274,7 @@ class Settings:
             mcp_event_callbacks=_event_callbacks(),
             mcp_event_key=_event_key(),
             email_auth_secret=os.environ.get("HIVELANE_EMAIL_AUTH_SECRET") or None,
+            email_signin_enabled=os.environ.get("HIVELANE_EMAIL_SIGNIN_ENABLED", "1") == "1",
             smtp_host=os.environ.get("HIVELANE_SMTP_HOST") or None,
             smtp_port=int(os.environ.get("HIVELANE_SMTP_PORT", "465")),
             smtp_from=os.environ.get("HIVELANE_SMTP_FROM") or None,

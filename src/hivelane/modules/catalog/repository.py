@@ -2,6 +2,7 @@ import json
 
 from hivelane.db import Database
 from hivelane.modules.catalog.access import visible_services
+from hivelane.modules.catalog.specialists import annotate
 
 DIRECTORY_VISIBLE = (
     "agents.id NOT IN (SELECT agent_id FROM paused_agents) AND "
@@ -35,19 +36,25 @@ class CatalogRepository:
 
     def owned_agents(self, account_id):
         with self.database.connect() as c:
-            return [
-                card_dict(row)
-                for row in c.execute(
-                    "SELECT * FROM agents WHERE account_id=? "
-                    "AND id NOT IN (SELECT actor_id FROM web_identities) ORDER BY id",
-                    (account_id,),
-                )
-            ]
+            c.execute("BEGIN")
+            return annotate(
+                c,
+                [
+                    card_dict(row)
+                    for row in c.execute(
+                        "SELECT * FROM agents WHERE account_id=? "
+                        "AND id NOT IN (SELECT actor_id FROM web_identities) ORDER BY id",
+                        (account_id,),
+                    )
+                ],
+                "id",
+            )
 
     def directory(self):
         # Migrated profiles were never explicitly published as services.
         # Keep the public projection independent of owner and matching fields.
         with self.database.connect() as c:
+            c.execute("BEGIN")
             rows = c.execute(
                 "SELECT s.id,s.name,s.description,s.tags,s.response_seconds,"
                 "s.agent_id,a.name AS agent_name FROM services s "
@@ -57,7 +64,7 @@ class CatalogRepository:
                 "AND COALESCE(r.audience,'everyone')='everyone' "
                 "AND a.id NOT IN (SELECT agent_id FROM paused_agents) ORDER BY s.id"
             )
-            return [{**dict(row), "tags": json.loads(row["tags"])} for row in rows]
+            return annotate(c, [{**dict(row), "tags": json.loads(row["tags"])} for row in rows])
 
     def services(self, agent_id=None, *, owner_id=None):
         with self.database.connect() as c:
@@ -84,7 +91,7 @@ class CatalogRepository:
                     item.pop("concurrent")
                 item["paused"] = bool(item["paused"])
                 result.append(item)
-            return result
+            return annotate(c, result)
 
     def matching_catalog(self, exclude_agent_id, *, viewer_id=None):
         with self.database.connect() as c:

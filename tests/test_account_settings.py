@@ -317,3 +317,109 @@ def test_closure_requires_live_owner_confirmation_and_rolls_back_on_storage_erro
     assert client.get("/api/me", headers=people["alice"]["agent"]).is_success
     with db.connect() as c:
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_optional_email_verification_without_passwordless_access(pilot, monkeypatch):
+    """Checking a mailbox must not turn on an alternative login method."""
+    from hivelane.config import Settings
+
+    client, people, _ = pilot
+    sign_in(client)
+    access = client.app.state.email_access
+    request = CONFIRM | {"email": "Owner@Example.invalid"}
+    start, verify = "/api/account/email/start", "/api/account/email/verify"
+    assert not client.get(SETTINGS).json()["email_verified"]
+    monkeypatch.setenv("HIVELANE_EMAIL_SIGNIN_ENABLED", "0")
+    config = replace(
+        access.settings,
+        smtp_host="fixture.invalid",
+        smtp_from="mail@fixture.invalid",
+        email_auth_secret="synthetic-fixture-email-authentication-secret",
+        email_signin_enabled=Settings.from_environment().email_signin_enabled,
+    )
+    monkeypatch.setattr(access, "settings", config)
+    mail = {}
+    monkeypatch.setattr(access, "send_code", lambda email, code: mail.update({email: code}))
+    flags = client.get(SETTINGS).json()
+    assert flags["email_enabled"] and not flags["email_signin_enabled"]
+    assert not client.get("/api/auth/email").json()["enabled"]
+    assert client.post(start, json={"email": request["email"]}).status_code == 403
+    for role in ("owner", "agent"):
+        assert client.post(start, headers=people["alice"][role], json=request).status_code == 403
+    assert not mail
+    response = client.post(start, json=request)
+    assert response.is_success and set(response.json()) == {"challenge_id"}
+    assert client.get(SETTINGS).json()["email"] is None
+    proof = response.json() | {"code": mail["owner@example.invalid"]}
+    assert client.post("/api/auth/email/verify", json=proof).status_code == 503
+    assert client.post(verify, json=proof).status_code == 204
+    assert client.post(verify, json=proof).status_code == 400
+    verified = client.get(SETTINGS).json()
+    assert verified["email_verified"] and verified["email"] == "owner@example.invalid"
+    assert not verified["discoverable"]
+    assert client.post(start, json=request).status_code == 409
+    assert client.post("/api/account/email/remove", json=CONFIRM).status_code == 204
+    assert not client.get(SETTINGS).json()["email_verified"]
+    for purpose in ("login", "register"):
+        result = client.post(
+            "/api/auth/email/start", json={"email": "other@example.invalid", "purpose": purpose}
+        )
+        assert result.status_code == 503
+    assert (
+        client.post(
+            "/api/auth/register",
+            json={"registration_token": "a" * 43, "username": "extra", "display_name": "Extra"},
+        ).status_code
+        == 503
+    )
+    assert len(mail) == 1
+
+
+def test_email_verification_retry_expiry_and_ownership(pilot, monkeypatch):
+    client, _, db = pilot
+    sign_in(client)
+    access = client.app.state.email_access
+    monkeypatch.setattr(
+        access,
+        "settings",
+        replace(
+            access.settings,
+            smtp_host="fixture.invalid",
+            smtp_from="mail@fixture.invalid",
+            email_auth_secret="synthetic-fixture-email-authentication-secret",
+        ),
+    )
+    mail = {}
+    monkeypatch.setattr(access, "send_code", lambda email, code: mail.update({email: code}))
+    start, verify = "/api/account/email/start", "/api/account/email/verify"
+    email = "someone@example.invalid"
+
+    def new_code():
+        response = client.post(start, json=CONFIRM | {"email": email})
+        response.raise_for_status()
+        return response.json() | {"code": mail[email]}
+
+    proof = new_code()
+    assert client.post(start, json=CONFIRM | {"email": email.upper()}).status_code == 429
+    with db.connect() as c:
+        c.execute("UPDATE email_challenges SET created_at=created_at-46")
+    second = new_code()
+    assert client.post(verify, json=proof).status_code == 400
+    with db.connect() as c:
+        c.execute("UPDATE email_challenges SET created_at=created_at-600, expires_at=0")
+    assert client.post(verify, json=second).status_code == 400
+    proof = new_code()
+    wrong = "123456" if proof["code"] != "123456" else "000000"
+    for _ in range(5):
+        assert client.post(verify, json=proof | {"code": wrong}).status_code == 400
+    assert client.post(verify, json=proof).status_code == 400
+    assert client.get(SETTINGS).json()["email"] is None
+    with db.connect() as c:
+        c.execute("UPDATE email_challenges SET created_at=created_at-46")
+    assert client.post(verify, json=new_code()).status_code == 204
+    sign_in(client, "bob")
+    duplicate = new_code()
+    assert client.post(verify, json=duplicate).status_code == 409
+    assert client.get(SETTINGS).json()["email"] is None
+    sign_in(client)
+    assert client.get(SETTINGS).json()["email"] == email

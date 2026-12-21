@@ -34,8 +34,14 @@ class EmailAccess:
             self.settings.email_auth_secret and self.settings.smtp_host and self.settings.smtp_from
         )
 
-    def require_enabled(self):
+    @property
+    def signin_enabled(self):
+        return self.enabled and self.settings.email_signin_enabled
+
+    def require_enabled(self, *, verification=False):
         if not self.enabled:
+            raise DomainError(503, "Email verification is unavailable on this server.")
+        if not verification and not self.signin_enabled:
             raise DomainError(503, "Email sign-in and registration are unavailable on this server.")
 
     def signature(self, value):
@@ -60,7 +66,7 @@ class EmailAccess:
             client.send_message(message)
 
     def start(self, email, purpose, client):
-        self.require_enabled()
+        self.require_enabled(verification=purpose.startswith("change:"))
         email = normalize_email(email)
         now = time.time()
         identifier = secrets.token_urlsafe(24)
@@ -109,7 +115,7 @@ class EmailAccess:
 
     def verify(self, identifier, code, *, settings_owner=None):
         purpose = settings_owner.challenge if settings_owner else None
-        self.require_enabled()
+        self.require_enabled(verification=settings_owner is not None)
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(

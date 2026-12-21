@@ -128,8 +128,9 @@ async def events(request: Request, owner: Owner, credentials: Credentials):
                 return
             revision = await run_in_threadpool(request.app.state.hosted.revision, owner)
             if revision != last:
-                last = revision
-                payload = json.dumps({"account_id": owner, "revision": revision})
+                latest = await run_in_threadpool(request.app.state.hosted.credit_update, owner)
+                last = latest["revision"]
+                payload = json.dumps(latest)
                 yield f"data: {payload}\n\n"
             if time.monotonic() - heartbeat > 15:
                 heartbeat = time.monotonic()

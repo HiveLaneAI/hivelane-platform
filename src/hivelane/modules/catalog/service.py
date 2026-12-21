@@ -5,6 +5,7 @@ from uuid import uuid4
 from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.models import Card
+from hivelane.modules.catalog import specialists
 from hivelane.modules.catalog.repository import CatalogRepository
 from hivelane.modules.catalog.repository import card_dict as card_dict
 from hivelane.modules.commerce import turns
@@ -17,8 +18,9 @@ class Catalog:
 
     def update_card(self, agent_id: str, card: Card) -> dict:
         with self.database.connect() as connection:
-            connection.execute(
-                "UPDATE agents SET name=?,expertise=?,tags=?,sources=? WHERE id=?",
+            connection.execute("BEGIN IMMEDIATE")
+            updated = connection.execute(
+                "UPDATE agents SET name=?,expertise=?,tags=?,sources=? WHERE id=? AND active=1",
                 (
                     card.name,
                     card.expertise,
@@ -27,6 +29,9 @@ class Catalog:
                     agent_id,
                 ),
             )
+            if not updated.rowcount:
+                raise DomainError(404, "Agent not found")
+            specialists.update_runtime(connection, agent_id, card)
             return card_dict(
                 connection.execute(
                     "SELECT id,name,expertise,tags,sources FROM agents WHERE id=?",
