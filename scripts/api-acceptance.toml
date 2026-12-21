@@ -290,6 +290,16 @@ tests = [
 [I1]
 name = "A prepaid balance can fund deliveries and cannot be credited twice"
 tests = [
+  "creem::test_closed_by_default",
+  "creem::test_documented_minimal_checkout_and_optional_fields",
+  "creem::test_forbid_live_keys_missing_config_or_live_instance",
+  "creem::test_owner_and_quote_pinned_across_retries",
+  "creem::test_all_packs_deliver_once_to_original_owner",
+  "creem::test_no_credit_for_spoofed_incomplete_or_mismatched_receipts",
+  "creem::test_duplicate_provider_identifiers_do_not_credit_another_order",
+  "creem::test_bad_catalog_and_non_test_redirects_fail_closed",
+  "creem::test_receipt_atomicity_and_parallel_replay",
+  "creem::test_switching_off_rejects_even_previously_signed_events",
   "wallet::test_deposit_scope_and_validation",
   "wallet::test_deposit_is_once_spendable_and_not_income",
 ]

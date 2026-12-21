@@ -14,6 +14,7 @@ from hivelane.api.routers import (
     messaging,
     orders,
     platform,
+    topups,
 )
 
 agent_router = APIRouter(prefix="/api")
@@ -36,5 +37,6 @@ for domain in (
     credits,
     admin,
     orders,
+    topups,
 ):
     router.include_router(domain.router, prefix="/api")

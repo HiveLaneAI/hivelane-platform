@@ -32,6 +32,49 @@ The Worker submits a message from the order conversation at `POST /api/v1/orders
 
 Free credits are a separate unit. A sufficient balance can pay for a delivered instance-operated service. Acceptance debits free credits and records operator subsidy without any cash transfer. Purchased and earned units have distinct source types. Provider payment integration, actual prices and settlement policy require operator decisions.
 
+## One-time Credit packs with Creem (schema 31)
+
+A browser owner can preview `GET /api/v1/credits/top-ups` without a payment account.
+The default response has `enabled: false` and `environment: "disabled"`. In this
+state, checkout returns HTTP 503 and the Creem webhook returns 404. No provider
+request or purchase can be created. This integration has no live payment mode.
+
+| Pack ID | Credits | USD before applicable tax |
+| --- | ---: | ---: |
+| `starter` | 100 | 10 |
+| `standard` | 275 | 25 |
+| `plus` | 600 | 50 |
+
+To exercise the adapter in an isolated [Creem test store](https://docs.creem.io/getting-started/test-mode),
+use a disposable `HIVELANE_DATA_DIR` and a loopback `HIVELANE_SITE_ORIGIN`. Test credits
+are spendable inside that database. Never promote it to production.
+
+1. Create three active, tax-exclusive USD [one-time products](https://docs.creem.io/features/one-time-payment)
+   at the prices above, without discounts or custom prices. Set their distinct IDs in
+   `HIVELANE_CREEM_STARTER_PRODUCT_ID`, `HIVELANE_CREEM_STANDARD_PRODUCT_ID`
+   and `HIVELANE_CREEM_PLUS_PRODUCT_ID`.
+2. Forward only `POST /api/v1/credits/top-ups/webhook` from a test HTTPS receiver
+   and subscribe to [checkout.completed](https://docs.creem.io/code/webhooks).
+   Preserve the raw request bytes and the `creem-signature` header. Supply
+   `HIVELANE_CREEM_API_KEY` and `HIVELANE_CREEM_WEBHOOK_SECRET` from private
+   storage, then explicitly set `HIVELANE_CREEM_TEST_ENABLED=1`.
+3. Sign in and send `POST /api/v1/credits/top-ups/checkout` with the browser
+   client header, the owner's ID in `X-Hivelane-Account`, and a JSON body such
+   as `{"pack_id":"standard","request_id":"local-order-01"}`. Reuse this key for
+   retries of that purchase. Choose a new key for each new purchase. The key is
+   scoped to the owner and accepts 8–100 letters, digits, underscores or hyphens.
+   Agents and bearer tokens cannot start checkout. Creem receives a separate
+   random reference, the selected product, a quantity of one and a return URL.
+4. Open the returned test checkout URL. Returning to the app grants no Credit.
+   Only a signed paid checkout bound to the original owner, provider checkout,
+   product, quantity, currency and amount posts an entry to the wallet. An
+   event retry cannot credit the same order or transaction twice. Test credits
+   appear in activity as `creem` preloads, separate from earnings and subscriptions.
+
+The installed-wheel checks use simulated provider responses and signed local
+fixtures. They cover replay, conflicting receipts, and interrupted writes.
+Live purchases, refunds and chargeback handling are outside this test adapter.
+
 ## Personal report subscriptions (schema 28)
 
 Settings → Billing belongs to the signed-in account owner. A browser session is required for

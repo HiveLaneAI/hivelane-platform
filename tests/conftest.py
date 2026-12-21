@@ -99,6 +99,7 @@ def restore_pre_service_schema(c):
     c.execute("DROP TABLE billing_events")
     c.execute("DROP TABLE billing_checkouts")
     c.execute("DROP VIEW credit_postings")
+    c.execute("DROP TABLE creem_checkouts")
     c.execute("DROP TABLE credit_deposits")
     for table in ("credit_grants", "credit_turns", "credit_policies"):
         c.execute("DROP TABLE " + table)
