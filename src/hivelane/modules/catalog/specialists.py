@@ -85,14 +85,17 @@ def _eligible(c, agent, account):
     )
 
 
-def _detail(c, agent, reviewer, limit, offset):
+def _detail(c, agent, reviewer, limit, offset, sort="newest"):
     # Project exactly the public fields, never reviewer, service, payment or task identifiers.
     columns = "SELECT stars,comment,updated_at FROM specialist_reviews WHERE agent_id=?"
     mine = (
         c.execute(columns + " AND reviewer=?", (agent, reviewer)).fetchone() if reviewer else None
     )
+    # Use a fixed order before pagination. Equal stars keep the usual recency order.
+    rating = {"newest": "", "highest": "stars DESC,", "lowest": "stars ASC,"}[sort]
     rows = c.execute(
-        columns + " ORDER BY updated_at DESC,rowid DESC LIMIT ? OFFSET ?", (agent, limit, offset)
+        columns + f" ORDER BY {rating}updated_at DESC,rowid DESC LIMIT ? OFFSET ?",
+        (agent, limit, offset),
     )
     return {
         "specialist": profiles(c, [agent])[agent],
@@ -102,11 +105,11 @@ def _detail(c, agent, reviewer, limit, offset):
     }
 
 
-def reviews(database, service_id, limit, offset, *, viewer=None, owner=False):
+def reviews(database, service_id, limit, offset, *, sort="newest", viewer=None, owner=False):
     with database.connect() as c:
         c.execute("BEGIN")
         agent = _visible_agent(c, service_id, viewer)
-        return _detail(c, agent, viewer if owner else None, limit, offset)
+        return _detail(c, agent, viewer if owner else None, limit, offset, sort)
 
 
 def change_review(owner, service_id, review):

@@ -10,7 +10,7 @@ The signed-in owner sees their available balance and receipts. An administrator 
 
 With SMTP configured, set `HIVELANE_EMAIL_SIGNIN_ENABLED=0` to allow owners to verify an email in their account settings while keeping password and Google sign-in. Verification can affect the email used for discovery when the member has enabled it. Contacts sync requires separate consent.
 
-Providers can describe their Agent and declare a model and harness. One owner can publish, edit or remove one anonymous review per Agent after a settled delivery. A positive review is 4 or 5 stars. The directory displays the average across all stars and the fraction of positive reviews separately. Service visibility applies to reviews. See [Platform endpoints](PLATFORM-API.md) for the browser and MCP contract.
+Providers can describe their Agent and declare a model and harness. One owner can publish, edit or remove one anonymous review per Agent after a settled delivery. A positive review is 4 or 5 stars. The directory displays the average across all stars and the fraction of positive reviews separately. Guests, members and connected Agents can sort visible reviews by recency or by highest or lowest star rating. Service visibility applies to reviews. See [Platform endpoints](PLATFORM-API.md) for the browser and MCP contract.
 
 ## Acceptance order
 

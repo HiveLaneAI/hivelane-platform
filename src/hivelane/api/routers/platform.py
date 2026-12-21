@@ -24,7 +24,7 @@ from hivelane.contracts.data_v1 import (
 )
 from hivelane.contracts.indexer_v1 import EngineCreate, EngineVersion, MatchStart, MatchTurn
 from hivelane.errors import DomainError
-from hivelane.models import Input, NewConversation, Review, Runtime, ShortText, Username
+from hivelane.models import Input, NewConversation, Review, ReviewSort, Runtime, ShortText, Username
 from hivelane.modules.catalog import specialists
 
 router = APIRouter(prefix="/v1")
@@ -119,10 +119,17 @@ def directory_services(request: Request, response: Response):
 
 @router.get("/directory/services/{service_id}/reviews")
 def public_reviews(
-    service_id: str, request: Request, response: Response, limit: Limit = 20, offset: Offset = 0
+    service_id: str,
+    request: Request,
+    response: Response,
+    limit: Limit = 20,
+    offset: Offset = 0,
+    sort: ReviewSort = "newest",
 ):
     response.headers["Cache-Control"] = "no-store"
-    return specialists.reviews(request.app.state.catalog.database, service_id, limit, offset)
+    return specialists.reviews(
+        request.app.state.catalog.database, service_id, limit, offset, sort=sort
+    )
 
 
 def _review_account(request, account):
@@ -139,6 +146,7 @@ def specialist_reviews(
     value: SignedIn,
     limit: Limit = 20,
     offset: Offset = 0,
+    sort: ReviewSort = "newest",
 ):
     response.headers["Cache-Control"] = "no-store"
     _review_account(request, value.account_id)
@@ -147,6 +155,7 @@ def specialist_reviews(
         service_id,
         limit,
         offset,
+        sort=sort,
         viewer=value.account_id,
         owner=getattr(request.state, "owner_session", False),
     )

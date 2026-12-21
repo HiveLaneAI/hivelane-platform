@@ -39,9 +39,12 @@ Both rating and positive rate are null until the first review.
 
 - Guests can read `GET /api/v1/directory/services/{id}/reviews` for public listings.
   Signed-in callers use `GET /api/v1/services/{id}/reviews` for visible listings.
-  The MCP tool `specialist_reviews` requires `hivelane:discover`. Reviews show the latest
-  20 entries by default. Use `offset` to paginate. Only the owner's browser receives
-  its own eligibility and review under `can_review` and `my_review`.
+  The MCP tool `specialist_reviews` requires `hivelane:discover`. All three default
+  to the latest 20 reviews. Set `sort` to `newest` (default), `highest` or `lowest`.
+  Star ratings are sorted across all pages, with the most recently updated review
+  first for equal ratings. Keep the same sort when paging with `offset`. Only the
+  owner's browser receives its own eligibility and review under `can_review` and
+  `my_review`.
 - Use a browser session with `X-Hivelane-Client: browser` and `X-Hivelane-Account` set
   to the signed-in account ID. Send `PUT /api/v1/services/{id}/review` with `stars`
   (integer 1–5) and an optional plain-text `comment` (up to 1,000 characters).
