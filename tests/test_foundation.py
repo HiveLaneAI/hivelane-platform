@@ -1,6 +1,7 @@
 import sqlite3
 from contextlib import closing
 
+import pytest
 from fastapi.testclient import TestClient
 
 from hivelane.config import Settings
@@ -29,6 +30,17 @@ def test_missing_database_is_unavailable_and_not_recreated(tmp_path):
         assert response.json()["database"] == "unavailable"
         assert str(tmp_path) not in response.text
         assert not settings.database_path.exists()
+
+
+def test_runtime_connection_cannot_recreate_a_missing_database(tmp_path):
+    database = Database(tmp_path / "private #1" / "hivelane.sqlite3")
+    database.initialize()
+    database.path.unlink()
+
+    # Exercise the same connection as a maintenance worker, without a scheduling race.
+    with pytest.raises(sqlite3.OperationalError), database.connect():
+        pass
+    assert not database.path.exists()
 
 
 def test_repeated_initialization_preserves_existing_records(tmp_path):
