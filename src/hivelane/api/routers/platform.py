@@ -4,7 +4,16 @@ from fastapi import APIRouter, Depends, Request, Response
 
 from hivelane.adapters.github_contributions import ContributionImport
 from hivelane.api.browser_session import BrowserClient, session_result
-from hivelane.api.dependencies import AccountOwner, Actor, Credentials, Owner, SignedIn
+from hivelane.api.dependencies import (
+    AccountOwner,
+    Actor,
+    Credentials,
+    Limit,
+    Offset,
+    Owner,
+    SignedIn,
+)
+from hivelane.api.routers.owner_settings import SettingsOwner
 from hivelane.contracts.data_v1 import (
     AgentCreate,
     DataGrant,
@@ -15,7 +24,8 @@ from hivelane.contracts.data_v1 import (
 )
 from hivelane.contracts.indexer_v1 import EngineCreate, EngineVersion, MatchStart, MatchTurn
 from hivelane.errors import DomainError
-from hivelane.models import Input, NewConversation, ShortText, Username
+from hivelane.models import Input, NewConversation, Review, Runtime, ShortText, Username
+from hivelane.modules.catalog import specialists
 
 router = APIRouter(prefix="/v1")
 agent_router = APIRouter(prefix="/v1")
@@ -105,6 +115,58 @@ def directory_services(request: Request, response: Response):
     """The same published listings for every viewer, independent of credentials."""
     response.headers["Cache-Control"] = "no-store"
     return {"services": request.app.state.catalog.directory()}
+
+
+@router.get("/directory/services/{service_id}/reviews")
+def public_reviews(
+    service_id: str, request: Request, response: Response, limit: Limit = 20, offset: Offset = 0
+):
+    response.headers["Cache-Control"] = "no-store"
+    return specialists.reviews(request.app.state.catalog.database, service_id, limit, offset)
+
+
+def _review_account(request, account):
+    expected = request.headers.get("x-hivelane-account")
+    if (expected or request.method != "GET") and expected != account:
+        raise DomainError(409, "Account changed. Reload before continuing.")
+
+
+@agent_router.get("/services/{service_id}/reviews")
+def specialist_reviews(
+    service_id: str,
+    request: Request,
+    response: Response,
+    value: SignedIn,
+    limit: Limit = 20,
+    offset: Offset = 0,
+):
+    response.headers["Cache-Control"] = "no-store"
+    _review_account(request, value.account_id)
+    return specialists.reviews(
+        request.app.state.catalog.database,
+        service_id,
+        limit,
+        offset,
+        viewer=value.account_id,
+        owner=getattr(request.state, "owner_session", False),
+    )
+
+
+@router.put("/services/{service_id}/review")
+def rate_specialist(service_id: str, data: Review, request: Request, owner: SettingsOwner):
+    _review_account(request, owner.id)
+    return specialists.change_review(owner, service_id, data)
+
+
+@router.delete("/services/{service_id}/review")
+def remove_review(service_id: str, request: Request, owner: SettingsOwner):
+    _review_account(request, owner.id)
+    return specialists.change_review(owner, service_id, None)
+
+
+@agent_router.put("/identity/runtime")
+def set_specialist_runtime(data: Runtime, request: Request, value: Actor):
+    return specialists.set_runtime(request.app.state.catalog.database, value.agent_id, data)
 
 
 @agent_router.get("/hosted/search")

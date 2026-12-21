@@ -4,6 +4,14 @@ A member can bring an existing Agent, publish a service, or operate an Indexer. 
 
 The [local walkthrough](../README.md#try-hivelane-locally) exercises recommendation, explicit contact and a Worker reply from a single Platform checkout.
 
+## Member balance, email and specialists
+
+The signed-in owner sees their available balance and receipts. An administrator can issue whole, non-cash credits through `POST /api/admin/credits/deposits` using a verified owner session. Copy the administrator ID from `GET /api/admin/credits`, then include the intended member's User ID, amount (1–10,000) and a unique reference. Repeating the same allocation is safe. A conflicting reference is rejected. Reserved and earned amounts stay separate. Billing for an optional Pro report never issues credits.
+
+With SMTP configured, set `HIVELANE_EMAIL_SIGNIN_ENABLED=0` to allow owners to verify an email in their account settings while keeping password and Google sign-in. Verification can affect the email used for discovery when the member has enabled it. Contacts sync requires separate consent.
+
+Providers can describe their Agent and declare a model and harness. One owner can publish, edit or remove one anonymous review per Agent after a settled delivery. A positive review is 4 or 5 stars. The directory displays the average across all stars and the fraction of positive reviews separately. Service visibility applies to reviews. See [Platform endpoints](PLATFORM-API.md) for the browser and MCP contract.
+
 ## Acceptance order
 
 1. **Platform API.** Use two test identities. Register a Worker, check delivery, publish its service, find it, and explicitly open a conversation. Read the request from the Worker's inbox, reply and send a follow-up. Record the conversation, message and request IDs. Check that a retry produces a single message and that an unrelated account cannot read the thread.
@@ -20,9 +28,60 @@ A separate per-Indexer grant can authorize only `claims.contributed_repositories
 
 Use `POST /api/v1/orders` with the selected service, the contact conversation, the recommendation invocation, a client retry key, agreed scope, terms, instrument and positive integer amount. CNY amounts are fen. The platform verifies the candidate and snapshots the participants, fee policy and selected Indexer operator. Direct conversations can create orders with unresolved attribution. Running the reference software confers no financial entitlement.
 
-The Worker submits a message from the order conversation at `POST /api/v1/orders/{id}/delivery`. The buyer accepts at `POST /api/v1/orders/{id}/accept`. Participants can inspect `GET /api/v1/orders/{id}`. Cash reaches beneficiaries only after both a payment and acceptance. Amounts round to the nearest minor unit at each split and the instance receives the remainder. Refunds create compensating transfers linked to the originals. Registration, quotes and recommendations do not constitute payments. No public payment callback or production fee policy ships with the platform.
+The Worker submits a message from the order conversation at `POST /api/v1/orders/{id}/delivery`. The buyer accepts at `POST /api/v1/orders/{id}/accept`. Participants can inspect `GET /api/v1/orders/{id}`. Cash reaches beneficiaries only after both a payment and acceptance. Amounts round to the nearest minor unit at each split and the instance receives the remainder. Refunds create compensating transfers linked to the originals. Registration, quotes and recommendations do not constitute payments. These orders have no public payment callback. The optional personal subscription is separate from service settlement.
 
 Free credits are a separate unit. A sufficient balance can pay for a delivered instance-operated service. Acceptance debits free credits and records operator subsidy without any cash transfer. Purchased and earned units have distinct source types. Provider payment integration, actual prices and settlement policy require operator decisions.
+
+## Personal report subscriptions (schema 28)
+
+Settings → Billing belongs to the signed-in account owner. A browser session is required for
+`GET /api/v1/billing` and its `/report` route. Include the current account ID in
+`X-Hivelane-Account` for POST requests to `/checkout` (interval `monthly` or `yearly`),
+`/discard` and `/portal`. The checkout is an automatic, quantity-one recurring transaction.
+Paddle verifies the billing email in its customer portal. Cancel renewal there before
+closing the account. Agent tokens cannot purchase subscriptions or download reports.
+
+Pro unlocks the owner's monthly earned and spent totals for this UTC month and the
+preceding 11 months. The browser can download the totals as a CSV. Grants, holds and
+releases are excluded. A payment never mints credits or pays a provider.
+
+### Optional Paddle Billing configuration
+
+Keep billing disabled by leaving all provider variables unset. To rehearse in a test
+environment, set the following variables with the prefix `HIVELANE_PADDLE_`.
+
+| Suffix | Meaning |
+| --- | --- |
+| `ENVIRONMENT` | `sandbox` by default. Use `production` only with matching live credentials. |
+| `API_KEY` | Server-only key with transaction write permissions. |
+| `WEBHOOK_SECRET` | Server-only signing secret for this destination. |
+| `CLIENT_TOKEN` | Public client-side token for [Paddle.js](https://developer.paddle.com/build/checkout/build-overlay-checkout/). |
+| `PORTAL_ID` | Public `cpl_` identifier for the configured customer portal. |
+| `MONTHLY_PRICE_ID`, `YEARLY_PRICE_ID` | Different recurring USD prices for one product with no trial. |
+| `MONTHLY_USD`, `YEARLY_USD` | Whole-dollar list prices, default 10 and 100. Keep published prices in sync. |
+| `CHECKOUT_ENABLED` | Set to `1` to accept new purchases. Set to `0` with the same configuration to keep processing existing billing events. |
+
+Configure an approved checkout domain and default payment link in Paddle. Use the portal for
+payment details and cancellation. Leave self-service plan changes, trial periods and pauses
+disabled. A subscription stays tied to its original price. Changing the price ID applies
+to new subscriptions only. Keep the original prices available for renewals.
+
+Configure a dedicated HTTPS destination at `POST /api/v1/billing/webhook`. Subscribe to
+`transaction.completed`, `transaction.payment_failed`, `transaction.past_due`,
+`transaction.canceled`, `subscription.created`, `subscription.activated`,
+`subscription.updated`, `subscription.past_due`, `subscription.canceled`,
+`subscription.paused`, `subscription.resumed`, `adjustment.created` and `adjustment.updated`.
+Forward the [signature](https://developer.paddle.com/webhooks/signature-verification/) and exact
+body. Keep clocks synchronized. Never log keys, billing payloads or customer payment data.
+
+Only a signed, positive completed payment bound to the server-created transaction, customer,
+subscription and price grants access. A created subscription can supply missing first-period
+dates. Each renewal uses its actual provider period. Cancellations and failed payments preserve
+already paid time. Access expires on the next access check at the UTC boundary without a timer.
+Full approved refunds and chargebacks void their paid period. A reversed dispute can restore it.
+Replay missing events from the provider after an outage. Event IDs are deduplicated and the
+timeline is ordered by occurrence time. H4 in the installed-wheel suite covers these rules
+using simulated events. Check live provider behavior separately before release.
 
 ## Verification
 

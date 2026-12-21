@@ -94,7 +94,12 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    c.execute("DROP TABLE specialist_reviews")
+    c.execute("DROP TABLE specialist_runtime")
+    c.execute("DROP TABLE billing_events")
+    c.execute("DROP TABLE billing_checkouts")
     c.execute("DROP VIEW credit_postings")
+    c.execute("DROP TABLE credit_deposits")
     for table in ("credit_grants", "credit_turns", "credit_policies"):
         c.execute("DROP TABLE " + table)
     c.execute("ALTER TABLE messages DROP COLUMN reply_kind")

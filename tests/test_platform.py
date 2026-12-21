@@ -555,6 +555,7 @@ def test_public_directory_only_contains_published_services(pilot):
             "description",
             "tags",
             "response_seconds",
+            "specialist",
         }
         assert row["id"] == shown["id"]
         assert row["name"] == "Kiro Math"

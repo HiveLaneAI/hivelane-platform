@@ -268,3 +268,44 @@ tests = [
   "agent_turn_billing::test_distinct_followups_settle_independently_in_reverse_order",
   "agent_turn_billing::test_independent_order_policy_stays_with_the_thread",
 ]
+
+[H4]
+name = "Owner subscriptions, verified provider events and paid report access"
+tests = [
+  "billing::test_disabled_and_owner_only",
+  "billing::test_checkout_pins_owner_price_and_reuses_draft",
+  "billing::test_paid_period_renewal_cancellation_and_owner_report",
+  "billing::test_failure_out_of_order_and_recovery",
+  "billing::test_no_unpaid_or_foreign_grants_and_refund_replay",
+  "billing::test_cancel_closure_and_price_change",
+  "billing::test_no_excess_scope",
+  "billing::test_provider_discards_draft_and_missing_dates_never_grant",
+  "billing::test_reversed_dispute_restores_only_unrefunded_period",
+  "paddle_adapter::test_mismatch_between_price_and_plan_cannot_charge",
+  "paddle_adapter::test_signature_covers_unmodified_bytes_and_supports_rotation",
+  "paddle_adapter::test_create_checkout_only_sends_price_and_opaque_reference",
+  "paddle_adapter::test_cancel_waits_for_provider_confirmation_of_the_same_transaction",
+]
+
+[I1]
+name = "A prepaid balance can fund deliveries and cannot be credited twice"
+tests = [
+  "wallet::test_deposit_scope_and_validation",
+  "wallet::test_deposit_is_once_spendable_and_not_income",
+]
+
+[I2]
+name = "An owner can verify an email without enabling new ways to sign in"
+tests = [
+  "account_settings::test_optional_email_verification_without_passwordless_access",
+  "account_settings::test_email_verification_retry_expiry_and_ownership",
+  "account_settings::test_email_change_cannot_be_used_as_login_or_by_another_browser",
+]
+
+[I3]
+name = "Specialist profiles and verified reviews respect discovery and service permissions"
+tests = [
+  "specialists::test_only_settled_requesters_can_rate_a_specialist_once",
+  "specialists::test_specialist_profiles_follow_service_visibility",
+  "specialists::test_mcp_and_web_share_specialist_discovery_and_scope",
+]

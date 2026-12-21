@@ -124,6 +124,44 @@ def grant_signup(c, account_id):
     )
 
 
+def deposit(c, operator_id, username, credits, reference):
+    _writer(c)
+    recipient = c.execute(
+        "SELECT id FROM accounts WHERE username=? AND id!='hivelane-connection-check'", (username,)
+    ).fetchone()
+    if recipient is None:
+        raise DomainError(404, "Check the member’s User ID.")
+    account = recipient[0]
+    existing = c.execute("SELECT * FROM credit_deposits WHERE reference=?", (reference,)).fetchone()
+    if existing:
+        if (account, operator_id, credits) != (
+            existing["account_id"],
+            existing["operator_id"],
+            existing["credits"],
+        ):
+            raise DomainError(409, "This reference has already been used for a different deposit.")
+        identifier = existing["id"]
+    else:
+        identifier = str(uuid4())
+        c.execute(
+            "INSERT INTO credit_deposits VALUES (?,?,?,?,?,?)",
+            (identifier, reference, account, operator_id, credits, time.time()),
+        )
+        _notify(c, account)
+    return dict(id=identifier, username=username, credits=credits, reference=reference)
+
+
+def deposits(c):
+    return [
+        dict(row)
+        for row in c.execute("""SELECT d.id,d.reference,d.credits,d.created_at,
+                CASE WHEN a.username LIKE '~%' THEN 'Closed account' ELSE a.username END username,
+                CASE WHEN o.username LIKE '~%' THEN 'Closed account' ELSE o.username END operator
+               FROM credit_deposits d JOIN accounts a ON a.id=d.account_id
+               JOIN accounts o ON o.id=d.operator_id ORDER BY d.created_at DESC LIMIT 100""")
+    ]
+
+
 def _balance(c, owner):
     # A v25 reservation continues to ring-fence the original whole credits until acceptance.
     old = hosted_credits.summary(c, owner)
@@ -142,8 +180,11 @@ def _balance(c, owner):
        AND (state='settled' OR (state='held' AND (channel!='agent' OR created_at>:cutoff)))""",
         dict(id=owner, cutoff=time.time() - AGENT_TTL),
     ).fetchone()
+    preloaded = c.execute(
+        "SELECT coalesce(sum(credits),0) FROM credit_deposits WHERE account_id=?", (owner,)
+    ).fetchone()[0]
     available = (
-        (old["available"] + (grant[0] if grant else 0)) * 100
+        (preloaded + old["available"] + (grant[0] if grant else 0)) * 100
         + row["earned"]
         - row["spent"]
         - row["held"]
@@ -175,7 +216,23 @@ def billing(c, channel, reference):
 
 
 def activity(c, owner):
-    result = []
+    result = [
+        dict(
+            id=d["id"],
+            channel="preload",
+            side="preload",
+            task_id=None,
+            amount=d["credits"],
+            price=d["credits"],
+            title="Credit top-up",
+            peer="Hivelane",
+            status="completed",
+            updated_at=d["created_at"],
+        )
+        for d in c.execute(
+            "SELECT id,credits,created_at FROM credit_deposits WHERE account_id=?", (owner,)
+        )
+    ]
     grant = c.execute(
         """SELECT g.id,g.created_at,p.signup_credits FROM credit_grants g
         JOIN credit_policies p ON p.version=g.policy WHERE g.account_id=?""",

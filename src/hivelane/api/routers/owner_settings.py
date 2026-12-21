@@ -21,6 +21,7 @@ def browser_owner(request: Request, value: AccountOwner, credentials: Credential
         value,
         credentials.credentials,
         request.app.state.settings.admin_users,
+        request.app.state.settings.billing.environment,
     )
 
 
@@ -67,8 +68,11 @@ class Revoke(Input):
 
 @router.get("/settings")
 def account_settings(request: Request, owner: SettingsOwner):
+    account = owner.snapshot()
     return {
-        **owner.snapshot(),
+        **account,
+        "email_verified": bool(account["email"]),
+        "email_signin_enabled": request.app.state.email_access.signin_enabled,
         "google_enabled": request.app.state.google_signin.enabled,
         "email_enabled": request.app.state.email_access.enabled,
     }
@@ -101,8 +105,9 @@ def unlink(data: Confirmation, owner: SettingsOwner):
 
 @router.post("/email/start")
 def email_start(data: EmailChange, owner: SettingsOwner, request: Request):
-    with owner.confirmed(data.current_password):
-        pass
+    with owner.confirmed(data.current_password) as (_, account):
+        if account["email"] == data.email.strip().lower():
+            raise HTTPException(409, "This address is already verified for your account.")
     return request.app.state.email_access.start(
         data.email, owner.challenge, request.client.host if request.client else "unknown"
     )

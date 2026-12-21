@@ -28,6 +28,7 @@ from hivelane.models import (
     Password,
 )
 from hivelane.modules.authorization.oauth import connection_config
+from hivelane.modules.commerce import turns
 from hivelane.modules.identity.google_signin import STATE_SECONDS
 from hivelane.modules.identity.members import register_password
 
@@ -151,7 +152,7 @@ def require_browser(browser: bool):
 
 @router.get("/auth/email")
 def email_enabled(request: Request):
-    return {"enabled": request.app.state.email_access.enabled}
+    return {"enabled": request.app.state.email_access.signin_enabled}
 
 
 @router.post("/auth/email/start")
@@ -216,6 +217,13 @@ def login(data: Login, request: Request, response: Response, browser: BrowserCli
 def me(request: Request, value: Annotated[Principal, Depends(principal)], browser: BrowserClient):
     if browser and value.kind == "owner" and not value.must_change_password:
         request.app.state.source_activity.visit(value.account_id)
+        if request.headers.get("x-hivelane-actor") == "personal":
+            with request.app.state.auth.database.connect() as c:
+                c.execute("BEGIN")
+                return dict(
+                    **asdict(value),
+                    available_credits=turns.summary(c, value.account_id)["available"],
+                )
     return asdict(value)
 
 

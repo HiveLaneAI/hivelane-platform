@@ -93,12 +93,31 @@ def mount_web_client(application, configuration):
         page = web / name
         if not page.is_file() or not page.resolve().is_relative_to(web):
             return JSONResponse({"detail": "Frontend page not found"}, status_code=404)
+        images = "img-src 'self' data: https://*.googleusercontent.com"
+        billing_policy = ""
+        if name == "index.html" and configuration.billing.enabled:
+            prefix = "sandbox-" if configuration.billing.environment == "sandbox" else ""
+            cdn = f"https://{prefix}cdn.paddle.com/paddle/v2/"
+            images += f" {cdn}assets/images/"
+            billing_policy = (
+                "; script-src 'self' https://cdn.paddle.com/paddle/v2/paddle.js"
+                # Paddle.js v2 injects one static spinner keyframe and positions the iframe
+                # with style attributes. Keep all other inline stylesheets blocked.
+                f"; style-src 'self' {cdn}assets/css/"
+                " 'sha256-DZJGI9GW1KarnkjWFGQEtAWrfY4TQZwE9gIsAtq6sTk='"
+                "; style-src-attr 'unsafe-inline'"
+                f"; frame-src 'self' {cdn}error.html https://{prefix}buy.paddle.com"
+                f" https://{prefix}create-checkout.paddle.com"
+                f"; connect-src 'self' https://{prefix}api.paddle.com"
+                f" https://{prefix}create-checkout.paddle.com https://{prefix}buy.paddle.com"
+                " https://cdn.paddle.com"
+            )
         return _WebFile(
             page,
             headers={
                 "Content-Security-Policy": "default-src 'self'; base-uri 'none'; "
-                "img-src 'self' data: https://*.googleusercontent.com; "
-                "frame-ancestors 'none'; form-action 'self'",
+                f"{images}; "
+                "frame-ancestors 'none'; form-action 'self'" + billing_policy,
             },
         )
 

@@ -90,6 +90,8 @@ def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
 # permissions when a recommendation is used to open a conversation.
 SCOPES_BY_ENDPOINT = {
     platform.find_hosted_services: ("hivelane:discover",),
+    platform.specialist_reviews: ("hivelane:discover",),
+    platform.set_specialist_runtime: ("hivelane:services",),
     platform.indexers: ("hivelane:discover",),
     platform.start_matching: ("hivelane:discover",),
     platform.get_matching: ("hivelane:discover",),
