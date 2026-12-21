@@ -20,12 +20,14 @@ class Operations:
                     hosts.discard(row["hostname"])
         return sorted(hosts)
 
-    def set_indexer_access(self, hostname, allowed):
+    def set_indexer_access(self, hostname, allowed, admin):
         hostname = hostname.strip().lower()
         label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
         if not re.fullmatch(rf"(?:{label}\.)+[a-z](?:[a-z0-9-]{{0,61}}[a-z0-9])?", hostname):
             raise DomainError(422, "Enter a hostname such as indexer.example.com.")
         with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            admin.check(connection)
             connection.execute(
                 """INSERT INTO indexer_host_permissions(hostname,allowed) VALUES (?,?)
                    ON CONFLICT(hostname) DO UPDATE SET allowed=excluded.allowed""",
@@ -79,19 +81,19 @@ class Operations:
             raise DomainError(404, "No matching delivery event was found.")
         return receipt(row)
 
-    def accounts(self, limit, offset):
+    def accounts(self, limit, offset, admin):
         with self.database.connect() as connection:
             return [
-                dict(row)
+                admin.describe(row)
                 for row in connection.execute(
-                    """SELECT a.username,a.created_at,a.must_change_password,
+                    """SELECT r.*,a.created_at,
                               COALESCE(p.display_name,g.name,a.username) AS display_name,
                               p.email IS NOT NULL AS verified_email,
                               (SELECT count(*) FROM agents WHERE account_id=a.id AND active=1)
                               AS agents
-                       FROM accounts a LEFT JOIN account_profiles p ON p.account_id=a.id
+                       FROM accounts a JOIN account_roles r ON r.account_id=a.id
+                       LEFT JOIN account_profiles p ON p.account_id=a.id
                        LEFT JOIN agents g ON g.id=a.default_agent_id
-                       WHERE a.username NOT LIKE '!%'
                        ORDER BY a.created_at DESC,a.id LIMIT ? OFFSET ?""",
                     (limit, offset),
                 )

@@ -309,3 +309,15 @@ tests = [
   "specialists::test_specialist_profiles_follow_service_visibility",
   "specialists::test_mcp_and_web_share_specialist_discovery_and_scope",
 ]
+
+[I4]
+name = "Administrator grants require an owner browser session and revoke previous owner sessions"
+tests = [
+  "account_roles::test_grant_revoke_and_immutable_history",
+  "account_roles::test_role_requires_fresh_administrator_browser_and_matching_account",
+  "account_roles::test_configured_bootstrap_and_last_administrator_survive_restart",
+  "account_roles::test_role_change_rejects_an_owner_bearer_repackaged_as_cookie",
+  "account_roles::test_configured_administrator_cannot_be_replaced_by_name",
+  "account_roles::test_select_agent_cannot_replace_an_owner_token_during_promotion",
+  "mcp_account_roles::test_hosted_oauth_has_no_administrator_authority",
+]

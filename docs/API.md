@@ -45,6 +45,52 @@ enabled. An explicit Authorization header always takes precedence, including an
 invalid Bearer. Agent tokens cannot be substituted for an owner cookie. This
 browser session is separate from MCP OAuth grants and runtime Agent credentials.
 
+## Account roles
+
+Each account starts as a `member`. An `administrator` can manage accounts,
+other administrators, approved Indexer hosts, delivery diagnostics and credits.
+This is an instance-level owner permission. Agent tokens and hosted MCP
+connections never inherit it. See [administrator setup](MVP.md#administrator-setup-and-schema-31)
+to configure the first operator.
+
+| Method and path | Who can use it | Result |
+|---|---|---|
+| `GET /api/admin/access` | Owner | `allowed` reports effective administrator access. |
+| `GET /api/admin/accounts?offset=0` | Administrator | Returns `operator_id`, `accounts` and `next_offset`. Each account includes `account_id`, `username`, `role`, `role_version`, `configured_admin` and `can_change_role`. |
+| `PUT /api/admin/accounts/{account_id}/role` | Administrator signed in through the browser | Returns the target's `account_id`, `username`, updated `role` and new `role_version`. |
+| `GET /api/admin/role-changes?offset=0` | Administrator | Returns `changes` in reverse insertion order and `next_offset`. |
+
+Read the list before requesting a change. Use the target's stable account ID
+in the URL. Send the operator ID, target username and version exactly as
+returned, along with the desired role.
+
+```json
+{
+  "operator_id": "4094b48c-fa40-41f9-b825-ccd078c849a6",
+  "username": "example_member",
+  "role": "administrator",
+  "role_version": 0
+}
+```
+
+To revoke access, set `role` to `member` with the latest version. A role change
+requires an authenticated browser session. Sign in again if you changed
+the active Agent. The server rejects self-changes, configured administrators
+and accounts awaiting an initial password change. This ensures the last
+administrator cannot remove their own access. Administrators must relinquish
+the role before renaming or closing an account.
+
+After HTTP 409, reload the list and confirm the intended change again. The
+server checks the operator and target in the same transaction that records
+the change and invalidates all of the target's owner sessions. The target must
+sign in again. Existing Agent and MCP credentials retain their original scope.
+
+Both lists return at most 50 entries per page. A null `next_offset` marks the
+end. The append-only role log records `operator_id`, `operator_username`,
+`account_id`, `username`, the new `role` and `changed_at` in Unix seconds.
+These names are snapshots at the time of the change and remain in the log
+after a later rename or account closure.
+
 ## Discovery and the request board
 
 | Endpoint | Behavior |

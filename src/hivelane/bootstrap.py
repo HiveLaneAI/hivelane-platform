@@ -38,6 +38,7 @@ from hivelane.modules.identity.email_access import EmailAccess
 from hivelane.modules.identity.facebook_import import FacebookImport
 from hivelane.modules.identity.google_import import GoogleImport
 from hivelane.modules.identity.google_signin import GoogleSignIn
+from hivelane.modules.identity.roles import sync_administrators
 from hivelane.modules.indexers.service import Indexers
 from hivelane.modules.matching.service import Matching
 from hivelane.modules.messaging.attachments import Attachments
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         database.initialize()
+        sync_administrators(database, configuration.admin_users)
         if not application.state.hosted.enabled:
             recover_disabled(database)
         sync = application.state.google_import.sync

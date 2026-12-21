@@ -12,7 +12,13 @@ class ProvisionAgent:
         self.database = database
 
     def create_account(
-        self, username: str, password: str, name: str | None, *, display_name: str | None = None
+        self,
+        username: str,
+        password: str,
+        name: str | None,
+        *,
+        display_name: str | None = None,
+        admin=None,
     ) -> dict:
         from pydantic import TypeAdapter
 
@@ -22,6 +28,9 @@ class ProvisionAgent:
         TypeAdapter(Password).validate_python(password)
         account_id, agent_id = str(uuid4()), str(uuid4()) if name else None
         with self.database.connect() as connection:
+            if admin is not None:
+                connection.execute("BEGIN IMMEDIATE")
+                admin.check(connection)
             connection.execute(
                 "INSERT INTO "
                 "accounts(id,username,password_hash,must_change_password,created_at) "

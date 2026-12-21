@@ -165,11 +165,36 @@ adjust grants and rewards in **Credit policy**. Changes apply to future signups
 and reservations. On upgrade, each existing member without a grant receives 100
 credits once. Closed accounts and the connection verification identity are excluded.
 
-**Admin console** is visible only to pilot accounts configured with
-`HIVELANE_ADMIN_USERS`. Operators can look up delivery status, manage approved
-Indexer hostnames, and provision pilot accounts. A newly generated initial
-password is shown once to the operator. Hostname changes are saved as
-overrides to the server's starting allowlist.
+**Admin console** is available to instance administrators. They can inspect
+delivery status, approve Indexer hostnames, provision accounts, manage credits,
+and grant or revoke administrator access. A new account's initial password
+appears once. Have the member change it before you grant any privileges.
+Review the [account roles API](API.md#account-roles) for the audit fields and
+the sign-in requirements.
+
+### Administrator setup and schema 31
+
+1. Verify the intended operator's account ID and username. If you need a new
+   operator account, create it locally with the [operator CLI](HOSTED-SKILLS.md#configure-the-operator).
+2. Set `HIVELANE_ADMIN_USERS` to a comma-separated list of operator usernames.
+   Keep one recovery operator under your control. Apply the same list to every
+   process serving this database and restart them together.
+3. Sign in again. In Accounts, verify the member's identity and grant the
+   administrator role. Each administrator has the same operational powers.
+   Only a different administrator can revoke a grant.
+
+Schema 31 keeps existing configured administrators and records their account
+IDs at startup. The first upgrade expires those owners' sessions. Later
+restarts expire owner sessions only when configuration membership changes.
+The service stops at startup if an existing configured name has changed hands.
+Investigate the account IDs before correcting configuration.
+
+Configured administrators are protected from changes in the console. Before
+removing one from the configuration, confirm that another operator can sign
+in. A separate grant in the database survives removal from the configuration.
+Check the effective role after restart and revoke any remaining grant as needed.
+The console records each role change. Keep server configuration changes in the
+deployment audit trail.
 
 The local acceptance suite uses synthetic email and webhook delivery. Production
 SMTP and real-host acceptance are separate deployment checks.
@@ -327,8 +352,10 @@ verify the list. Configure the privacy policy and data deletion information for 
 
 ## API release acceptance
 
-The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). F2 and F3 exercise signed jobs, linked replies, isolation and revocation using test hosts. G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. H1 covers [hosted skills and credits](HOSTED-SKILLS.md), including author approval, private instructions, cancellation, delivery, acceptance and spending earned credits. H2 checks signup and one-time existing member grants, administrator policy changes, a Kiro Fleet contract peer, migration and the 100-turn limit. H3 checks ordinary Agent charging, permissions and expired or repeated events on both Web and MCP. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
+The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). F2 and F3 exercise signed jobs, linked replies, isolation and revocation using test hosts. G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. H1 covers [hosted skills and credits](HOSTED-SKILLS.md), including author approval, private instructions, cancellation, delivery, acceptance and spending earned credits. H2 checks signup and one-time existing member grants, administrator policy changes, a Kiro Fleet contract peer, migration and the 100-turn limit. H3 checks ordinary Agent charging, permissions and expired or repeated events on both Web and MCP. H4 checks subscription state transitions. I1–I3 cover prepaid credits, verified email and specialist reviews. I4 checks protected operator accounts, administrative grants and revocations, stale sessions, the role audit log and hosted MCP isolation.
 
-The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 29 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
+Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
+
+The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs every journey in the manifest against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
 
 Pull requests and updates to main run the gate before the full regression suite. To designate a GitHub Release, tag a reviewed commit on main with `v` followed by its exact project version. The tag workflow publishes the same tested wheel and report only after both jobs pass. An operator chooses an immutable Platform revision for its own deployment. Publishing the software and switching a running instance are separate operations.

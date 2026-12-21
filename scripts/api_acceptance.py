@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED = {
     f"{group}{i}"
-    for group, count in zip("ABCDEFGHI", (4, 5, 4, 4, 4, 4, 3, 4, 3), strict=True)
+    for group, count in zip("ABCDEFGHI", (4, 5, 4, 4, 4, 4, 3, 4, 4), strict=True)
     for i in range(1, count + 1)
 }
 

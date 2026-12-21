@@ -4,6 +4,7 @@ import time
 
 from hivelane.errors import DomainError
 from hivelane.modules.identity.members import create_member
+from hivelane.modules.identity.roles import is_administrator
 from hivelane.modules.identity.service import Auth
 from hivelane.security import token_digest
 
@@ -153,7 +154,9 @@ class GoogleSignIn:
                 or not member["legacy_google_login"]
                 or member["linked_google"]
                 or member["must_change_password"]
-                or member["username"] in self.provider.settings.admin_users
+                or is_administrator(
+                    connection, member["account_id"], self.provider.settings.admin_users
+                )
             ):
                 raise DomainError(
                     409, "Sign in to your existing Hivelane account to confirm and link Google."
