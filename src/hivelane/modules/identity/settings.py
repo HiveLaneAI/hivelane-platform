@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
-from hivelane.modules.commerce import turns
+from hivelane.modules.commerce import subscriptions, turns
 from hivelane.modules.identity.service import Auth
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
 
@@ -24,11 +24,12 @@ def record_browser_login(database, token, user_agent, authenticated):
 
 
 class OwnerSettings:
-    def __init__(self, database, principal, token, admin_users):
+    def __init__(self, database, principal, token, admin_users, billing_environment):
         self.database = database
         self.id = principal.account_id
         self.digest = token_digest(token)
         self.admin_users = admin_users
+        self.billing_environment = billing_environment
         self.challenge = f"change:{self.id}:{self.digest}"
 
     def current(self, c):
@@ -242,6 +243,7 @@ class OwnerSettings:
                 raise DomainError(
                     409, "Transfer administrative or operator responsibilities first."
                 )
+            subscriptions.check_closure(c, self.id, self.billing_environment)
             turns.expire(c)
             if c.execute(
                 """WITH owned AS (SELECT id FROM agents WHERE account_id=:id)

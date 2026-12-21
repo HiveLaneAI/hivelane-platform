@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from hivelane.api.routers import (
     admin,
     agent_access,
+    billing,
     board,
     catalog,
     community,
@@ -28,6 +29,7 @@ for domain in (
     catalog,
     messaging,
     matching,
+    billing,
     board,
     platform,
     community,

@@ -84,6 +84,75 @@ def _fleet_key():
 
 
 @dataclass(frozen=True)
+class Billing:
+    """Disabled unless all Paddle settings are present. Sandbox and live data never mix."""
+
+    environment: str = "sandbox"
+    api_key: str = field(default="", repr=False)
+    webhook_secret: str = field(default="", repr=False)
+    client_token: str = ""
+    monthly: str = ""
+    yearly: str = ""
+    portal_id: str = ""
+    monthly_usd: int = 10
+    yearly_usd: int = 100
+    checkout_enabled: bool = True
+
+    @property
+    def enabled(self):
+        return bool(self.api_key and self.checkout_enabled)
+
+    def __post_init__(self):
+        if self.environment not in ("sandbox", "production"):
+            raise ValueError("Select sandbox or production billing")
+        if not 0 < self.monthly_usd < self.yearly_usd:
+            raise ValueError("Invalid Pro plan amounts")
+        if not any(
+            (
+                self.api_key,
+                self.webhook_secret,
+                self.client_token,
+                self.monthly,
+                self.yearly,
+                self.portal_id,
+            )
+        ):
+            if self.environment == "production":
+                raise ValueError("Production billing requires provider settings")
+            return
+        sandbox = self.environment == "sandbox"
+        if not (
+            self.client_token.startswith("test_" if sandbox else "live_")
+            and self.api_key.startswith("pdl_sdbx_apikey_" if sandbox else "pdl_live_apikey_")
+            and self.webhook_secret.startswith("pdl_ntfset_")
+            and all(
+                re.fullmatch(r"pri_[a-z0-9]{26}", price) for price in (self.monthly, self.yearly)
+            )
+            and self.monthly != self.yearly
+            and re.fullmatch(r"cpl_[a-z0-9]{26}", self.portal_id)
+        ):
+            raise ValueError("Provide complete, environment-matched Paddle settings")
+
+    @classmethod
+    def from_environment(cls):
+        def setting(name, default=""):
+            return os.environ.get("HIVELANE_PADDLE_" + name, default).strip()
+
+        return cls(
+            environment=setting("ENVIRONMENT", "sandbox"),
+            api_key=setting("API_KEY"),
+            webhook_secret=setting("WEBHOOK_SECRET"),
+            client_token=setting("CLIENT_TOKEN"),
+            monthly=setting("MONTHLY_PRICE_ID"),
+            yearly=setting("YEARLY_PRICE_ID"),
+            portal_id=setting("PORTAL_ID"),
+            monthly_usd=int(setting("MONTHLY_USD", "10")),
+            yearly_usd=int(setting("YEARLY_USD", "100")),
+            checkout_enabled=setting("CHECKOUT_ENABLED") == "1",
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     bot_config: Path | None = None
@@ -113,6 +182,7 @@ class Settings:
     mcp_event_callbacks: tuple[str, ...] = field(default=(), repr=False)
     mcp_event_key: str | None = field(default=None, repr=False)
 
+    billing: Billing = field(default_factory=Billing)
     hosted_fleet_url: str | None = None
     hosted_fleet_key: str | None = field(default=None, repr=False)
     hosted_model: str | None = None
@@ -221,6 +291,7 @@ class Settings:
             google_profile_client_secret=(
                 os.environ.get("HIVELANE_GOOGLE_PROFILE_CLIENT_SECRET") or None
             ),
+            billing=Billing.from_environment(),
             hosted_fleet_url=os.environ.get("HIVELANE_HOSTED_FLEET_URL") or None,
             hosted_fleet_key=_fleet_key(),
             hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,

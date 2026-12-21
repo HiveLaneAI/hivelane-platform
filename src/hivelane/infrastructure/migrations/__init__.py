@@ -26,6 +26,7 @@ from . import (
     v025_hosted,
     v026_turns,
     v027_existing_member_grants,
+    v028_subscriptions,
 )
 
 MIGRATIONS = (
@@ -56,6 +57,7 @@ MIGRATIONS = (
     v025_hosted,
     v026_turns,
     v027_existing_member_grants,
+    v028_subscriptions,
 )
 
 
