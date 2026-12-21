@@ -222,6 +222,9 @@ tests = [
 name = "Hosted skills and account credits across both sides of a task"
 tests = [
   "hosted::test_hosted_earn_and_reuse",
+  "hosted_packages::test_package_is_private_and_runs_after_approval",
+  "hosted_packages::test_invalid_package_leaves_no_draft",
+  "hosted_packages::test_package_boundaries",
   "hosted::test_hosted_upload_capacity_and_burst_are_per_owner",
   "hosted::test_stale_quote_and_stale_delivery",
   "hosted::test_cancel_during_inference_and_disabled_revision",

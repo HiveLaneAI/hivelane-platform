@@ -303,13 +303,14 @@ def test_real_mcp_http_request_local_identity_scopes_and_membership(hosted):
     asyncio.run(run())
 
 
-def test_hosted_services_discovery_is_read_only(hosted):
+@pytest.mark.parametrize("packed", [False, True], ids=["markdown", "zip"])
+def test_hosted_services_discovery_is_read_only(hosted, packed):
     from dataclasses import replace
     from uuid import uuid4
 
     from cryptography.fernet import Fernet
     from test_browser_sessions import BROWSER, browser_login
-    from test_hosted import DOC, OFFER, ROOT, SECRET, publish
+    from test_hosted import DOC, OFFER, ROOT, SECRET, archive, publish
 
     from hivelane.modules.commerce.credits import fund
 
@@ -335,8 +336,14 @@ def test_hosted_services_discovery_is_read_only(hosted):
         seller = TestClient(client.app, base_url=BASE, headers=BROWSER)
         browser_login(seller, "bob", PASSWORD).raise_for_status()
         seller.headers["X-Hivelane-Account"] = seller.get("/api/me").json()["account_id"]
-        service = publish(seller)
-        draft = seller.post(ROOT + "/skills", files={"file": ("SKILL.md", DOC, "text/markdown")})
+        package = archive([("my/SKILL.md", b"Use the reference"), ("my/notes.md", DOC)])
+        file = (
+            ("private.zip", package, "application/zip")
+            if packed
+            else ("SKILL.md", DOC, "text/markdown")
+        )
+        service = publish(seller, file=file)
+        draft = seller.post(ROOT + "/skills", files={"file": file})
         draft.raise_for_status()
         (listing,) = client.get(ROOT + "/directory").json()["services"]
         assert listing["id"] == service
@@ -381,7 +388,7 @@ def test_hosted_services_discovery_is_read_only(hosted):
         for headers, status in ((agent, 403), (oauth, 401)):
             assert client.get(ROOT + "/workspace", headers=headers).status_code == status
             assert client.post(ROOT + "/tasks", headers=headers, json=order).status_code == status
-            files = {"file": ("SKILL.md", DOC, "text/markdown")}
+            files = {"file": file}
             assert client.post(ROOT + "/skills", headers=headers, files=files).status_code == status
         assert client.get(ROOT + "/workspace", headers=owner).json() == before
 

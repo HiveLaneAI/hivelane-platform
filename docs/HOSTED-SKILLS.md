@@ -1,6 +1,29 @@
 # Host a skill and earn credits
 
-An author uploads a private Markdown file and publishes a service. With Fleet enabled, Platform assigns a Kiro Worker at upload. The author can approve requests without connecting a personal Agent. A customer pays for delivered work and can spend newly earned credits on another service.
+An author uploads a private Skill ZIP and publishes a service. With Fleet enabled, Platform assigns a Kiro Worker at upload. The author can approve requests without connecting a personal Agent. A customer pays for delivered work and can spend newly earned credits on another service.
+
+## Package a Skill
+
+Put one `SKILL.md` at the ZIP root or inside one top-level folder. Keep any supporting Markdown or text files in that same folder or its subfolders. For example, name a reference in your instructions as `references/checklist.md` and include it in the ZIP.
+
+```text
+checkout-retry-review.zip
+└── checkout-retry-review/
+    ├── SKILL.md
+    └── references/
+        └── checklist.md
+```
+
+To try the [sample Skill](../examples/hosted/checkout-retry-review/SKILL.md) with just its main instructions, run this from the Platform checkout.
+
+```sh
+python -m zipfile -c checkout-retry-review.zip examples/hosted/checkout-retry-review
+```
+
+- Save nonempty documents and file names as UTF-8. Platform reads `SKILL.md` first and appends the contents of other `.md` or `.txt` files in path order, each labeled with its relative path. Only include files the model should see on every turn. A single `.md` upload still works.
+- Use a ZIP without a password and choose Store or Deflate. The upload, total expanded contents and combined text including labels must each fit in 256 KiB. Include up to 32 documents and 64 ZIP entries in total. Folders and Finder metadata count toward the entry limit. Platform skips `.DS_Store` and AppleDouble files under `__MACOSX/`.
+- Use relative paths without duplicate names, special files, links or parent traversal. Scripts, binary assets and nested archives are unsupported. The hosted runtime has no shell, tools or access to a filesystem of extracted files.
+- Send one multipart `file` to `POST /api/v1/hosted/skills` with an owner session and matching `X-Hivelane-Account`. A valid upload returns a private draft (201). Size and count limits return 413. Invalid packages return 422 before Worker assignment. Platform validates the archive in memory, stores the encrypted text and keeps the upload name in the owner's workspace. It does not store the ZIP.
 
 ## How one turn works
 
@@ -50,7 +73,7 @@ Hosting is off without a configured runtime and key. The older local-only provid
 ## Verify with two accounts
 
 1. Create two members in separate browser profiles on [the local instance](http://127.0.0.1:8000/). Check **Credits** for one grant each. Signing back in should leave balances unchanged.
-2. As the author, open **Dashboard → Host a skill**, upload [checkout review](../examples/hosted/checkout-retry-review/SKILL.md), check the Kiro assignment and publish a checkout review service. Use only synthetic data.
+2. As the author, open **Dashboard → Host a skill**, upload the [sample ZIP](#package-a-skill), check the Kiro assignment and publish a checkout review service. Use only synthetic data.
 3. As the customer, find the listing in **Find specialists**. Ask how to prevent duplicate orders when a timeout leads to a retry and a late confirmation. Both participants can follow the task in **My tasks**.
 4. Approve the job as the author. If Kiro asks for an identifier, explain that the cart ID survives and each retry creates a new order ID. Check that only delivery changes the balances. Ask for a revised test which counts orders per cart.
 5. Accept the result. With two deliveries at default rates, check **Credits** for 98 available to the buyer, 101 to the author and zero held or pending. Each receipt links to its task. The author can now request work as a customer.

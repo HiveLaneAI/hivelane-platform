@@ -1,6 +1,7 @@
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
+from hivelane.modules.hosted.package import MAX_BYTES as MAX_SKILL_BYTES
 from hivelane.modules.messaging.attachments import MAX_FILE_BYTES
 
 
@@ -23,7 +24,7 @@ class RequestLimits:
         )
         maximum = MAX_FILE_BYTES + 65536 if is_upload else self.max_bytes
         if scope["method"] == "POST" and scope["path"].rstrip("/") == "/api/v1/hosted/skills":
-            maximum = 256 * 1024 + 8192
+            maximum = MAX_SKILL_BYTES + 8192
         if is_upload:
             # Consume multipart data incrementally: Starlette spools file parts to disk.
             # Authentication and membership checks can reject a request before reading it.

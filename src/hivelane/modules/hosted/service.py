@@ -1,7 +1,6 @@
 """Hosted skills belong to accounts, regardless of linked Agent identities."""
 
 import json
-import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -13,18 +12,14 @@ from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.commerce import turns
 from hivelane.modules.hosted import fleet, runner, tasks
+from hivelane.modules.hosted.package import instructions
 from hivelane.modules.identity.service import Auth
 
-MAX_BYTES = 256 * 1024
 MAX_SKILLS = 32
 UPLOADS_PER_HOUR = 60
 FIELDS = (
     "id,filename,title,offer,needs,price,status,worker_id,"
     "CASE WHEN worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime"
-)
-SECRET = re.compile(
-    r"(?i)-----BEGIN [\w ]*PRIVATE KEY-----|"
-    r"(?:api[_-]?key|password|access_token|secret)\s*[:=]\s*\S+|\b(?:sk-|ghp_)[\w-]{16,}"
 )
 
 
@@ -151,19 +146,10 @@ class Hosted:
     def upload(self, session: OwnerSession, filename, raw):
         if not self.enabled:
             raise DomainError(503, "Hosted work is disabled")
-        if len(raw) > MAX_BYTES:
-            raise DomainError(413, "Skill files can be at most 256 KiB")
-        if not filename or not re.fullmatch(r"[^/\\\x00-\x1f\x7f]{1,116}\.md", filename, re.I):
-            raise DomainError(422, "Choose a Markdown file such as SKILL.md")
-        try:
-            text = raw.decode("utf-8-sig").strip()
-        except UnicodeDecodeError:
-            raise DomainError(422, "Use UTF-8 Markdown") from None
-        if not text or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text) or SECRET.search(text):
-            raise DomainError(422, "Use plain Markdown instructions without credentials")
         identifier = str(uuid4())
         owner = session.account_id
         rate_limit(self.database, "hosted-upload:" + owner, UPLOADS_PER_HOUR, 3600)
+        text = instructions(filename, raw)
         payload = json.dumps(dict(id=identifier, owner=owner, text=text)).encode()
         sealed = self.cipher.encrypt(payload)
         # Recheck identity and quota on both sides of I/O, with no outstanding write lock.

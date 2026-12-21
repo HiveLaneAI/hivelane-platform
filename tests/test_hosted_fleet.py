@@ -8,13 +8,14 @@ from uuid import UUID
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from test_hosted import DOC, OFFER, ROOT, SECRET, act, order, signup, until, workspace
+from test_hosted import DOC, OFFER, ROOT, SECRET, act, archive, order, signup, until, workspace
 
 from hivelane.config import Settings
 from hivelane.main import create_app
 
 
-def test_fleet_assignment_delivery_and_binding(tmp_path):
+@pytest.mark.parametrize("packed", [False, True], ids=["markdown", "zip"])
+def test_fleet_assignment_delivery_and_binding(tmp_path, packed):
     calls = []
     key = "test" * 12
     worker = "kiro-6865c70c-d1c7-4c4b-848d-d04a8de9b018"
@@ -54,7 +55,10 @@ def test_fleet_assignment_delivery_and_binding(tmp_path):
             assert key not in repr(settings)
             with TestClient(create_app(settings)) as client:
                 a, b = signup(client.app, "author"), signup(client.app, "buyer")
-                files = {"file": ("SKILL.md", DOC)}
+                package = archive(
+                    [("SKILL.md", b"Follow references/notes.md"), ("references/notes.md", DOC)]
+                )
+                files = {"file": ("review.zip", package) if packed else ("SKILL.md", DOC)}
                 assert a.post(ROOT + "/skills", files=files).status_code == 503
                 assert workspace(a)["skills"] == []
                 draft = a.post(ROOT + "/skills", files=files).json()
@@ -75,6 +79,9 @@ def test_fleet_assignment_delivery_and_binding(tmp_path):
                 turn = calls[-1][1]
                 assert turn["worker_id"] == worker and turn["skill_id"] == service
                 assert SECRET in turn["skill"] and len(turn["history"]) == 3
+                if packed:
+                    assert turn["skill"].startswith("Follow references/notes.md")
+                    assert len(turn["skill"].encode()) <= 262144
                 assert UUID(turn["turn_id"]) != UUID(calls[-2][1]["turn_id"])
                 assert act(b, job, "accept").is_success
                 for _ in range(4):

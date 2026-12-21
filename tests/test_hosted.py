@@ -3,8 +3,10 @@
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from threading import Thread
 from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from cryptography.fernet import Fernet
@@ -77,8 +79,16 @@ def workspace(client):
     return client.get(ROOT + "/workspace").json()
 
 
-def publish(client, price=1):
-    upload = client.post(ROOT + "/skills", files={"file": ("SKILL.md", DOC, "text/markdown")})
+def archive(entries, compression=ZIP_DEFLATED):
+    content = BytesIO()
+    with ZipFile(content, "w", compression=compression) as package:
+        for name, data in entries:
+            package.writestr(name, data)
+    return content.getvalue()
+
+
+def publish(client, price=1, *, file=("SKILL.md", DOC, "text/markdown")):
+    upload = client.post(ROOT + "/skills", files={"file": file})
     assert upload.status_code == 201, upload.text
     path = ROOT + "/skills/" + upload.json()["id"]
     assert upload.json()["status"] == "draft" and SECRET not in upload.text
