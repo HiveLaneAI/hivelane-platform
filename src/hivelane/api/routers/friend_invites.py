@@ -26,15 +26,11 @@ class Issue(Input):
     replace_id: ClientID | None = None
 
 
-class InviteCode(Input):
+class Preview(Input):
     code: str = Field(min_length=1, max_length=512, repr=False)
 
 
-class Preview(InviteCode):
-    invite_ref: str | None = Field(default=None, max_length=32, repr=False)
-
-
-class Confirm(InviteCode):
+class Confirm(Preview):
     confirmation: str = Field(pattern=r"^[0-9a-f]{64}$", repr=False)
 
 
@@ -94,7 +90,7 @@ def preview(request: Request, viewer: SignedIn, credentials: Credentials, data: 
             state.auth.database,
             state.settings.site_origin or state.settings.mcp_public_url,
             data.code,
-            data.invite_ref,
+            viewer.username,
         )
     return owner_service(request, viewer, credentials).resolve(data.code)
 

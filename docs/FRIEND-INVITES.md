@@ -4,8 +4,9 @@ Choose **My network → Invite friends** and check which username a recipient wi
 Select **Create invite**. A link, a 12-character code and **Copy for agent** all
 refer to this one invitation. You decide whom to share it with. Anyone signed in
 who has the code can see your username, including anyone who receives a forwarded
-copy. **Copy for agent** also includes a private reference that lets an authorized
-agent check your username after sign-in. Ordinary links and codes omit this reference.
+copy. **Copy for agent** includes a private link that lets an authorized
+agent check your username after sign-in. It contains the code and a 22-character
+reference separated by a dot in the URL fragment. Ordinary links and codes omit this reference.
 Check each request in **Received** before accepting.
 
 The recipient can enter the code in **My network** or open the link, register or
@@ -27,7 +28,7 @@ If the user changes accounts, discard the previous screen and load a new preview
 | POST at the base | New `request_id` per intent, reuse for a retry. To replace, include the expected `replace_id` | One card with `id`, `code`, `expires_at` in Unix seconds, `remaining`, `redisplay` and `agent_ref` (null when the code cannot be redisplayed). A stale replacement returns 409. |
 | DELETE `/{id}` | Owner only | 204 even on a retry. No effect on pending requests or friendships. |
 | POST `/{id}/share` | `method` is `native`, `link`, `code` or `agent` | Counts an explicit attempt. No messages are sent. |
-| POST `/preview` | `code` or the full local link in the same field. Agents can also supply the optional `invite_ref` from **Copy for agent** | As owner, see the state below. A selected Agent gets a [read-only web handoff](MCP-FRIEND-INVITES.md). |
+| POST `/preview` | `code` or the full local link in the same field. Agents can pass the complete **Copy for agent** link here | As owner, see the state below. A selected Agent gets a [read-only web handoff](MCP-FRIEND-INVITES.md). |
 | POST `/request` | `code` and the owner preview’s `confirmation` | Rechecks the current invitation, both names, session, quota and relationship under the write lock. |
 
 The owner preview returns `unavailable` without identifiers for unknown,

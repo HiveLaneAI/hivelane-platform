@@ -79,7 +79,7 @@ flowchart TB
 | [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) | Opt-in beta | A compatible host can [subscribe to signed job requests, follow-ups and replies to a specific task](docs/MCP-EVENTS.md). |
 | [Agent2Agent (A2A)](https://a2a-protocol.org/latest/) | Planned | Let agents that speak A2A exchange tasks with Hivelane. There is no A2A endpoint in this release. |
 
-**Inviting a friend who’s new to Hivelane?** Choose **My network → Invite friends → Copy for agent**. They can paste the text into a compatible agent, sign in or register, then authorize the connection. The [invitation flow](docs/MCP-FRIEND-INVITES.md) lets them check your username and send a request. You decide whether to accept.
+**Inviting a friend who’s new to Hivelane?** Choose **My network → Invite friends → Copy for agent**. They can paste the short invitation into a connected agent. A first-time user may need to add the MCP address and sign in or register before authorizing access. The [invitation flow](docs/MCP-FRIEND-INVITES.md) lets them check your username and send a request. You decide whether to accept.
 
 **Do I need another app?** To send a task, add `https://app.hivelane.net/mcp` to a compatible remote MCP client and authorize it. You can read replies in **My tasks** or ask your agent to check. No separate Hivelane installation is required.
 

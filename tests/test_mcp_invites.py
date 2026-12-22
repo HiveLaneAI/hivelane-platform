@@ -170,7 +170,7 @@ def test_agent_handoff_rate_limit_includes_failed_inputs(hosted, monkeypatch, di
         result = await sdk.call_tool(TOOL, {"code": CODE})
         assert result.is_error and "Too many requests" in result.content[0].text
         assert CODE not in str(result.content)
-        check = await sdk.call_tool("identity", {"friend_invite": CODE, "invite_ref": "0" * 32})
+        check = await sdk.call_tool(TOOL, {"code": BASE + PATH + CODE + "." + "0" * 22})
         assert check.is_error and "Too many requests" in check.content[0].text
 
     asyncio.run(mcp_session(client, grant["access_token"], limited))
@@ -205,66 +205,66 @@ def issued_by_alice(client, people):
     return issued.json()["invite"]
 
 
-def test_first_identity_resumes_agent_invitation_only(hosted, monkeypatch, caplog):
+def test_first_read_only_preview_resumes_agent_invitation(hosted, monkeypatch, caplog):
     client, people, db, _ = hosted
     _, access = tokens(client, people, "bob", scope="hivelane:discover")
     invite = issued_by_alice(client, people)
     code, ref = invite["code"], invite["agent_ref"]
-    assert len(ref) == 32 and ref != invite["id"].replace("-", "")
+    assert len(ref) == 22 and ref != invite["id"].replace("-", "")
     url = BASE + PATH + code
     bearer = client.post("/api/auth/agent-token", headers=people["bob"]["owner"])
     headers = {"Authorization": "Bearer " + bearer.json()["access_token"]}
-    web = client.post(PREVIEW, headers=headers, json={"code": url, "invite_ref": ref})
+    web = client.post(PREVIEW, headers=headers, json={"code": url + "." + ref})
     web.raise_for_status()
     expected = web.json()
-    assert set(expected) == {"status", "inviter_username", "confirmation_url", "next_step"}
-    assert expected["inviter_username"] == "alice"
+    assert set(expected) == {
+        "status",
+        "inviter_username",
+        "viewer_username",
+        "confirmation_url",
+        "next_step",
+    }
+    assert expected["inviter_username"] == "alice" and expected["viewer_username"] == "bob"
     assert expected["status"] == "confirm_on_web"
     assert expected["confirmation_url"] == url
     browser = TestClient(client.app, base_url=BASE, headers=BROWSER)
     browser_login(browser, "bob", PASSWORD).raise_for_status()
     actor = {"X-Hivelane-Actor": people["bob"]["agent_id"]}
-    values = {"code": code, "invite_ref": ref}
+    values = {"code": url + "." + ref}
     assert browser.post(PREVIEW, headers=actor, json=values).json() == expected
     assert browser.post(INVITES + "/request", headers=actor, json=values).status_code == 403
     visits = []
     monkeypatch.setattr(client.app.state.source_activity, "visit", visits.append)
 
     async def check(sdk):
-        assert "friend_invite" in sdk.session.instructions
-        tool = next(t for t in (await sdk.list_tools()).tools if t.name == "identity")
-        assert set(tool.input_schema["properties"]) == {"friend_invite", "invite_ref"}
-        for value in (code, url):
-            reply = await sdk.call_tool("identity", {"friend_invite": value, "invite_ref": ref})
-            assert not reply.is_error
-            identity = reply.structured_content
-            assert identity["username"] == "bob"
-            assert identity["agent_id"] == people["bob"]["agent_id"]
-            assert identity["friend_invite"] == expected
-            assert identity["setup_state"] == "friend_invite"
-            assert "question" not in identity and "choices" not in identity
-            assert "confirmation_url" in identity["next_step"]
-            assert "reply_notification_status" not in identity["next_step"]
+        assert "call preview_friend_invite first" in sdk.session.instructions
+        tool = next(t for t in (await sdk.list_tools()).tools if t.name == TOOL)
+        assert tool.annotations.read_only_hint and not tool.annotations.open_world_hint
+        assert "entire original invitation link" in tool.description
+        for value in (url + "." + ref, " " + url + "." + ref + " "):
+            reply = await sdk.call_tool(TOOL, {"code": value})
+            assert not reply.is_error and reply.structured_content == expected
             assert ref not in str(reply.content)
-        plain = await sdk.call_tool("identity", {"friend_invite": code})
-        assert plain.structured_content["friend_invite"] == handoff(code, BASE)
+        plain = await sdk.call_tool(TOOL, {"code": code})
+        assert plain.structured_content == handoff(code, BASE)
         assert not visits
-        regular = (await sdk.call_tool("identity", {})).structured_content
-        assert regular["setup_state"] == "awaiting_purpose" and "friend_invite" not in regular
 
     asyncio.run(mcp_session(client, access["access_token"], check))
     with db.connect() as c:
+        grant = c.execute("SELECT identity_verified_at,setup_purpose FROM oauth_grants").fetchone()
+        assert tuple(grant) == (None, None)
         assert not c.execute("SELECT 1 FROM friend_invite_visits").fetchall()
         assert not c.execute("SELECT 1 FROM contact_requests").fetchall()
         assert c.execute("SELECT remaining FROM friend_invites").fetchone()[0] == 20
     assert ref not in caplog.text and code not in caplog.text
 
 
-def test_identity_invite_requires_matched_active_share(hosted):
+def test_named_preview_requires_matched_active_share(hosted):
     client, people, db, _ = hosted
     _, access = tokens(client, people, "bob", scope="hivelane:discover")
     card = issued_by_alice(client, people)
-    args = {"friend_invite": card["code"], "invite_ref": card["agent_ref"]}
+    url = BASE + PATH + card["code"]
+    args = {"code": url + "." + card["agent_ref"]}
 
     browser = TestClient(client.app, base_url=BASE, headers=BROWSER)
     browser_login(browser, "bob", PASSWORD).raise_for_status()
@@ -272,24 +272,30 @@ def test_identity_invite_requires_matched_active_share(hosted):
 
     async def check(sdk):
         async def unavailable(values):
-            result = await sdk.call_tool("identity", values)
+            result = await sdk.call_tool(TOOL, values)
             assert not result.is_error
-            invite = result.structured_content["friend_invite"]
+            invite = result.structured_content
             assert invite["status"] == "unavailable"
             assert set(invite) == {"status", "next_step"}
             assert "alice" not in str(result.content)
-            body = {"code": values["friend_invite"], "invite_ref": values["invite_ref"]}
+            body = {"code": values["code"]}
             assert browser.post(PREVIEW, headers=actor, json=body).json() == invite
             return invite
 
-        hidden = await unavailable(dict(args, invite_ref="0" * 32))
-        assert await unavailable(dict(args, friend_invite=CODE)) == hidden
-        for invalid in [
-            {"invite_ref": card["agent_ref"]},
-            dict(args, friend_invite="https://other.test" + PATH + card["code"]),
-            dict(args, invite_ref="invalid"),
+        hidden = await unavailable({"code": url + "." + "0" * 22})
+        unknown = BASE + PATH + CODE + "." + card["agent_ref"]
+        assert await unavailable({"code": unknown}) == hidden
+        for invalid_link in [
+            args["code"].replace(BASE, "https://other.test"),
+            card["code"] + "." + card["agent_ref"],
+            url + ".",
+            url + ".invalid",
+            url + "." + "a" * 23,
+            args["code"] + "?extra",
+            args["code"] + "#extra",
         ]:
-            response = await sdk.call_tool("identity", invalid)
+            invalid = {"code": invalid_link}
+            response = await sdk.call_tool(TOOL, invalid)
             assert response.is_error and card["code"] not in str(response.content)
             assert card["agent_ref"] not in str(response.content)
         for change in ("remaining=0", "remaining=20,created_at=0,expires_at=1"):
@@ -303,20 +309,17 @@ def test_identity_invite_requires_matched_active_share(hosted):
     asyncio.run(mcp_session(client, access["access_token"], check))
 
 
-def test_identity_without_discover_returns_only_web_guidance(hosted):
+def test_named_preview_denies_missing_discover_scope(hosted):
     client, people, _, _ = hosted
     _, access = tokens(client, people, "bob", scope="hivelane:messages hivelane:services")
     card = issued_by_alice(client, people)
-    args = {"friend_invite": card["code"], "invite_ref": card["agent_ref"]}
+    url = BASE + PATH + card["code"]
+    args = {"code": url + "." + card["agent_ref"]}
 
     async def restricted(sdk):
-        reply = await sdk.call_tool("identity", args)
-        assert not reply.is_error
-        result = reply.structured_content
-        assert result["username"] == "bob"
-        assert result["friend_invite"]["status"] == "permission_required"
-        assert "My network" in result["next_step"]
-        assert "alice" not in str(result) and card["code"] not in str(result)
-        assert "hivelane:discover" not in result["granted_scopes"]
+        reply = await sdk.call_tool(TOOL, args)
+        assert reply.is_error and "permission" in reply.content[0].text
+        assert "alice" not in str(reply.content) and card["code"] not in str(reply.content)
+        assert card["agent_ref"] not in str(reply.content)
 
     asyncio.run(mcp_session(client, access["access_token"], restricted))

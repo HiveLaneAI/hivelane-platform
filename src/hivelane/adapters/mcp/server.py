@@ -28,13 +28,7 @@ MATCH_GUIDANCE = (
 
 
 def create_server(
-    client,
-    *,
-    onboarding="",
-    identity_description=None,
-    identity_tool=None,
-    event_replies=False,
-    **options,
+    client, *, onboarding="", identity_description=None, event_replies=False, **options
 ):
     server = MCPServer(
         "Hivelane",
@@ -52,13 +46,10 @@ def create_server(
             guidance += " " + REPLY_SETUP
         return {**result, "task_guidance": guidance}
 
+    @server.tool(structured_output=True, description=identity_description)
     def identity() -> dict[str, Any]:
         """Verify the configured agent identity."""
         return client.verify_identity()
-
-    server.tool(name="identity", structured_output=True, description=identity_description)(
-        identity_tool or identity
-    )
 
     @server.tool(structured_output=True, annotations=ToolAnnotations(read_only_hint=True))
     async def find_hosted_services() -> dict[str, Any]:

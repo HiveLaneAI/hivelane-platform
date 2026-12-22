@@ -1,5 +1,6 @@
 """Prepare a private web handoff without querying any account relationships."""
 
+import base64
 import hmac
 import re
 import time
@@ -18,17 +19,29 @@ def format_code(raw: str) -> str:
     return f"{raw[:4]}-{raw[4:8]}-{raw[8:]}"
 
 
-def normalize_code(value: str, origin: str | None) -> str:
+def parse_invitation(value: str, origin: str | None) -> tuple[str, str | None]:
     """Accept plain codes or this instance's exact link prefix. Never follow a URL."""
     if not isinstance(value, str) or len(value) > 512 or not value.isascii():
         raise DomainError(422, _INVALID)
     text = value.strip(" ")
-    if origin:
+    reference = None
+    if origin and text.startswith(origin + _ROUTE):
         text = text.removeprefix(origin + _ROUTE)
+        if "." in text:
+            text, reference = text.split(".", 1)
+            if not re.fullmatch(r"[A-Za-z0-9_-]{22}", reference):
+                raise DomainError(422, _INVALID)
     raw = text.replace(" ", "").replace("-", "").upper()
     if len(raw) != 12 or any(char not in ALPHABET for char in raw):
         raise DomainError(422, _INVALID)
-    return format_code(raw)
+    code = format_code(raw)
+    if reference and text != code:
+        raise DomainError(422, _INVALID)
+    return code, reference
+
+
+def normalize_code(value: str, origin: str | None) -> str:
+    return parse_invitation(value, origin)[0]
 
 
 def handoff(value: str, origin: str | None) -> dict[str, str]:
@@ -65,16 +78,15 @@ def lookup_invitation(c, code, now):
 
 def agent_reference(invite_id: str) -> str:
     """Bind an agent share to the owner's private, random invitation ID."""
-    return hmac.digest(invite_id.encode(), b"hivelane:friend-invite:agent:v1", "sha256").hex()[:32]
+    proof = hmac.digest(invite_id.encode(), b"hivelane:friend-invite:agent:v1", "sha256")
+    return base64.urlsafe_b64encode(proof[:16]).decode("ascii").rstrip("=")
 
 
-def agent_handoff(database, origin, value, invite_ref=None) -> dict[str, str]:
+def agent_handoff(database, origin, value, viewer_username) -> dict[str, str]:
     """A plain link never reveals validity. An explicit agent share can identify the issuer."""
+    code, invite_ref = parse_invitation(value, origin)
     if invite_ref is None:
-        return handoff(value, origin)
-    if not re.fullmatch(r"[0-9a-f]{32}", invite_ref):
-        raise DomainError(422, "Use the original invitation text or review the link in My network.")
-    code = normalize_code(value, origin)
+        return handoff(code, origin)
     with database.connect() as c:
         row = lookup_invitation(c, code, time.time())
     if (
@@ -89,10 +101,11 @@ def agent_handoff(database, origin, value, invite_ref=None) -> dict[str, str]:
     return {
         "status": "confirm_on_web",
         "inviter_username": row["username"],
+        "viewer_username": viewer_username,
         "confirmation_url": f"{origin or ''}{_ROUTE}{code}",
         "next_step": (
-            "Show the verified inviter username and your owner's username privately, then give "
-            "the owner the confirmation_url to check both accounts and send a friend request. "
-            "The inviter must accept it separately. No request has been sent by this check."
+            "Privately show both usernames and the confirmation_url. Ask the owner to check "
+            "the accounts on the page and click Send friend request. The inviter then chooses "
+            "Accept. No request was sent. Stop here and skip all other setup."
         ),
     }

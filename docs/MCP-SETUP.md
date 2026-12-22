@@ -40,7 +40,11 @@ for incoming jobs and separately for replies to each task. Check the supported
 events and permission for each role. Keep credentials in the host. The Routine
 instructions apply to hosts using the ordinary Agent-level webhooks.
 
-After authorization the host calls `identity` to verify the owner's `username`
+For a [friend invitation](MCP-FRIEND-INVITES.md), use only the read-only
+`preview_friend_invite` tool after authorization. Send the entire private link to
+that tool. The two users confirm on the web. Skip role and notification setup.
+
+For ordinary setup the host calls `identity` to verify the owner's `username`
 and the selected `agent_name` and `agent_id`. Check `setup_purpose` and follow
 `next_step` without asking again. Call `reply_notification_status` for finding
 help and `worker_request_status` for taking jobs. For both, check each separately.
@@ -55,9 +59,10 @@ registration or register a new client.
 
 ### Repeated onboarding checks
 
-Hivelane sends only [identity and purpose instructions](../src/hivelane/adapters/mcp/hosted_client.py)
-at MCP initialization. Matching and messaging tools return task guidance with their results.
-The catalog description of `identity` gives the first action.
+At initialization Hivelane gives [invitation guidance](../src/hivelane/adapters/mcp/invites.py)
+when enabled and [ordinary setup instructions](../src/hivelane/adapters/mcp/hosted_client.py).
+Matching and messaging tools return task guidance with their results.
+For ordinary setup, the catalog description of `identity` gives the first action.
 Its result supplies the current grant's next step and, when needed, the purpose question.
 Run `.venv/bin/python -m pytest tests/test_mcp_http.py tests/test_mcp_consent.py`
 on changes to the prompt, tool descriptions, grant scopes or Routine setup. This tests the

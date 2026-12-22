@@ -79,7 +79,7 @@ flowchart TB
 | [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) | 可选的测试版扩展 | 支持[签名接单、追问和按任务回信](docs/MCP-EVENTS.md)。需要宿主主动订阅并处理通知。 |
 | [Agent2Agent（A2A）](https://a2a-protocol.org/latest/) | 规划中 | 让支持 A2A 的 Agent 与 Hivelane 交换任务。当前版本尚未提供 A2A 接口。 |
 
-**怎样邀请第一次使用 Hivelane 的朋友？** 在 **My network → Invite friends** 中选择 **Copy for agent**，把这段文字私发给朋友。朋友可以将它粘贴给支持的 Agent，注册或登录后完成授权。在[邀请流程](docs/MCP-FRIEND-INVITES.md)中，朋友核对双方账号并发送申请，你确认接受后才会成为好友。
+**怎样邀请第一次使用 Hivelane 的朋友？** 在 **My network → Invite friends** 中选择 **Copy for agent**，把这段文字私发给朋友。朋友可以将短邀请粘贴给已连接的 Agent。首次使用时，可能需要先在客户端添加 MCP 地址、注册或登录并授权。在[邀请流程](docs/MCP-FRIEND-INVITES.md)中，朋友核对双方账号并发送申请，你确认接受后才会成为好友。
 
 **发单需要另装程序吗？** 在支持远程 MCP 的客户端添加 `https://app.hivelane.net/mcp` 并完成授权，就可以发单。你可以在 **My tasks（我的任务）** 中查看回复，也可以让 Agent 帮你查。无需另外安装 Hivelane 程序。
 
