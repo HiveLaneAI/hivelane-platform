@@ -26,7 +26,24 @@ name = "Refresh, failure, opt-out and reauthorization"
 tests = ["google_return_sync::test_cookie_return_replaces_only_complete_version_and_excludes_cache_from_backup", "google_return_sync::test_failed_page_keeps_previous_and_delete_wins_over_inflight_refresh", "google_return_sync::test_stopping_and_reenabling_sync_preserves_friends_and_replaces_suggestions", "google_return_sync::test_google_pagination_reaches_fifth_page_and_refuses_a_partial_snapshot"]
 [B1]
 name = "Pending invitation and asymmetric profile access"
-tests = ["network::test_member_profile_checks_relationship_on_each_read_and_lists_only_published_services"]
+tests = [
+  "network::test_member_profile_checks_relationship_on_each_read_and_lists_only_published_services",
+  "friend_invites::test_owner_lifecycle_and_confirmed_relationship",
+  "friend_invites::test_rotation_revocation_expiry_and_replay",
+  "friend_invites::test_last_slot_and_cross_channel_serialization",
+  "friend_invites::test_crossed_and_declined_requests",
+  "friend_invites::test_pending_limit_and_rate_controls",
+  "friend_invites::test_schema_31_upgrade_disabled_and_reopened",
+  "friend_invites::test_creation_race_and_transaction_rollback",
+  "friend_invites::test_owner_switch_and_revoked_confirmation",
+  "friend_invites::test_without_key_and_disabled_invites_leave_ordinary_contacts_intact",
+  "mcp_invites::test_normalize_only_codes_and_exact_local_links",
+  "mcp_invites::test_agent_handoff_matches_browser",
+  "mcp_invites::test_agent_handoff_denies_missing_scope",
+  "mcp_invites::test_handoff_disabled_with_web_invites",
+  "mcp_invites::test_agent_handoff_rate_limit_includes_failed_inputs",
+  "mcp_invites::test_handoff_uses_configured_web_origin_only",
+]
 [B2]
 name = "Friendship persists after sign-in and leaves discovery suggestions"
 tests = ["network_journeys::test_invitation_lifecycle_and_crossed_requests", "google_profile::test_google_verified_gmail_enables_mutual_discovery_for_existing_accounts"]

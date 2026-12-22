@@ -217,13 +217,17 @@ def login(data: Login, request: Request, response: Response, browser: BrowserCli
 def me(request: Request, value: Annotated[Principal, Depends(principal)], browser: BrowserClient):
     if browser and value.kind == "owner" and not value.must_change_password:
         request.app.state.source_activity.visit(value.account_id)
+        me = dict(
+            asdict(value), friend_invites_enabled=request.app.state.settings.friend_invites_enabled
+        )
         if request.headers.get("x-hivelane-actor") == "personal":
             with request.app.state.auth.database.connect() as c:
                 c.execute("BEGIN")
                 return dict(
-                    **asdict(value),
+                    **me,
                     available_credits=turns.summary(c, value.account_id)["available"],
                 )
+        return me
     return asdict(value)
 
 

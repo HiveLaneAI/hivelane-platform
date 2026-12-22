@@ -5,11 +5,12 @@ from pydantic import HttpUrl, StringConstraints
 
 from hivelane.api.browser_session import BrowserClient
 from hivelane.api.dependencies import AccountOwner
-from hivelane.api.routers import owner_settings
+from hivelane.api.routers import friend_invites, owner_settings
 from hivelane.models import Input
 
 router = APIRouter(prefix="/account")
 router.include_router(owner_settings.router)
+router.include_router(friend_invites.router)
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=72)]
 
 
@@ -160,8 +161,15 @@ def discoverability(data: ContactDiscoverability, request: Request, value: Accou
     request.app.state.google_import.set_discoverable(value.account_id, data.discoverable)
 
 
+def check_account(request: Request, value):
+    expected = request.headers.get("x-hivelane-account")
+    if expected is not None and expected != value.account_id:
+        raise HTTPException(409, "Account changed. Reload before continuing.")
+
+
 @router.get("/contacts")
 def contacts(request: Request, value: AccountOwner):
+    check_account(request, value)
     return request.app.state.community.contacts(value.account_id)
 
 
@@ -189,19 +197,23 @@ def network_visibility(data: NetworkVisibility, request: Request, value: Account
 
 @router.post("/contacts", status_code=204)
 def send_request(data: FriendRequest, request: Request, value: AccountOwner):
+    check_account(request, value)
     request.app.state.community.request(value.account_id, data.target)
 
 
 @router.post("/contacts/{contact_id}/accept", status_code=204)
 def accept(contact_id: str, request: Request, value: AccountOwner):
+    check_account(request, value)
     request.app.state.community.accept(value.account_id, contact_id)
 
 
 @router.put("/contacts/{contact_id}", status_code=204)
 def sharing(contact_id: str, data: MatchingPermission, request: Request, value: AccountOwner):
+    check_account(request, value)
     request.app.state.community.sharing(value.account_id, contact_id, data.use_for_matching)
 
 
 @router.delete("/contacts/{contact_id}", status_code=204)
-def remove(contact_id: str, request: Request, value: AccountOwner):
-    request.app.state.community.remove(value.account_id, contact_id)
+def remove(contact_id: str, request: Request, value: AccountOwner, pending_only: bool = False):
+    check_account(request, value)
+    request.app.state.community.remove(value.account_id, contact_id, pending_only=pending_only)

@@ -281,6 +281,8 @@ class OwnerSettings:
             credential = contacts.clear(c, self.id, remove_preview=True)
             Auth.revoke_all(c, self.id)
             self.remove_sources(c)
+            c.execute("DELETE FROM friend_invites WHERE owner=?", (self.id,))
+            c.execute("DELETE FROM friend_invite_visits WHERE viewer=?", (self.id,))
             c.execute(
                 "DELETE FROM contact_requests WHERE ? IN (sender_id,recipient_id)", (self.id,)
             )

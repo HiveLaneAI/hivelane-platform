@@ -233,7 +233,16 @@ class Settings:
     hosted_model_port: int = 18862
     hosted_skill_key: str | None = field(default=None, repr=False)
 
+    friend_invites_enabled: bool = True
+    friend_invite_key: str | None = field(default=None, repr=False)
+
     def __post_init__(self):
+        if self.friend_invite_key is not None and (
+            not re.fullmatch(r"[A-Za-z0-9_-]{43}=", self.friend_invite_key)
+            or self.friend_invite_key
+            in (self.hosted_skill_key, self.mcp_event_key, self.email_auth_secret)
+        ):
+            raise ValueError("Friend invites require a separate Fernet key")
         if bool(self.hosted_model or self.hosted_fleet_url) != bool(self.hosted_skill_key):
             raise ValueError("Hosted skills require a private key and a configured runtime")
         if self.hosted_fleet_url is not None or self.hosted_fleet_key is not None:
@@ -322,6 +331,8 @@ class Settings:
             mcp_public_url=os.environ.get("HIVELANE_MCP_PUBLIC_URL") or None,
             mcp_event_callbacks=_event_callbacks(),
             mcp_event_key=_event_key(),
+            friend_invites_enabled=os.environ.get("HIVELANE_FRIEND_INVITES_ENABLED", "1") == "1",
+            friend_invite_key=os.environ.get("HIVELANE_FRIEND_INVITE_KEY") or None,
             email_auth_secret=os.environ.get("HIVELANE_EMAIL_AUTH_SECRET") or None,
             email_signin_enabled=os.environ.get("HIVELANE_EMAIL_SIGNIN_ENABLED", "1") == "1",
             smtp_host=os.environ.get("HIVELANE_SMTP_HOST") or None,

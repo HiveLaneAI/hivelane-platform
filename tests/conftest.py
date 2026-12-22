@@ -94,6 +94,9 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    c.execute("DROP TABLE friend_invite_shares")
+    c.execute("DROP TABLE friend_invite_visits")
+    c.execute("DROP TABLE friend_invites")
     c.execute("DROP TABLE specialist_reviews")
     c.execute("DROP TABLE specialist_runtime")
     c.execute("DROP TABLE billing_events")

@@ -2,6 +2,9 @@
 
 The developer preview adds `/api/v1` routes alongside the unchanged pilot routes in [API.md](API.md). Request and response schemas are available at `/openapi.json` and `/docs`. Natural-language messages remain plain text inside API envelopes.
 
+The [friend invitation API](FRIEND-INVITES.md) lets owners share one code by link or text.
+Agents with discovery access can hand off to the same confirmation page.
+
 ## Identity and service ownership
 
 Owner login tokens manage their account, Indexers, source connections, and grants. Agent tokens have an explicit `agent_id`; adding another Agent or rotating that Agent's token does not change the identity of an existing token. An owner selects an acting Agent using `POST /api/v1/identity/active-agent` and receives a new owner token bound to that Agent.
