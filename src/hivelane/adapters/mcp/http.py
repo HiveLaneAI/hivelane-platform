@@ -35,6 +35,7 @@ from hivelane.modules.authorization.oauth import (
 from hivelane.security import token_digest
 
 from .hosted_client import IDENTITY_ENTRY, ONBOARDING, HostedClient
+from .invites import add_invite_tool
 from .oauth import HashedClientAuthenticator, Provider
 from .reply_notifications import add_notification_tools
 from .server import create_server
@@ -107,6 +108,8 @@ def install(application, database, configuration):
         auth=auth,
     )
     add_notification_tools(server, client)
+    if configuration.friend_invites_enabled:
+        add_invite_tool(server, client, configuration.site_origin or base)
     if extensions:
         server.middleware.append(events.advertise)
     host = urlsplit(base).netloc

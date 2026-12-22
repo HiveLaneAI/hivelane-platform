@@ -359,33 +359,37 @@ class Community:
                 if not recipient:
                     raise DomainError(404, "No account uses that User ID.")
             recipient_id = recipient[0] if recipient else None
-            if recipient_id == account_id:
-                raise DomainError(422, "Enter someone else’s email or User ID.")
-            if (
-                connection.execute(
-                    "SELECT COUNT(*) FROM contact_requests "
-                    "WHERE sender_id=? AND accepted_at IS NULL",
-                    (account_id,),
-                ).fetchone()[0]
-                >= 50
-            ):
-                raise DomainError(422, "Cancel a pending request before adding another.")
-            previous = connection.execute(
-                """SELECT 1 FROM contact_requests WHERE (sender_id=? AND
-                   (target=? OR recipient_id=?)) OR (sender_id=? AND recipient_id=?)""",
-                (account_id, target, recipient_id, recipient_id, account_id),
-            ).fetchone()
-            if previous:
-                if by_email:
-                    return
-                raise DomainError(
-                    409, "A contact or friend request already exists for this User ID."
-                )
+            self.request_in(connection, account_id, target, recipient_id, by_email=by_email)
+
+    @staticmethod
+    def request_in(connection, account_id, target, recipient_id, *, by_email=False):
+        """All entry points hold the same writer lock across lookup and insertion."""
+        if recipient_id == account_id:
+            raise DomainError(422, "Enter someone else’s email or User ID.")
+        if (
             connection.execute(
-                "INSERT INTO contact_requests(id,sender_id,target,recipient_id,created_at) "
-                "VALUES (?,?,?,?,?)",
-                (str(uuid4()), account_id, target, recipient_id, time.time()),
-            )
+                "SELECT COUNT(*) FROM contact_requests WHERE sender_id=? AND accepted_at IS NULL",
+                (account_id,),
+            ).fetchone()[0]
+            >= 50
+        ):
+            raise DomainError(422, "Cancel a pending request before adding another.")
+        previous = connection.execute(
+            """SELECT 1 FROM contact_requests WHERE (sender_id=? AND
+               (target=? OR recipient_id=?)) OR (sender_id=? AND recipient_id=?)""",
+            (account_id, target, recipient_id, recipient_id, account_id),
+        ).fetchone()
+        if previous:
+            if by_email:
+                return
+            raise DomainError(409, "A contact or friend request already exists for this User ID.")
+        identifier = str(uuid4())
+        connection.execute(
+            "INSERT INTO contact_requests(id,sender_id,target,recipient_id,created_at) "
+            "VALUES (?,?,?,?,?)",
+            (identifier, account_id, target, recipient_id, time.time()),
+        )
+        return identifier
 
     def accept(self, account_id, identifier):
         with self.database.connect() as connection:
@@ -395,14 +399,40 @@ class Community:
                 (time.time(), identifier, account_id),
             ).rowcount:
                 raise DomainError(404, "Received request not found.")
+            connection.execute(
+                "UPDATE friend_invite_visits SET accepted_at=COALESCE(accepted_at,?) "
+                "WHERE contact_id=?",
+                (time.time(), identifier),
+            )
 
-    def remove(self, account_id, identifier):
-        with self.database.connect() as connection:
-            if not connection.execute(
-                "DELETE FROM contact_requests WHERE id=? AND (sender_id=? OR recipient_id=?)",
+    def remove(self, account_id, identifier, *, pending_only=False):
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute(
+                "SELECT sender_id,recipient_id,accepted_at FROM contact_requests "
+                "WHERE id=? AND (sender_id=? OR recipient_id=?)",
                 (identifier, account_id, account_id),
-            ).rowcount:
+            ).fetchone()
+            if not row:
                 raise DomainError(404, "Contact or request not found.")
+            sender, recipient, accepted = row
+            if pending_only and accepted is not None:
+                raise DomainError(409, "This request was already accepted. Refresh your friends.")
+            c.execute("DELETE FROM contact_requests WHERE id=?", (identifier,))
+            # Invalidate stale confirmations even if the other entry point won the race.
+            outcome = (
+                "removed"
+                if accepted is not None
+                else ("withdrawn" if sender == account_id else "declined")
+            )
+            c.execute(
+                """UPDATE friend_invite_visits SET closed_at=:now,outcome=:outcome
+                   WHERE closed_at IS NULL AND (contact_id=:id OR (contact_id IS NULL AND
+                   ((viewer=:a AND invite IN (SELECT id FROM friend_invites WHERE owner=:b))
+                   OR (viewer=:b AND invite IN (SELECT id FROM friend_invites WHERE owner=:a))
+                   )))""",
+                dict(now=time.time(), outcome=outcome, id=identifier, a=sender, b=recipient),
+            )
 
     def sharing(self, account_id, identifier, use_for_matching):
         with self.database.connect() as connection:

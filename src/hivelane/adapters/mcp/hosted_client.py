@@ -129,7 +129,7 @@ class HostedClient:
         api.dependency_overrides[platform.check_publication_delivery] = lambda: True
         self.api = api
 
-    def grant(self, *scopes):
+    def grant(self, *scopes, record_activity=True):
         token = get_access_token()
         # Recheck durable grant state per operation, including tools in an existing HTTP session.
         row = self.oauth.token(token.token, "access") if token else None
@@ -137,7 +137,8 @@ class HostedClient:
             raise DomainError(401, "Reconnect your Hivelane account")
         if any(scope not in token.scopes for scope in scopes):
             raise DomainError(403, "This connection does not have the required permission")
-        self.app.state.source_activity.visit(row["account_id"])
+        if record_activity:
+            self.app.state.source_activity.visit(row["account_id"])
         return {**row, "granted_scopes": token.scopes}
 
     def api_principal(self, request: Request):

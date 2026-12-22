@@ -140,6 +140,15 @@ responses, APIs, MCP and mutable brand overrides outside this directory.
 They retain `no-store`. An unversioned file with a query string also retains
 `no-store`. The Reference Web build generates the directory after customization.
 
+## Friend invites (schema 32)
+
+An account owner can share a [revocable invite](FRIEND-INVITES.md) for up to seven days.
+The recipient checks the inviter’s username, then sends a request. The inviter accepts
+it in Received. Sharing, previewing or signing in cannot create a friendship.
+The [MCP handoff](MCP-FRIEND-INVITES.md) keeps both decisions on the owner’s web page.
+Release journey B1 exercises owner, Agent and hosted MCP access, the final slot race,
+session changes, replay and upgrade from schema 31.
+
 ## Member accounts and discoverability
 
 Public pages declare a 96-pixel square PNG favicon that an operator can override. Both favicon assets are served without `X-Robots-Tag: noindex` so
@@ -378,6 +387,6 @@ verify the list. Configure the privacy policy and data deletion information for 
 
 The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). F2 and F3 exercise signed jobs, linked replies, isolation and revocation using test hosts. G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. H1 covers [hosted skills and credits](HOSTED-SKILLS.md), including private ZIP trees, Markdown uploads, capability negotiation, validation before assignment, author approval, cancellation, delivery, acceptance and spending earned credits. H2 checks signup and one-time existing member grants, administrator policy changes, a Kiro Fleet contract peer, migration and the 100-turn limit. H3 checks ordinary Agent charging, permissions and expired or repeated events on both Web and MCP. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
 
-The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 29 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
+The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 35 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
 
 Pull requests and updates to main run the gate before the full regression suite. To designate a GitHub Release, tag a reviewed commit on main with `v` followed by its exact project version. The tag workflow publishes the same tested wheel and report only after both jobs pass. An operator chooses an immutable Platform revision for its own deployment. Publishing the software and switching a running instance are separate operations.
