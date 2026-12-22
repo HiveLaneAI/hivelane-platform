@@ -11,7 +11,13 @@ from cryptography.fernet import Fernet, InvalidToken
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.identity.community import Community
-from hivelane.modules.identity.invite_handoff import ALPHABET, format_code, normalize_code
+from hivelane.modules.identity.invite_handoff import (
+    ALPHABET,
+    agent_reference,
+    format_code,
+    lookup_invitation,
+    normalize_code,
+)
 from hivelane.modules.identity.service import Auth
 from hivelane.security import token_digest
 
@@ -60,6 +66,7 @@ class Invites:
             "invite": dict(
                 id=row["id"],
                 code=code,
+                agent_ref=agent_reference(row["id"]) if code else None,
                 expires_at=row["expires_at"],
                 remaining=row["remaining"],
                 redisplay=bool(row["sealed"] and code),
@@ -146,13 +153,7 @@ class Invites:
         viewer = self.owner.account_id
         with self.transaction("request" if confirmation is not None else None) as (c, now):
             code = normalize_code(value, self.origin)
-            row = c.execute(
-                """SELECT i.id,i.owner,i.remaining,a.username FROM friend_invites i
-                        JOIN accounts a ON a.id=i.owner WHERE i.code_hash=? AND i.revoked_at IS NULL
-                        AND i.expires_at>? AND a.username NOT LIKE '~%'
-                        AND a.must_change_password=0""",
-                (token_digest(code), now),
-            ).fetchone()
+            row = lookup_invitation(c, code, now)
             if not row:
                 return {"status": "unavailable"}
             invite, issuer, remaining, name = row

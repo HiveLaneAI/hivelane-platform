@@ -1,7 +1,12 @@
-"""Parse invite text without resolving links or reading account relationships."""
+"""Prepare a private web handoff without querying any account relationships."""
+
+import hmac
+import re
+import time
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
+from hivelane.security import token_digest
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 _ROUTE = "/app#network/invite/"
@@ -45,3 +50,49 @@ def limit_preview(database, account_id: str, peer: str) -> None:
     """Charge every preview attempt to shared Web and hosted MCP counters."""
     rate_limit(database, "invite-preview:account:" + account_id, 60, 300)
     rate_limit(database, "invite-preview:peer:" + peer, 300, 300)
+
+
+def lookup_invitation(c, code, now):
+    """Use the same issuer and invitation eligibility rules on both transports."""
+    return c.execute(
+        """SELECT i.id,i.owner,i.remaining,a.username FROM friend_invites i
+                JOIN accounts a ON a.id=i.owner WHERE i.code_hash=? AND i.revoked_at IS NULL
+                AND i.expires_at>? AND a.username NOT LIKE '~%'
+                AND a.must_change_password=0""",
+        (token_digest(code), now),
+    ).fetchone()
+
+
+def agent_reference(invite_id: str) -> str:
+    """Bind an agent share to the owner's private, random invitation ID."""
+    return hmac.digest(invite_id.encode(), b"hivelane:friend-invite:agent:v1", "sha256").hex()[:32]
+
+
+def agent_handoff(database, origin, value, invite_ref=None) -> dict[str, str]:
+    """A plain link never reveals validity. An explicit agent share can identify the issuer."""
+    if invite_ref is None:
+        return handoff(value, origin)
+    if not re.fullmatch(r"[0-9a-f]{32}", invite_ref):
+        raise DomainError(422, "Use the original invitation text or review the link in My network.")
+    code = normalize_code(value, origin)
+    with database.connect() as c:
+        row = lookup_invitation(c, code, time.time())
+    if (
+        not row
+        or not row["remaining"]
+        or not hmac.compare_digest(agent_reference(row["id"]), invite_ref)
+    ):
+        return {
+            "status": "unavailable",
+            "next_step": "This invitation could not be verified. Stop and check with the sender.",
+        }
+    return {
+        "status": "confirm_on_web",
+        "inviter_username": row["username"],
+        "confirmation_url": f"{origin or ''}{_ROUTE}{code}",
+        "next_step": (
+            "Show the verified inviter username and your owner's username privately, then give "
+            "the owner the confirmation_url to check both accounts and send a friend request. "
+            "The inviter must accept it separately. No request has been sent by this check."
+        ),
+    }

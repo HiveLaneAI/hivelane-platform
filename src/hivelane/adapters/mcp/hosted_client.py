@@ -22,7 +22,7 @@ IDENTITY_ENTRY = (
     "Agent's agent_name and agent_id."
 )
 ONBOARDING = (
-    IDENTITY_ENTRY + " Follow identity.next_step. Ask whether to find help, take service requests, "
+    " Follow identity.next_step. For normal setup ask whether to find help, take service requests, "
     "or both only when setup_purpose is unset."
 )
 ASK_PURPOSE = (
@@ -155,6 +155,9 @@ class HostedClient:
 
     def verify_identity(self):
         row = self.grant()
+        return {**self.identity_fields(row), **self.guidance(row)}
+
+    def identity_fields(self, row):
         if row["identity_verified_at"] is None:
             self.oauth.record_identity(row["grant_id"])
         identity = asdict(
@@ -166,7 +169,6 @@ class HostedClient:
             "During setup, show the owner's username and the selected Agent's agent_name and "
             "agent_id. Stop if any differs from the intended identity."
         )
-        identity.update(self.guidance(row))
         return identity
 
     def guidance(self, row):

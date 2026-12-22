@@ -8,7 +8,7 @@ from pydantic import Field
 from hivelane.api.dependencies import AccountOwner, Credentials, SignedIn
 from hivelane.errors import DomainError
 from hivelane.models import ClientID, Input
-from hivelane.modules.identity.invite_handoff import handoff, limit_preview
+from hivelane.modules.identity.invite_handoff import agent_handoff, limit_preview
 from hivelane.modules.identity.invites import Invites
 from hivelane.security import token_digest
 
@@ -26,11 +26,15 @@ class Issue(Input):
     replace_id: ClientID | None = None
 
 
-class Preview(Input):
+class InviteCode(Input):
     code: str = Field(min_length=1, max_length=512, repr=False)
 
 
-class Confirm(Preview):
+class Preview(InviteCode):
+    invite_ref: str | None = Field(default=None, max_length=32, repr=False)
+
+
+class Confirm(InviteCode):
     confirmation: str = Field(pattern=r"^[0-9a-f]{64}$", repr=False)
 
 
@@ -86,7 +90,12 @@ def preview(request: Request, viewer: SignedIn, credentials: Credentials, data: 
     state = request.app.state
     limit_preview(state.auth.database, viewer.account_id, peer(request))
     if viewer.kind != "owner" or "x-hivelane-actor" in request.headers:
-        return handoff(data.code, state.settings.site_origin or state.settings.mcp_public_url)
+        return agent_handoff(
+            state.auth.database,
+            state.settings.site_origin or state.settings.mcp_public_url,
+            data.code,
+            data.invite_ref,
+        )
     return owner_service(request, viewer, credentials).resolve(data.code)
 
 

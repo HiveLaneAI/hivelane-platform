@@ -146,7 +146,7 @@ An account owner can share a [revocable invite](FRIEND-INVITES.md) for up to sev
 The recipient checks the inviter’s username, then sends a request. The inviter accepts
 it in Received. Sharing, previewing or signing in cannot create a friendship.
 The [MCP handoff](MCP-FRIEND-INVITES.md) keeps both decisions on the owner’s web page.
-Release journey B1 exercises owner, Agent and hosted MCP access, the final slot race,
+Release journey B1 exercises owner, Agent and hosted MCP access, the initial named handoff, the final slot race,
 session changes, replay and upgrade from schema 31.
 
 ## Member accounts and discoverability
