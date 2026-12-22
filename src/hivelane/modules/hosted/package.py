@@ -1,9 +1,10 @@
-"""Convert a private Skill upload to the text-only runtime contract, entirely in memory."""
+"""Validate a private Skill upload in memory and preserve the files for Fleet."""
 
 import re
 import stat
 import unicodedata
 import zlib
+from base64 import b64encode
 from copy import copy
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
@@ -12,12 +13,12 @@ from hivelane.errors import DomainError
 
 MAX_BYTES = 256 * 1024
 MAX_ENTRIES = 64
-MAX_DOCUMENTS = 32
+MAX_FILES = 32
 SECRET = re.compile(
     r"(?i)-----BEGIN [\w ]*PRIVATE KEY-----|"
     r"(?:api[_-]?key|password|access_token|secret)\s*[:=]\s*\S+|\b(?:sk-|ghp_)[\w-]{16,}"
 )
-SIZE_ERROR = "The upload, uncompressed files and assembled instructions must each fit in 256 KiB."
+SIZE_ERROR = "The upload and expanded files must each fit in 256 KiB."
 ROOT_ERROR = "Include one SKILL.md at the ZIP root or inside a single top-level folder."
 
 
@@ -44,7 +45,10 @@ def _path(entry: ZipInfo) -> str:
         or not name.isprintable()
         or "\\" in name
         or ":" in name
-        or any(not part or part.endswith((".", " ")) for part in name.split("/"))
+        or any(
+            not part or part.endswith((".", " ")) or len(part.encode()) > 255
+            for part in name.split("/")
+        )
         or mode not in (0, stat.S_IFDIR if entry.is_dir() else stat.S_IFREG)
         or (entry.is_dir() and entry.file_size)
         or SECRET.search(name)
@@ -55,7 +59,7 @@ def _path(entry: ZipInfo) -> str:
     return name
 
 
-def _documents(package: ZipFile) -> dict[str, str]:
+def _members(package: ZipFile) -> dict[str, bytes]:
     entries = package.infolist()
     if len(entries) > MAX_ENTRIES:
         raise DomainError(413, "Use up to 64 ZIP entries including folders and metadata.")
@@ -63,7 +67,7 @@ def _documents(package: ZipFile) -> dict[str, str]:
         raise DomainError(413, SIZE_ERROR)
     seen = set()
     files = set()
-    documents = {}
+    members = {}
     for entry in entries:
         name = _path(entry)
         key = unicodedata.normalize("NFC", name).casefold()
@@ -87,45 +91,68 @@ def _documents(package: ZipFile) -> dict[str, str]:
             or (name.startswith("__MACOSX/") and leaf.startswith("._"))
         ):
             continue
-        if len(documents) >= MAX_DOCUMENTS:
-            raise DomainError(413, "Use up to 32 text documents including SKILL.md.")
-        if not key.endswith((".md", ".txt")):
-            raise DomainError(422, "Include only SKILL.md and UTF-8 .md or .txt references.")
-        documents[name] = _text(raw)
+        if len(members) >= MAX_FILES:
+            raise DomainError(413, "Use up to 32 files including SKILL.md.")
+        members[name] = raw
     if any(path.startswith(file + "/") for path in seen for file in files):
         raise DomainError(422, "A file and folder cannot share a ZIP path.")
-    return documents
+    return members
 
 
-def _assemble(documents: dict[str, str]) -> str:
-    roots = [name for name in documents if name.rsplit("/", 1)[-1].lower() == "skill.md"]
+def is_script(path: str) -> bool:
+    return path.startswith("scripts/") and path.endswith(".py")
+
+
+def _validate_file(path: str, data: bytes) -> None:
+    if path.startswith("assets/"):
+        # Passive bytes can be binary. Still screen for recognizable credentials.
+        if SECRET.search(data.decode("utf-8", errors="replace")):
+            raise DomainError(422, "Remove credentials from the Skill.")
+    elif (
+        path.lower().endswith((".md", ".txt"))
+        or is_script(path)
+        or (
+            path.startswith("references/")
+            and path.lower().endswith((".json", ".csv", ".tsv", ".yaml", ".yml"))
+        )
+    ):
+        _text(data)
+    else:
+        raise DomainError(
+            422, "Include text references, Python under scripts/ and passive files under assets/."
+        )
+
+
+def _tree(members: dict[str, bytes]) -> tuple[str, dict[str, str]]:
+    roots = [name for name in members if name.rsplit("/", 1)[-1].lower() == "skill.md"]
     if len(roots) != 1 or roots[0].count("/") > 1:
         raise DomainError(422, ROOT_ERROR)
     main = roots[0]
     if main.rsplit("/", 1)[-1] != "SKILL.md":
         raise DomainError(422, ROOT_ERROR)
     prefix = main.removesuffix("SKILL.md")
-    parts = [documents.pop(main)]
-    for name, text in sorted(documents.items()):
+    primary = members.pop(main)
+    _text(primary)
+    files = {}
+    for name, data in members.items():
         if not name.startswith(prefix):
             raise DomainError(422, ROOT_ERROR)
-        parts.append(f"## Reference file: {name.removeprefix(prefix)}\n\n{text}")
-    instructions = "\n\n".join(parts)
-    if len(instructions.encode()) > MAX_BYTES:
-        raise DomainError(413, SIZE_ERROR)
-    return instructions
+        path = name.removeprefix(prefix)
+        _validate_file(path, data)
+        files[path] = b64encode(data).decode("ascii")
+    return primary.decode("utf-8"), files
 
 
-def instructions(filename: str, raw: bytes) -> str:
+def read_skill(filename: str, raw: bytes) -> tuple[str, dict[str, str]]:
     if len(raw) > MAX_BYTES:
         raise DomainError(413, SIZE_ERROR)
     if not filename or not re.fullmatch(r"[^/\\\x00-\x1f\x7f]{1,116}\.(zip|md)", filename, re.I):
         raise DomainError(422, "Choose a Skill ZIP or a Markdown file.")
     if filename.lower().endswith(".md"):
-        return _text(raw)
+        return _text(raw), {}
     try:
         with ZipFile(BytesIO(raw), metadata_encoding="utf-8") as package:
-            return _assemble(_documents(package))
+            return _tree(_members(package))
     except (BadZipFile, EOFError, OSError, OverflowError, RuntimeError, ValueError, zlib.error):
         # ZIP exceptions can contain private file names.
         raise DomainError(

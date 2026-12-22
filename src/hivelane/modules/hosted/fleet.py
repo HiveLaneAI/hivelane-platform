@@ -6,6 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from hivelane.errors import DomainError
+from hivelane.modules.hosted.package import is_script
 
 
 def _call(settings, operation, data, timeout):
@@ -36,23 +37,36 @@ def _call(settings, operation, data, timeout):
         conn.close()
 
 
-def assign(settings, skill_id):
+def assign(settings, skill_id, *, files=None):
     if not settings.hosted_fleet_url:
+        if files:
+            raise DomainError(422, "Multi-file Skills require Kiro Fleet. Upload SKILL.md alone.")
         return None
+    required = []
+    if files:
+        required.append("files")
+        if any(is_script(name) for name in files):
+            required.append("python")
+    capabilities = {"require_" + name: True for name in required}
     try:
-        data = _call(settings, "assign", dict(skill_id=skill_id), 5)
+        data = _call(settings, "assign", dict(skill_id=skill_id, **capabilities), 5)
         if (
-            set(data) == {"worker_id", "runtime"}
+            set(data) == {"worker_id", "runtime", *required}
+            and all(data[name] is True for name in required)
             and data["runtime"] == "kiro"
             and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", data["worker_id"])
         ):
             return data["worker_id"]
     except (OSError, ValueError, TypeError, http.client.HTTPException):
         pass
+    if "python" in required:
+        raise DomainError(503, "Kiro with Python sandbox support is unavailable. Try again later.")
+    if "files" in required:
+        raise DomainError(503, "Kiro with multi-file support is unavailable. Try again later.")
     raise DomainError(503, "Kiro assignment unavailable. Please try again.")
 
 
-def turn(settings, row, skill, history):
+def turn(settings, row, skill, history, files):
     data = _call(
         settings,
         "turn",
@@ -62,6 +76,7 @@ def turn(settings, row, skill, history):
             turn_id=row["turn_id"],
             skill=skill,
             history=[dict(item) for item in history],
+            **({"files": files} if files else {}),
         ),
         90,
     )

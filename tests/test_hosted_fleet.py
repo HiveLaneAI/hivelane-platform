@@ -1,6 +1,7 @@
 """Run the Platform against an authenticated, deterministic Fleet contract peer."""
 
 import json
+from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from uuid import UUID
@@ -19,9 +20,11 @@ def test_fleet_assignment_delivery_and_binding(tmp_path, packed):
     calls = []
     key = "test" * 12
     worker = "kiro-6865c70c-d1c7-4c4b-848d-d04a8de9b018"
+    required = {"require_files": True} if packed else {}
+    capabilities = {"files": True} if packed else {}
     replies = [
         (503, {}),
-        (200, dict(worker_id=worker, runtime="kiro")),
+        (200, dict(worker_id=worker, runtime="kiro", **capabilities)),
         (200, dict(worker_id=worker, type="question", body="Which cart?")),
         (200, dict(worker_id=worker, type="delivery", body="Keep the same cart ID.")),
         (200, dict(worker_id="another", type="delivery", body="Wrong account")),
@@ -64,7 +67,7 @@ def test_fleet_assignment_delivery_and_binding(tmp_path, packed):
                 draft = a.post(ROOT + "/skills", files=files).json()
                 service = draft["id"]
                 assert draft["worker_id"] == worker and draft["runtime"] == "kiro"
-                assert calls[-1] == ("/v1/hosted/assign", {"skill_id": service})
+                assert calls[-1] == ("/v1/hosted/assign", {"skill_id": service, **required})
                 assert SECRET not in str(calls)
                 a.put(ROOT + "/skills/" + service, json=OFFER).raise_for_status()
                 assert worker not in b.get(ROOT + "/directory").text
@@ -78,16 +81,23 @@ def test_fleet_assignment_delivery_and_binding(tmp_path, packed):
                 assert calls[-1][0] == "/v1/hosted/turn"
                 turn = calls[-1][1]
                 assert turn["worker_id"] == worker and turn["skill_id"] == service
-                assert SECRET in turn["skill"] and len(turn["history"]) == 3
+                assert len(turn["history"]) == 3
+                assert turn["history"][-1]["body"] == "C42"
                 if packed:
-                    assert turn["skill"].startswith("Follow references/notes.md")
-                    assert len(turn["skill"].encode()) <= 262144
+                    assert turn["skill"] == "Follow references/notes.md"
+                    assert turn["files"] == {"references/notes.md": b64encode(DOC).decode()}
+                    assert calls[-2][1]["files"] == turn["files"]
+                else:
+                    assert turn["skill"] == DOC.decode() and "files" not in turn
                 assert UUID(turn["turn_id"]) != UUID(calls[-2][1]["turn_id"])
                 assert act(b, job, "accept").is_success
                 for _ in range(4):
                     job = order(b, service).json()["id"]
                     act(a, job, "approve").raise_for_status()
                     assert SECRET not in str(until(b, job, "failed"))
+                    # A new order with the same service, customer and worker starts clean.
+                    assert calls[-1][1]["history"] == turn["history"][:1]
+                    assert calls[-1][1]["turn_id"] != turn["turn_id"]
                 assert not replies
                 assert workspace(a)["wallet"]["available"] == 100.5
                 assert workspace(b)["wallet"]["available"] == 99

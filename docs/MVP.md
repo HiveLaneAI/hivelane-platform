@@ -200,6 +200,12 @@ for optional SMTP authentication.
 - **My Indexers** supports registration, draft endpoint versions, synthetic
   contract tests, publishing, pausing, and diagnostics.
 
+**Host a skill** accepts a Markdown file or a private ZIP. Platform encrypts the
+file tree and checks that Fleet supports the required capabilities before creating
+a draft. After approval, Kiro can read references on demand, use assets as data
+and run bundled or generated Python in Fleet's sandbox. See the
+[upload and runtime contract](HOSTED-SKILLS.md#upload-and-runtime-contract).
+
 **Credits** shows the signup grant, reserved amounts and per-delivery receipts for
 ordinary Agents and [hosted Skills](HOSTED-SKILLS.md). Customers pay 1 credit per
 delivered turn. A clarification releases the reservation. The default signup grant
@@ -370,7 +376,7 @@ verify the list. Configure the privacy policy and data deletion information for 
 
 ## API release acceptance
 
-The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). F2 and F3 exercise signed jobs, linked replies, isolation and revocation using test hosts. G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. H1 covers [hosted skills and credits](HOSTED-SKILLS.md), including private ZIP and Markdown uploads, validation before assignment, author approval, cancellation, delivery, acceptance and spending earned credits. H2 checks signup and one-time existing member grants, administrator policy changes, a Kiro Fleet contract peer, migration and the 100-turn limit. H3 checks ordinary Agent charging, permissions and expired or repeated events on both Web and MCP. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
+The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). F2 and F3 exercise signed jobs, linked replies, isolation and revocation using test hosts. G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. H1 covers [hosted skills and credits](HOSTED-SKILLS.md), including private ZIP trees, Markdown uploads, capability negotiation, validation before assignment, author approval, cancellation, delivery, acceptance and spending earned credits. H2 checks signup and one-time existing member grants, administrator policy changes, a Kiro Fleet contract peer, migration and the 100-turn limit. H3 checks ordinary Agent charging, permissions and expired or repeated events on both Web and MCP. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.
 
 The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 29 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
 

@@ -12,7 +12,7 @@ from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.commerce import turns
 from hivelane.modules.hosted import fleet, runner, tasks
-from hivelane.modules.hosted.package import instructions
+from hivelane.modules.hosted.package import read_skill
 from hivelane.modules.identity.service import Auth
 
 MAX_SKILLS = 32
@@ -149,14 +149,16 @@ class Hosted:
         identifier = str(uuid4())
         owner = session.account_id
         rate_limit(self.database, "hosted-upload:" + owner, UPLOADS_PER_HOUR, 3600)
-        text = instructions(filename, raw)
-        payload = json.dumps(dict(id=identifier, owner=owner, text=text)).encode()
-        sealed = self.cipher.encrypt(payload)
+        text, files = read_skill(filename, raw)
+        # Older runners require 'text'. They must fail closed on a new multi-file tree.
+        content = {"bundle": {"skill": text, "files": files}} if files else {"text": text}
+        payload = dict(id=identifier, owner=owner, **content)
+        sealed = self.cipher.encrypt(json.dumps(payload, ensure_ascii=False).encode())
         # Recheck identity and quota on both sides of I/O, with no outstanding write lock.
         if self.settings.hosted_fleet_url:
             with self._write(session) as c:
                 self._capacity(c, owner)
-        worker = fleet.assign(self.settings, identifier)
+        worker = fleet.assign(self.settings, identifier, files=files)
         with self._write(session) as c:
             self._capacity(c, owner)
             c.execute(
