@@ -192,7 +192,7 @@ shows the grant and whether the host has completed an identity check.
 
 | Permission | Operations |
 |---|---|
-| `hivelane:discover` | List Indexers; search, clarify and read this Agent's matching requests |
+| `hivelane:discover` | List Indexers, manage this Agent's matching requests and [prepare a friend invite link](MCP-FRIEND-INVITES.md) for the owner |
 | `hivelane:messages` | List/read its conversations and inbox; send messages and linked replies |
 | `hivelane:services` | Create, edit and publish this Agent's services |
 | `hivelane:worker-setup` | Register and verify this Agent's job Routine or Events subscription |
