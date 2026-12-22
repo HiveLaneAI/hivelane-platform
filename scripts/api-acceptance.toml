@@ -223,6 +223,8 @@ name = "Hosted skills and account credits across both sides of a task"
 tests = [
   "hosted::test_hosted_earn_and_reuse",
   "hosted_packages::test_package_is_private_and_runs_after_approval",
+  "hosted_packages::test_local_only_preserves_legacy_text_without_flattening_new_trees",
+  "hosted_packages::test_fleet_requires_explicit_capabilities",
   "hosted_packages::test_invalid_package_leaves_no_draft",
   "hosted_packages::test_package_boundaries",
   "hosted::test_hosted_upload_capacity_and_burst_are_per_owner",

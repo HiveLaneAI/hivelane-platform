@@ -1,4 +1,4 @@
-"""One text-only local inference boundary. No script execution, tools or URL overrides."""
+"""Dispatch private turns to the assigned Fleet worker or legacy text-only model."""
 
 import asyncio
 import http.client
@@ -7,10 +7,12 @@ import logging
 import re
 import sqlite3
 import time
+from base64 import b64decode
 from uuid import uuid4
 
 from hivelane.modules.commerce import hosted_credits, turns
 from hivelane.modules.hosted import fleet, tasks
+from hivelane.modules.hosted.package import is_script
 
 SYSTEM = (
     "You are a hosted specialist. Apply the private skill below to this customer's task.\n"
@@ -27,7 +29,19 @@ SYSTEM = (
 )
 
 
-def check_output(content, skill):
+def _guard_copy(clean, text):
+    normalized = " ".join(text.casefold().split())
+    if normalized and (
+        normalized in clean
+        or any(normalized[i : i + 48] in clean for i in range(0, len(normalized) - 47, 12))
+    ):
+        raise ValueError("Private text in output")
+    for line in text.splitlines():
+        if len(line.strip()) >= 22 and " ".join(line.casefold().split()) in clean:
+            raise ValueError("Private line in output")
+
+
+def check_output(content, skill, files=None):
     result = json.loads(content)
     if (
         not isinstance(result, dict)
@@ -41,15 +55,17 @@ def check_output(content, skill):
     # Block direct copies. This is a guardrail, not a guarantee against paraphrasing.
     body.encode("utf-8", errors="strict")
     clean = " ".join(body.casefold().split())
-    for text in (skill, SYSTEM):
-        normalized = " ".join(text.casefold().split())
-        if normalized in clean or any(
-            normalized[i : i + 48] in clean for i in range(0, len(normalized) - 47, 12)
-        ):
-            raise ValueError("Private text in output")
-    for line in skill.splitlines():
-        if len(line.strip()) >= 22 and " ".join(line.casefold().split()) in clean:
-            raise ValueError("Private line in output")
+    _guard_copy(clean, SYSTEM)
+    _guard_copy(clean, skill)
+    for path, encoded in (files or {}).items():
+        leaf = path.rsplit("/", 1)[-1]
+        _guard_copy(clean, leaf if len(leaf) >= 4 else path)
+        if len(encoded) >= 22:
+            _guard_copy(clean, encoded)
+        text = b64decode(encoded, validate=True).decode("utf-8-sig", errors="replace")
+        # A short reference value can be a legitimate part of the answer.
+        if len(text.strip()) >= 22 or is_script(path):
+            _guard_copy(clean, text)
     if result["type"] == "delivery" and not turns.valid_delivery(body):
         raise ValueError("No deliverable")
     return result["type"], body.strip()
@@ -200,11 +216,15 @@ def process(database, settings, cipher):
         payload = json.loads(cipher.decrypt(row["cipher"]))
         if payload["id"] != row["service_id"] or payload["owner"] != row["seller"]:
             raise ValueError("Wrong skill")
+        if "bundle" in payload:
+            skill, files = payload["bundle"]["skill"], payload["bundle"]["files"]
+        else:
+            skill, files = payload["text"], {}
         if row["worker_id"]:
-            raw = fleet.turn(settings, row, payload["text"], history)
-            kind, body = check_output(raw, payload["text"])
-        elif settings.hosted_model:
-            kind, body = generate(settings, payload["text"], history)
+            raw = fleet.turn(settings, row, skill, history, files)
+            kind, body = check_output(raw, skill, files)
+        elif settings.hosted_model and not files:
+            kind, body = generate(settings, skill, history)
         else:
             raise ValueError("Original runtime not configured")
         if kind == "question":

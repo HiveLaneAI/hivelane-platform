@@ -4,26 +4,47 @@ An author uploads a private Skill ZIP and publishes a service. With Fleet enable
 
 ## Package a Skill
 
-Put one `SKILL.md` at the ZIP root or inside one top-level folder. Keep any supporting Markdown or text files in that same folder or its subfolders. For example, name a reference in your instructions as `references/checklist.md` and include it in the ZIP.
+Put one `SKILL.md` at the ZIP root or inside one top-level folder. Describe when to consult each reference and when to run a script. For example, a checkout reviewer could read a retry checklist only for timed-out orders and run a duplicate counter only when the customer provides a sample.
 
 ```text
 checkout-retry-review.zip
 └── checkout-retry-review/
     ├── SKILL.md
-    └── references/
-        └── checklist.md
+    ├── references/
+    │   └── checkout/checklist.md
+    ├── scripts/
+    │   └── count_duplicates.py
+    └── assets/
+        └── report-template.txt
 ```
 
-To try the [sample Skill](../examples/hosted/checkout-retry-review/SKILL.md) with just its main instructions, run this from the Platform checkout.
+To try the [single-file example](../examples/hosted/checkout-retry-review/SKILL.md), run this from the Platform checkout.
 
 ```sh
 python -m zipfile -c checkout-retry-review.zip examples/hosted/checkout-retry-review
 ```
 
-- Save nonempty documents and file names as UTF-8. Platform reads `SKILL.md` first and appends the contents of other `.md` or `.txt` files in path order, each labeled with its relative path. Only include files the model should see on every turn. A single `.md` upload still works.
-- Use a ZIP without a password and choose Store or Deflate. The upload, total expanded contents and combined text including labels must each fit in 256 KiB. Include up to 32 documents and 64 ZIP entries in total. Folders and Finder metadata count toward the entry limit. Platform skips `.DS_Store` and AppleDouble files under `__MACOSX/`.
-- Use relative paths without duplicate names, special files, links or parent traversal. Scripts, binary assets and nested archives are unsupported. The hosted runtime has no shell, tools or access to a filesystem of extracted files.
-- Send one multipart `file` to `POST /api/v1/hosted/skills` with an owner session and matching `X-Hivelane-Account`. A valid upload returns a private draft (201). Size and count limits return 413. Invalid packages return 422 before Worker assignment. Platform validates the archive in memory, stores the encrypted text and keeps the upload name in the owner's workspace. It does not store the ZIP.
+| File | How Kiro can use it |
+| --- | --- |
+| `SKILL.md` | Primary instructions on each turn |
+| `.md` and `.txt` files, plus `.json`, `.csv`, `.tsv`, `.yaml` and `.yml` under `references/` | Read text when the task needs it |
+| `scripts/**/*.py` including scripts directly in `scripts/` | Run Python in Fleet's sandbox when requested by the model |
+| Files under `assets/` | Use as passive data, including binary files |
+
+A standalone Markdown upload still works. Use UTF-8 file names and nonempty UTF-8 text for instructions, scripts and references. Use relative paths up to 256 characters including the outer folder, with at most 255 UTF-8 bytes per component. Avoid links, special files, duplicate paths, parent traversal and credentials. Folder names and the `.py` extension are case sensitive.
+
+Use Store or Deflate without password protection. Both the upload and all expanded contents must fit in 256 KiB each. Include at most 32 files counting `SKILL.md` and 64 entries counting folders and metadata. Platform skips `.DS_Store` and AppleDouble files under `__MACOSX/`. It keeps the private file tree, including nested paths and original bytes, in one encrypted record. ZIP headers, the outer folder, empty directories and Finder metadata are discarded.
+
+## Upload and runtime contract
+
+Send one multipart `file` to `POST /api/v1/hosted/skills` with an owner session and matching `X-Hivelane-Account`. A valid upload returns a private draft (201). Size or count violations return 413. Invalid packages and multi-file uploads to the legacy local-only provider return 422. Fleet assignment failures return 503 and leave no draft.
+
+Platform validates uploads in memory. The operator's authenticated loopback Fleet receives two requests at different times.
+
+1. **Assignment** calls `POST /v1/hosted/assign` with `skill_id`. A multi-file upload also sends `require_files: true`. Bundled Python scripts additionally require `require_python: true`. Fleet must return a `worker_id`, `runtime: "kiro"` and the requested capabilities as literal booleans (`files: true` and, when requested, `python: true`). File names and contents stay private during assignment.
+2. **Approved work** calls `POST /v1/hosted/turn` with `skill_id`, `worker_id`, `turn_id`, up to 11 recent messages in `history`, and the main instructions in `skill`. For new multi-file uploads, `files` maps each other relative POSIX file path to standard Base64 bytes. The trusted Fleet receives the full tree for that turn. Kiro starts with the main instructions and reads references on demand. With sandbox support, Kiro can run a bundled script or write and run its own Python. Platform never runs the code.
+
+Upgrade Fleet before enabling multi-file uploads. Older encrypted ZIP records retain their combined prompt because the old importer discarded the original files. Re-upload a Skill to enable on-demand reads. Existing single-file requests keep their original Fleet contract.
 
 ## How one turn works
 
@@ -45,7 +66,7 @@ A new request without 1 available credit fails before dispatch. Held funds canno
 
 ## Configure the operator
 
-1. Run the [Reference Fleet hosting service](https://github.com/HiveLaneAI/hivelane-reference-fleet/blob/main/docs/hosted-skills.md) and its trusted, local, tool-free model on the same machine as Platform. Preserve Fleet's routing database. Only the assigned Worker may answer a turn.
+1. Run the [Reference Fleet hosting service](https://github.com/HiveLaneAI/hivelane-reference-fleet/blob/main/docs/hosted-skills.md) and its trusted local model on the same machine as Platform. Configure the Fleet sandbox to enable Python and preserve Fleet's routing database. Only the assigned Worker may answer a turn.
 2. Point Platform to the Fleet bearer file and a **different** Fernet key for Skill storage. Use the same key for every restart and protect both files outside the checkout. Back up the encryption key separately.
 3. After setting the environment variables below, provision an administrator if needed using `uv run python -m hivelane.cli create-account --username credit_admin --provider-only`. Restrict `HIVELANE_ADMIN_USERS` to usernames controlled by operators. New public registrations cannot claim reserved administrator names.
 
@@ -87,8 +108,8 @@ Hosting is off without a configured runtime and key. The older local-only provid
 
 ## Privacy and testing
 
-The public listing excludes the uploaded file, private Worker ID and credentials. Platform encrypts the Skill at rest. Allocation sends only its UUID. After approval the assigned local runtime processes private text and at most 11 recent messages. The 256 KiB input limit is independent of the model context window. Each account can keep 32 non-deleted Skills and attempt 60 uploads per hour.
+The public listing excludes the uploaded file, private Worker ID and credentials. Platform encrypts the Skill at rest. The upload name appears only in the owner's workspace. The 256 KiB input limit is independent of the model context window. Each account can keep 32 non-deleted Skills and attempt 60 uploads per hour.
 
-Uploaded code is never executed. Direct copies and malformed results are screened before delivery. Models may still paraphrase sensitive content, so keep secrets out of instructions and briefs. Pausing stops new requests. Finish active tasks before removing a Skill. Deletion clears its encrypted file in the active database. Conversation records and prior backups have separate lifetimes.
+Platform screens for direct copies of private instructions, script text, reference excerpts, file names and encoded assets before delivery. Models may still reveal short values or paraphrase private content. Keep secrets out of every file and brief. Pausing stops new requests. Finish active tasks before removing a Skill. Deletion clears its encrypted file in the active database. Conversation records and prior backups have separate lifetimes.
 
 The [installed-wheel gates](../scripts/api-acceptance.toml) use controlled loopback peers for repeatable tests of approval, privacy, ledger integrity, registration, Web/MCP permissions and the hundredth paid turn. Exercise an actual Fleet separately before enabling hosting for users.

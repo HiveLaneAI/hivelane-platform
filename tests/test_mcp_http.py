@@ -304,7 +304,7 @@ def test_real_mcp_http_request_local_identity_scopes_and_membership(hosted):
 
 
 @pytest.mark.parametrize("packed", [False, True], ids=["markdown", "zip"])
-def test_hosted_services_discovery_is_read_only(hosted, packed):
+def test_hosted_services_discovery_is_read_only(hosted, packed, monkeypatch):
     from dataclasses import replace
     from uuid import uuid4
 
@@ -313,12 +313,15 @@ def test_hosted_services_discovery_is_read_only(hosted, packed):
     from test_hosted import DOC, OFFER, ROOT, SECRET, archive, publish
 
     from hivelane.modules.commerce.credits import fund
+    from hivelane.modules.hosted import fleet
 
     _, people, db, settings = hosted
+    monkeypatch.setattr(fleet, "assign", lambda settings, identifier, **kwargs: "kiro-fixture")
     config = replace(
         settings,
         hosted_skill_key=Fernet.generate_key().decode(),
-        hosted_model="fixture",
+        hosted_fleet_url="http://127.0.0.1:18866",
+        hosted_fleet_key="test" * 12,
     )
     with TestClient(create_app(config), base_url=BASE) as client:
         _, discover = tokens(client, people, scope="hivelane:discover")
@@ -336,7 +339,13 @@ def test_hosted_services_discovery_is_read_only(hosted, packed):
         seller = TestClient(client.app, base_url=BASE, headers=BROWSER)
         browser_login(seller, "bob", PASSWORD).raise_for_status()
         seller.headers["X-Hivelane-Account"] = seller.get("/api/me").json()["account_id"]
-        package = archive([("my/SKILL.md", b"Use the reference"), ("my/notes.md", DOC)])
+        package = archive(
+            [
+                ("my/SKILL.md", b"Use the reference"),
+                ("my/references/private.md", DOC),
+                ("my/scripts/check.py", b"print(1)"),
+            ]
+        )
         file = (
             ("private.zip", package, "application/zip")
             if packed
@@ -363,6 +372,7 @@ def test_hosted_services_discovery_is_read_only(hosted, packed):
         result = lookup(discover)
         assert not result.is_error and result.structured_content == {"services": [listing]}
         assert SECRET not in str(result)
+        assert "private.md" not in str(result) and "check.py" not in str(result)
 
         # Neither an Agent bearer nor a scoped OAuth grant inherits the active
         # browser session, even with the correct account header and enough credits.
