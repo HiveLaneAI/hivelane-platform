@@ -10,12 +10,14 @@ from fastapi.testclient import TestClient
 
 pytest.importorskip("mcp")
 from test_browser_sessions import BROWSER, browser_login
-from test_mcp_http import BASE, PASSWORD, mcp_session, tokens
+from test_mcp_consent import REQUESTER, consent
+from test_mcp_http import BASE, PASSWORD, mcp_session, register, tokens
 from test_mcp_http import hosted as hosted
 
 from hivelane.bootstrap import create_app
 from hivelane.errors import DomainError
 from hivelane.infrastructure import rate_limits
+from hivelane.modules.authorization import oauth
 from hivelane.modules.identity.invite_handoff import handoff, limit_preview, normalize_code
 
 INVITES = "/api/account/friend-invites"
@@ -238,7 +240,14 @@ def test_first_read_only_preview_resumes_agent_invitation(hosted, monkeypatch, c
 
     async def check(sdk):
         assert "call preview_friend_invite first" in sdk.session.instructions
-        tool = next(t for t in (await sdk.list_tools()).tools if t.name == TOOL)
+        tools = {t.name: t for t in (await sdk.list_tools()).tools}
+        # Some clients rediscover only tool descriptions after interactive login.
+        for guidance in (sdk.session.instructions, tools["identity"].description):
+            assert "/app#network/invite/" in guidance
+            assert guidance.index(TOOL) < guidance.index("call identity first")
+        tool = tools[TOOL]
+        assert "after sign-in" in tool.description
+        assert "fragment" in tool.input_schema["properties"]["code"]["description"]
         assert tool.annotations.read_only_hint and not tool.annotations.open_world_hint
         assert "entire original invitation link" in tool.description
         for value in (url + "." + ref, " " + url + "." + ref + " "):
@@ -257,6 +266,56 @@ def test_first_read_only_preview_resumes_agent_invitation(hosted, monkeypatch, c
         assert not c.execute("SELECT 1 FROM contact_requests").fetchall()
         assert c.execute("SELECT remaining FROM friend_invites").fetchone()[0] == 20
     assert ref not in caplog.text and code not in caplog.text
+
+
+@pytest.mark.parametrize("revoke", [False, True], ids=["active", "revoked-during-consent"])
+def test_delayed_oauth_rechecks_invite_on_first_mcp_preview(hosted, monkeypatch, revoke):
+    client, people, db, _ = hosted
+    issuer = TestClient(client.app, base_url=BASE, headers=people["bob"]["owner"])
+    issued = issuer.post(INVITES, json={"request_id": str(uuid4())})
+    issued.raise_for_status()
+    invite = issued.json()["invite"]
+    link = BASE + PATH + invite["code"]
+    args = {"code": link + "." + invite["agent_ref"]}
+
+    # Hold the real browser consent ticket open without sleeping or changing SDK timers.
+    now = oauth.time.time()
+    monkeypatch.setattr(oauth, "time", SimpleNamespace(time=lambda: now))
+    registration = register(client, scope=REQUESTER)
+    _, submit, exchange_code = consent(client, registration, REQUESTER)
+    if revoke:
+        issuer.delete(INVITES + "/" + invite["id"]).raise_for_status()
+    now += 45
+    agent = people["alice"]["agent_id"]
+    grant = exchange_code(submit(agent_id=agent, purpose="requester"))
+    token = grant["access_token"]
+
+    # A host can refresh its catalog without invoking the tool. A later SDK session
+    # must be able to preview the original link without repeating setup or consent.
+    catalog = asyncio.run(mcp_session(client, token, lambda sdk: sdk.list_tools()))
+    assert any(t.name == TOOL and t.annotations.read_only_hint for t in catalog.tools)
+    result = asyncio.run(mcp_session(client, token, lambda sdk: sdk.call_tool(TOOL, args)))
+    assert not result.is_error
+    preview = result.structured_content
+    actor = {**BROWSER, "X-Hivelane-Actor": agent}
+    web = client.post(PREVIEW, headers=actor, json=args)
+    web.raise_for_status()
+    assert preview == web.json()
+    if revoke:
+        assert preview["status"] == "unavailable"
+        assert set(preview) == {"status", "next_step"}
+    else:
+        assert preview["status"] == "confirm_on_web"
+        assert preview["viewer_username"] == "alice"
+        assert preview["inviter_username"] == "bob"
+        assert preview["confirmation_url"] == link
+    with db.connect() as c:
+        setup = c.execute("SELECT identity_verified_at,setup_purpose FROM oauth_grants").fetchone()
+        assert tuple(setup) == (None, "requester")
+        remaining = c.execute("SELECT remaining FROM friend_invites").fetchone()[0]
+        assert remaining == invite["remaining"]
+        assert not c.execute("SELECT 1 FROM friend_invite_visits").fetchone()
+        assert not c.execute("SELECT 1 FROM contact_requests").fetchone()
 
 
 def test_named_preview_requires_matched_active_share(hosted):

@@ -25,7 +25,9 @@ full text can forward it.
    Each action uses the corresponding owner's web session.
 4. If the host cannot install a connector or resume after consent, open the original
    private link or choose **My network → Enter invite code**. The web route works
-   independently. Never ask for passwords or OAuth tokens in chat. Never use
+   independently. In Reference Web an open invite tab checks for a new session
+   when you return to it after signing in through the same browser. An unfinished
+   form stays untouched. Never ask for passwords or OAuth tokens in chat. Never use
    `contact` to send a friend request.
 
 Hosts control whether they can resume automatically. For an automatic
@@ -60,27 +62,55 @@ inviter accepts, verify the same friendship at both ends. Any extra prompt or
 manual link recovery is a separate outcome from automatic resumption. Record only
 the stage names and outcomes. Keep invitation text, tokens and callback URLs private.
 
-## Local Codex observations
+## Codex and delayed consent
 
-We tested Codex CLI 0.179.0 against a disposable loopback instance. The only
-user message was the three lines from **Copy for agent**. Each case used its own
-Codex configuration, two new Hivelane accounts and a private invitation.
+For a first connection, **add the trusted MCP address and finish sign-in before
+pasting the invitation into Codex**. If you pasted first and the conversation
+stopped, open the link in that message. No second chat message is needed.
 
-| Starting point | Result in the observed run |
+We tested Codex CLI and App Server 0.179.0 on loopback. Each attempt used a fresh
+Codex configuration, one copied message, a new database and two disposable
+accounts. A local client performed Add server and Sign in through App Server.
+Playwright handled registration, consent and both people's confirmations. The
+model chose tools. These tests did not exercise the desktop UI.
+
+| Test order | Observed behavior |
 | --- | --- |
-| CLI with no connection, or just a server address | The noninteractive CLI returned the web link. It could not approve sign-in on its own. |
-| CLI with a connection already authorized for Find help | The first message triggered one read-only preview and returned both usernames and the ordinary confirmation link. |
-| App Server with the MCP address saved, authorization after the first message | The original turn completed the same named preview after OAuth. |
-| App Server with no MCP settings, address added and authorized during the first turn | The original turn completed the named preview after OAuth. |
-| Same fresh App Server flow with a 45-second wait before browser consent | OAuth succeeded. The turn returned the original link without calling preview. The recipient opened it and completed the request on the web. |
+| Start the turn, then connect immediately or wait 8 seconds | Both runs called the preview tool during the original turn. |
+| Start the turn, wait 45 seconds before opening or approving consent | All nine logins succeeded. Eight turns finished before login. None of those eight restarted during the 16 seconds observed after login. The ninth preview arrived after the people had already confirmed in the browser. |
+| Authorize the CLI first, waiting 45 seconds on the form, then paste | Both runs returned the names and confirmation link and completed both confirmations. |
+| Client holds the paste until login and tool readiness | Five runs, including three 45-second waits and a 70-second wait, returned a named link in one turn. Both people confirmed in each run. |
 
-In the App Server tests a local test client simulated the user's Add server and
-Sign in actions via Codex's configuration and OAuth APIs. It took the address
-from the invitation, supplied no additional chat messages, and did not call
-the preview tool for the model. Playwright handled the two people's browser
-actions. Each completed case produced one request and the same confirmed
-relationship at both ends. These observations do not establish a timing
-threshold or automatic connector installation in the desktop app.
+These are timing observations across development builds. They do not establish a
+fixed timeout or a success rate for other clients. An OAuth completion can
+refresh the catalog after a turn has finished. The catalog does not contain the
+user's private invitation. Hivelane needs the link in a preview call to check it.
+
+### For clients embedding Codex App Server
+
+The optional [PendingInvite example](../examples/session_bridge/codex_invite.py)
+uses the [App Server protocol](https://developers.openai.com/codex/app-server/).
+It delays the first turn in a client you control. It cannot restart a completed
+turn in another client. Stock Codex users can follow the sign-in order above.
+
+1. Keep one paste in memory while the user approves the trusted server. Never
+   install a connector based only on pasted text. Use a dedicated clean thread
+   and the approved endpoint from configuration.
+2. Start the thread-scoped login. Construct one `PendingInvite` with the thread
+   ID, returned login ID, server name, trusted endpoint and original text.
+3. Forward notifications to `notify(method, params)`. When it returns a request,
+   send it once to `mcpServerStatus/list`. Associate that RPC ID with the pending
+   invite. Ignore responses for any other request.
+4. Pass the matching result to `start(inventory)`. Only if it returns parameters,
+   send them to `turn/start` once. Keep the normal owner confirmation screens.
+5. Call `cancel()` on timeout, RPC failure, account or thread change, or
+   cancellation. Discard the pending input and offer the original web link.
+   Never retry a turn automatically.
+
+The [offline event tests](../tests/test_codex_invite.py) exercise both event
+orders, duplicate notifications, cancellation and wrong-thread isolation.
+The installed-wheel suite separately checks 45 seconds of simulated consent
+delay and revocation while the form is open. Neither CI check uses a live model.
 
 ## Operator notes
 

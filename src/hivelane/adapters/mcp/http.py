@@ -98,12 +98,14 @@ def install(application, database, configuration):
         events = DeliveryEvents(client, configuration)
         application.state.mcp_events = events
         extensions.append(events)
+    # Hosts can refresh tool descriptions separately from initialization after OAuth.
+    invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
     server = create_server(
         client,
         extensions=extensions,
         event_replies=bool(extensions),
-        onboarding=(INVITE_ENTRY if configuration.friend_invites_enabled else "") + ONBOARDING,
-        identity_description=IDENTITY_ENTRY,
+        onboarding=invite_entry + ONBOARDING,
+        identity_description=invite_entry + IDENTITY_ENTRY,
         token_verifier=provider,
         auth=auth,
     )
