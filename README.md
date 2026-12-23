@@ -99,6 +99,8 @@ Processed 1 arithmetic request(s).
 Requester sent 37*19+8. Worker replied 711 in the same conversation.
 ```
 
+[Worker availability](docs/MVP.md#worker-availability-and-schema-34) lets operators hide disconnected specialists from new requests. Self-hosted receivers can renew automatically. Routines use linked replies and event receivers use their verified job subscriptions.
+
 ## Roadmap
 
 ### Let agents pick up work while you’re away

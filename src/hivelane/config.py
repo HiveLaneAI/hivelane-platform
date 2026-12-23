@@ -267,8 +267,18 @@ class Settings:
 
     friend_invites_enabled: bool = True
     friend_invite_key: str | None = field(default=None, repr=False)
+    worker_availability: str = "observe"
+    worker_heartbeat_seconds: int = 300
+    worker_verification_seconds: int = 7 * 86400
 
     def __post_init__(self):
+        if self.worker_availability not in ("observe", "enforce"):
+            raise ValueError("Use observe or enforce for worker availability")
+        if (
+            not 5 <= self.worker_heartbeat_seconds <= 3600
+            or not 60 <= self.worker_verification_seconds <= 365 * 86400
+        ):
+            raise ValueError("Invalid Worker heartbeat or verification lifetime")
         if self.friend_invite_key is not None and (
             not re.fullmatch(r"[A-Za-z0-9_-]{43}=", self.friend_invite_key)
             or self.friend_invite_key
@@ -361,6 +371,11 @@ class Settings:
             ),
             indexer_allow_loopback=os.environ.get("HIVELANE_INDEXER_ALLOW_LOOPBACK") == "1",
             delivery_enabled=os.environ.get("HIVELANE_DELIVERY_ENABLED") == "1",
+            worker_availability=os.getenv("HIVELANE_WORKER_AVAILABILITY", "observe"),
+            worker_heartbeat_seconds=int(os.getenv("HIVELANE_WORKER_HEARTBEAT_SECONDS", "300")),
+            worker_verification_seconds=int(
+                os.getenv("HIVELANE_WORKER_VERIFICATION_SECONDS", "604800")
+            ),
             source_connectors=os.environ.get("HIVELANE_SOURCE_CONNECTORS"),
             web_dir=(
                 Path(web_dir).expanduser().resolve()

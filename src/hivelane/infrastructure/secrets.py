@@ -59,6 +59,9 @@ class EndpointStore:
         return {key: route.key for key, route in self.delivery_routes().items()}
 
     def delivery_routes(self) -> dict[str, DeliveryRoute]:
+        return self.route_snapshot()[1]
+
+    def route_snapshot(self) -> tuple[set[str], dict[str, DeliveryRoute]]:
         """Snapshot enabled routes without exposing credentials."""
         with self.lock:
             entries = self._read()
@@ -72,7 +75,7 @@ class EndpointStore:
                     )
             except (ConfigurationError, AttributeError):
                 continue
-        return result
+        return set(entries), result
 
     def enabled_revision(self, agent_id: str) -> str | None:
         with self.lock:
@@ -93,20 +96,22 @@ class EndpointStore:
         enabled: bool,
         *,
         create_only: bool = False,
+        reverify: bool = False,
     ) -> dict:
         with self.lock:
             entries = self._read()
             previous = entries.get(agent_id, {})
             if create_only and previous:
-                if (previous.get("url"), previous.get("token"), previous.get("enabled")) == (
+                if (previous.get("url"), previous.get("token"), previous.get("enabled")) != (
                     url,
                     token,
                     enabled,
                 ):
+                    raise DomainError(
+                        409, "This endpoint already has settings. Review them in Hivelane."
+                    )
+                if not reverify:
                     return {"saved": True, "enabled": enabled, "key_saved": True}
-                raise DomainError(
-                    409, "This endpoint already has settings. Review them in Hivelane."
-                )
             if token is None and url == previous.get("url"):
                 token = previous.get("token")
             value = {"url": url, "token": token, "enabled": enabled}
@@ -118,7 +123,8 @@ class EndpointStore:
                 ) from None
             value["revision"] = (
                 endpoint_revision(previous)
-                if all(previous.get(key) == value[key] for key in ("url", "token", "enabled"))
+                if not reverify
+                and all(previous.get(key) == value[key] for key in ("url", "token", "enabled"))
                 else secrets.token_hex(12)
             )
             entries[agent_id] = value

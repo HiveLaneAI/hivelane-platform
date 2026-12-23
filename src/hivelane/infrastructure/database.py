@@ -6,7 +6,15 @@ from pathlib import Path
 from hivelane.infrastructure.migrations import migrate
 
 
+class Connection(sqlite3.Connection):
+    """Carry the instance's intake policy into reads and atomic admission checks."""
+
+    worker_availability = None
+
+
 class Database:
+    worker_availability = None
+
     def __init__(self, path: Path):
         self.path = path
 
@@ -40,7 +48,8 @@ class Database:
     def connect(self):
         # Only initialize() creates the file. Background jobs must fail if it disappears.
         uri = self.path.resolve().as_uri() + "?mode=rw"
-        with closing(sqlite3.connect(uri, uri=True, timeout=10)) as connection:
+        with closing(sqlite3.connect(uri, uri=True, timeout=10, factory=Connection)) as connection:
+            connection.worker_availability = self.worker_availability
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys=ON")
             with connection:

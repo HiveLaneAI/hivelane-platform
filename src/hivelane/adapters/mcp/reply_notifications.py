@@ -162,6 +162,13 @@ def add_notification_tools(server, client):
         can_manage_services = "hivelane:services" in row["granted_scopes"]
         endpoint = state.endpoints.status(agent)
         delivery = state.worker_check.check(agent, grant_id=row["grant_id"])
+        with state.worker_check.database.connect() as c:
+            c.execute("BEGIN")
+            availability = state.worker_check.availability.state(c, agent)
+            receiver = c.execute(
+                "SELECT grant_id FROM worker_receivers WHERE agent_id=?", (agent,)
+            ).fetchone()
+            bound_here = not receiver or receiver[0] in (None, row["grant_id"])
         events = delivery.get("mode") == "events"
         if events:
             endpoint = {
@@ -228,6 +235,11 @@ def add_notification_tools(server, client):
             step = JOB_SETUP + " Other hosts can use the following setup. " + step
         if not events and not verified and "My tasks" not in step:
             step += " Review existing jobs in My tasks."
+        if availability["blocked"] and verified:
+            step = (
+                "This Worker is currently unavailable for new jobs. Check the receiving host "
+                "or reverify the job route with its owner. Never send a test order."
+            )
         work = (
             "For a new service request requiring a response, "
             "call report_progress with that request_id and status=running before work. "
@@ -259,6 +271,10 @@ def add_notification_tools(server, client):
             "agent_name": row["agent_name"],
             "can_configure": can_configure,
             "can_manage_services": can_manage_services,
+            "worker_availability": availability,
+            "worker_heartbeat_available": bool(
+                verified and can_configure and bound_here and not events and endpoint["enabled"]
+            ),
             "configured": endpoint["configured"],
             "enabled": endpoint["enabled"],
             "delivery": {k: v for k, v in delivery.items() if k != "reply"},
@@ -293,6 +309,20 @@ def add_notification_tools(server, client):
 
     @server.tool(structured_output=True)
     @notification_errors()
+    def worker_heartbeat(ctx: Context, sent_at: int) -> dict[str, Any]:
+        """Receiver-only readiness signal, never a user/LLM action. The verified Worker process
+        supplies its private webhook headers and current Unix time in seconds. No task is sent.
+        """
+        row = client.grant("hivelane:messages", "hivelane:worker-setup", record_activity=False)
+        if not row["identity_verified_at"] or row["setup_purpose"] not in ("worker", "both"):
+            raise ToolError("Identify the authorized Worker connection first")
+        url, key = private_endpoint(ctx, "worker")
+        return state.worker_check.availability.renew(
+            row["agent_id"], row["grant_id"], url, key, sent_at
+        )
+
+    @server.tool(structured_output=True)
+    @notification_errors()
     def register_worker_webhook(ctx: Context) -> dict[str, Any]:
         """Set up incoming requests after identity and role selection. The host supplies
         X-Hivelane-Worker-URL and X-Hivelane-Worker-Key privately on this call only.
@@ -305,7 +335,9 @@ def add_notification_tools(server, client):
             return blocked
         url, key = private_endpoint(ctx, "worker")
         agent = row["agent_id"]
-        state.worker_check.save_job_webhook(agent, url, key, True, create_only=True)
+        state.worker_check.save_job_webhook(
+            agent, url, key, True, create_only=True, grant_id=row["grant_id"]
+        )
         check = state.worker_check.check(agent, start=True, reuse_verified=True, on_save=True)
         return {"agent_id": agent, "delivery": {k: v for k, v in check.items() if k != "reply"}}
 

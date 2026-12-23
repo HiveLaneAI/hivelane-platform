@@ -51,6 +51,7 @@ def quote(row):
 def listing(row):
     result = dict(row)
     result.pop("updated_at")
+    result.pop("worker_id", None)
     return {**result, "quote": quote(row)}
 
 
@@ -92,9 +93,15 @@ def configured(runtimes, row):
     return runtimes["kiro" if row["worker_id"] else "local"]
 
 
-def create(c, owner, data, runtimes):
+def available(row, ready):
+    return ready is None or row["worker_id"] is None or ready.get(row["id"]) == row["worker_id"]
+
+
+def offering(c, owner, data, runtimes):
     service = c.execute(
-        "SELECT * FROM hosted_skills WHERE id=? AND status='published'", (data.service_id,)
+        """SELECT id,worker_id,owner,title,price,updated_at FROM hosted_skills
+           WHERE id=? AND status='published'""",
+        (data.service_id,),
     ).fetchone()
     if not service or not configured(runtimes, service):
         raise DomainError(409, "This service is no longer available")
@@ -102,6 +109,13 @@ def create(c, owner, data, runtimes):
         raise DomainError(409, "You cannot request your own service")
     if service["price"] != data.price or quote(service) != data.quote:
         raise DomainError(409, "The service changed. Review the latest details and price.")
+    return service
+
+
+def create(c, owner, data, runtimes, ready):
+    service = offering(c, owner, data, runtimes)
+    if not available(service, ready):
+        raise DomainError(409, "This service is no longer available")
     job = str(uuid4())
     now = time.time()
     c.execute(
@@ -156,13 +170,17 @@ def transition(c, owner, job, data, runtimes):
     notify(c, row["buyer"], row["seller"])
 
 
-def command(c, owner, job, data, runtimes):
-    # A retry after a lost response returns the current task without another hold or run.
-    digest = hashlib.sha256(((job or "") + "\n" + data.model_dump_json()).encode()).hexdigest()
-    existing = c.execute(
+def receipt(c, owner, data):
+    return c.execute(
         "SELECT * FROM hosted_commands WHERE account_id=? AND client_key=?",
         (owner, data.client_key),
     ).fetchone()
+
+
+def command(c, owner, job, data, runtimes, *, ready=None):
+    # A retry after a lost response returns the current task without another hold or run.
+    digest = hashlib.sha256(((job or "") + "\n" + data.model_dump_json()).encode()).hexdigest()
+    existing = receipt(c, owner, data)
     if existing:
         if existing["digest"] != digest:
             raise DomainError(409, "This request identifier has already been used")
@@ -170,7 +188,7 @@ def command(c, owner, job, data, runtimes):
     if job is None:
         if not any(runtimes.values()):
             raise DomainError(503, "Hosted work is disabled")
-        job = create(c, owner, data, runtimes)
+        job = create(c, owner, data, runtimes, ready)
     else:
         transition(c, owner, job, data, runtimes)
     c.execute("INSERT INTO hosted_commands VALUES(?,?,?,?)", (owner, data.client_key, digest, job))

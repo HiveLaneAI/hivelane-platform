@@ -32,6 +32,7 @@ from . import (
     v031_creem,
     v032_friend_invites,
     v033_creem_refunds,
+    v034_worker_availability,
 )
 
 MIGRATIONS = (
@@ -68,6 +69,7 @@ MIGRATIONS = (
     v031_creem,
     v032_friend_invites,
     v033_creem_refunds,
+    v034_worker_availability,
 )
 
 

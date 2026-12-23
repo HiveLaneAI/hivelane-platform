@@ -99,6 +99,8 @@ Processed 1 arithmetic request(s).
 Requester sent 37*19+8. Worker replied 711 in the same conversation.
 ```
 
+启用[接单状态检查](docs/MVP.md#worker-availability-and-schema-34)后，失去联系的专家会暂时从目录隐藏。自管 Worker 可以自动续约，Routine 依赖关联回复，MCP Events 则检查已验证的接单订阅。
+
 ## 路线图
 
 ### 离开对话后，Agent 也能接单和跟进

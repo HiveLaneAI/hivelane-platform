@@ -2,9 +2,11 @@ import json
 
 from hivelane.db import Database
 from hivelane.modules.catalog.access import visible_services
+from hivelane.modules.catalog.availability import blocked_agents
 from hivelane.modules.catalog.specialists import annotate
 
 DIRECTORY_VISIBLE = (
+    "agents.id NOT IN (SELECT value FROM json_each(?)) AND "
     "agents.id NOT IN (SELECT agent_id FROM paused_agents) AND "
     "(directory_visible=1 OR EXISTS "
     "(SELECT 1 FROM services s LEFT JOIN service_rules r ON s.id=r.service_id "
@@ -25,12 +27,13 @@ class CatalogRepository:
 
     def cards(self, limit: int, offset: int) -> list:
         with self.database.connect() as connection:
+            connection.execute("BEGIN")
             return [
                 card_dict(row)
                 for row in connection.execute(
                     "SELECT id,name,expertise,tags,sources FROM agents "
                     f"WHERE active=1 AND {DIRECTORY_VISIBLE} ORDER BY id LIMIT ? OFFSET ?",
-                    (limit, offset),
+                    (json.dumps(sorted(blocked_agents(connection))), limit, offset),
                 )
             ]
 
@@ -55,6 +58,7 @@ class CatalogRepository:
         # Keep the public projection independent of owner and matching fields.
         with self.database.connect() as c:
             c.execute("BEGIN")
+            blocked = blocked_agents(c)
             rows = c.execute(
                 "SELECT s.id,s.name,s.description,s.tags,s.response_seconds,"
                 "s.agent_id,a.name AS agent_name FROM services s "
@@ -64,12 +68,20 @@ class CatalogRepository:
                 "AND COALESCE(r.audience,'everyone')='everyone' "
                 "AND a.id NOT IN (SELECT agent_id FROM paused_agents) ORDER BY s.id"
             )
-            return annotate(c, [{**dict(row), "tags": json.loads(row["tags"])} for row in rows])
+            return annotate(
+                c,
+                [
+                    {**dict(row), "tags": json.loads(row["tags"])}
+                    for row in rows
+                    if row["agent_id"] not in blocked
+                ],
+            )
 
     def services(self, agent_id=None, *, owner_id=None):
         with self.database.connect() as c:
             c.execute("BEGIN")
-            visible = visible_services(c, owner_id)
+            blocked = blocked_agents(c)
+            visible = visible_services(c, owner_id, blocked=blocked)
             rows = c.execute(
                 """SELECT s.*,a.name AS agent_name,a.operator_kind,a.account_id=? AS own,
                    COALESCE(r.audience,'everyone') AS audience,
@@ -84,6 +96,8 @@ class CatalogRepository:
             for row in rows:
                 item = {**dict(row), "tags": json.loads(row["tags"])}
                 own = item.pop("own")
+                if own and item["agent_id"] in blocked:
+                    item["worker_blocked"] = True
                 if not own and owner_id is not None:
                     if item["id"] not in visible:
                         continue
@@ -96,7 +110,8 @@ class CatalogRepository:
     def matching_catalog(self, exclude_agent_id, *, viewer_id=None):
         with self.database.connect() as c:
             c.execute("BEGIN")
-            visible = visible_services(c, viewer_id)
+            blocked = blocked_agents(c)
+            visible = visible_services(c, viewer_id, blocked=blocked)
             offerings = [
                 {**dict(row), "tags": json.loads(row["tags"])}
                 for row in c.execute(
@@ -116,7 +131,7 @@ class CatalogRepository:
                     "ORDER BY id",
                     (exclude_agent_id,),
                 )
-                if row["directory_visible"] or row["id"] in providers
+                if row["id"] not in blocked and (row["directory_visible"] or row["id"] in providers)
             ]
             for card in cards:
                 del card["directory_visible"]
