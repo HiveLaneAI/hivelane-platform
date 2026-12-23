@@ -37,6 +37,8 @@ tests = [
   "friend_invites::test_creation_race_and_transaction_rollback",
   "friend_invites::test_owner_switch_and_revoked_confirmation",
   "friend_invites::test_without_key_and_disabled_invites_leave_ordinary_contacts_intact",
+  "mcp_setup::test_anonymous_setup_discovery",
+  "mcp_setup::test_setup_respects_auth_and_feature_boundaries",
   "mcp_invites::test_first_read_only_preview_resumes_agent_invitation",
   "mcp_invites::test_delayed_oauth_rechecks_invite_on_first_mcp_preview",
   "mcp_invites::test_named_preview_requires_matched_active_share",

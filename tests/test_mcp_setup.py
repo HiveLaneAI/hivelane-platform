@@ -1,0 +1,116 @@
+"""A new host can discover setup without sending an invitation or opening a grant."""
+
+from dataclasses import replace
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+pytest.importorskip("mcp")
+from test_mcp_http import BASE, RESOURCE
+from test_mcp_http import hosted as hosted
+
+from hivelane.bootstrap import create_app
+from hivelane.config import Settings
+
+
+def test_anonymous_setup_discovery(hosted):
+    client, people, db, _ = hosted
+    invite = client.post(
+        "/api/account/friend-invites",
+        headers=people["alice"]["owner"],
+        json={"request_id": str(uuid4())},
+    ).json()["invite"]
+    guide = RESOURCE + "/setup"
+    metadata_path = "/.well-known/oauth-protected-resource/mcp"
+    private = invite["code"] + "." + invite["agent_ref"]
+    body = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+    attempts = [
+        client.get("/mcp"),
+        client.post("/mcp", json=body),
+        client.post(
+            "/mcp?next=https://untrusted.example",
+            headers={"X-Forwarded-Host": "untrusted.example"},
+            json={
+                **body,
+                "method": "tools/call",
+                "params": {"name": "preview_friend_invite", "arguments": {"code": private}},
+            },
+        ),
+    ]
+    for response in attempts:
+        assert response.status_code == 401
+        challenge = response.headers["www-authenticate"]
+        assert challenge.startswith("Bearer ")
+        assert f'resource_metadata="{BASE}{metadata_path}"' in challenge
+        assert response.json()["error"] == "invalid_token"
+        assert response.json()["error_description"] == "Authentication required"
+        assert response.json()["error_uri"] == guide
+        assert "person using this host" in response.json()["setup"][0]
+        assert response.content == attempts[0].content
+        assert int(response.headers["content-length"]) == len(response.content)
+        assert not response.headers.get("set-cookie")
+    protected = client.get(metadata_path).json()
+    issuer = client.get("/.well-known/oauth-authorization-server").json()
+    assert protected["resource"] == RESOURCE
+    assert protected["resource_documentation"] == issuer["service_documentation"] == guide
+    instructions = client.get(guide)
+    assert instructions.status_code == 200
+    assert instructions.text == "\n\n".join(attempts[0].json()["setup"])
+    assert instructions.headers["content-type"].startswith("text/plain")
+    assert not instructions.headers.get("set-cookie")
+    for response in [instructions, *attempts]:
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        for value in ["alice", invite["code"], invite["agent_ref"], "untrusted.example"]:
+            assert value not in response.text
+        for step in (
+            "native approval controls",
+            "Sharing a link does not grant permission",
+            "codex mcp list",
+            "codex mcp add hivelane --url " + RESOURCE,
+            BASE + "/app#network/invite/",
+            "remove the dot and private suffix",
+            "codex mcp login hivelane",
+            "Find help",
+            "preview_friend_invite",
+            "confirmation_url",
+            "Send friend request",
+            "Accept",
+        ):
+            assert step in response.text
+    with db.connect() as c:
+        for table in ("oauth_grants", "friend_invite_visits", "contact_requests"):
+            assert not c.execute(f"SELECT 1 FROM {table}").fetchall()
+        assert (
+            c.execute("SELECT remaining FROM friend_invites").fetchone()[0] == invite["remaining"]
+        )
+
+
+def test_setup_respects_auth_and_feature_boundaries(tmp_path):
+    local = "http://127.0.0.1:8132"
+    settings = Settings(data_dir=tmp_path, mcp_public_url=local, friend_invites_enabled=False)
+    with TestClient(create_app(settings), base_url=local) as client:
+        for path in ("/mcp", "/mcp/setup"):
+            response = client.get(path)
+            assert "codex mcp add hivelane --url " + local + "/mcp" in response.text
+            assert "preview_friend_invite" not in response.text
+            assert "friend" not in response.text.lower()
+            assert (
+                client.get(path, headers={"Origin": "https://untrusted.example"}).status_code == 403
+            )
+        invalid = client.post("/mcp", headers={"Authorization": "Bearer revoked"}, json={})
+        assert (
+            invalid.status_code == 401
+            and "resource_metadata" in invalid.headers["www-authenticate"]
+        )
+        assert "codex mcp" not in invalid.text and "revoked" not in invalid.text
+        assert client.get("/mcp/setup/other").status_code == 404
+    separate = replace(settings, friend_invites_enabled=True, site_origin="https://web.example")
+    with TestClient(create_app(separate), base_url=local) as client:
+        guide = client.get("/mcp/setup").text
+        assert "https://web.example/app#network/invite/" in guide
+        assert local + "/app" not in guide
+        assert "codex mcp add hivelane --url " + local + "/mcp" in guide
+    with TestClient(create_app(replace(settings, mcp_public_url=None))) as client:
+        assert client.get("/mcp/setup").status_code == 404
