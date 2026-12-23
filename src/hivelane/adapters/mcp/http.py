@@ -9,7 +9,7 @@ from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from mcp.server.auth.handlers.authorize import AuthorizationHandler
 from mcp.server.auth.handlers.register import RegistrationHandler
@@ -19,7 +19,7 @@ from mcp.server.auth.provider import construct_redirect_uri
 from mcp.server.auth.routes import build_metadata, cors_middleware, create_protected_resource_routes
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import Field
+from pydantic import AnyHttpUrl, Field
 from starlette.routing import Route
 
 from hivelane.api.browser_session import BrowserClient
@@ -39,6 +39,7 @@ from .invites import INVITE_ENTRY, add_invite_tool
 from .oauth import HashedClientAuthenticator, Provider
 from .reply_notifications import add_notification_tools
 from .server import create_server
+from .setup import explain_challenge, setup_steps
 
 WEB = Path(__file__).parent / "web"
 SECURE_HEADERS = {
@@ -110,8 +111,11 @@ def install(application, database, configuration):
         auth=auth,
     )
     add_notification_tools(server, client)
-    if configuration.friend_invites_enabled:
-        add_invite_tool(server, client, configuration.site_origin or base)
+    invite_origin = (
+        (configuration.site_origin or base) if configuration.friend_invites_enabled else None
+    )
+    if invite_origin:
+        add_invite_tool(server, client, invite_origin)
     if extensions:
         server.middleware.append(events.advertise)
     host = urlsplit(base).netloc
@@ -141,6 +145,13 @@ def install(application, database, configuration):
         return cookie
 
     router = APIRouter()
+
+    guide = resource + "/setup"
+    steps = setup_steps(resource, invite_origin=invite_origin)
+
+    @router.get("/mcp/setup", response_class=PlainTextResponse)
+    async def setup_page():
+        return PlainTextResponse("\n\n".join(steps), headers=SECURE_HEADERS)
 
     @router.get("/oauth/consent", response_class=HTMLResponse)
     def consent_page(request: Request):
@@ -245,7 +256,9 @@ def install(application, database, configuration):
 
     application.include_router(router)
     application.mount("/oauth/assets", StaticFiles(directory=WEB), name="oauth-assets")
-    metadata = build_metadata(base, None, registration, RevocationOptions(enabled=True))
+    metadata = build_metadata(
+        base, AnyHttpUrl(guide), registration, RevocationOptions(enabled=True)
+    )
     # DCR and both discovery documents must advertise the same scope ceiling.
     metadata.scopes_supported = SUPPORTED_SCOPES
     metadata.token_endpoint_auth_methods_supported = ["none", "client_secret_post"]
@@ -322,7 +335,8 @@ def install(application, database, configuration):
             resource_url=auth.resource_server_url,
             authorization_servers=[auth.issuer_url],
             scopes_supported=SUPPORTED_SCOPES,
+            resource_documentation=metadata.service_documentation,
         )
     )
-    application.mount("/", http_app, name="remote-mcp")
+    application.mount("/", explain_challenge(http_app, guide, steps), name="remote-mcp")
     return server

@@ -5,8 +5,28 @@ to someone you want to meet. They can paste it into a compatible agent even if t
 have never used Hivelane. The message contains a greeting, a private invitation
 link and the MCP address. The link carries the same 12-character code and a private
 reference in its fragment. This lets the receiving agent check your username.
-The server supplies agent instructions during MCP initialization. Anyone with the
-full text can forward it.
+Anyone with the full text can forward it. Connection guidance lives on the server.
+The invitation itself contains no commands.
+
+## Before sign-in
+
+A host can read `GET /mcp/setup` without an account. Both OAuth discovery
+documents point there via `resource_documentation` and `service_documentation`.
+A GET or POST to `/mcp` without credentials still receives a Bearer challenge
+with HTTP 401 and the protected resource metadata URL. Its JSON body includes
+the guide URL in `error_uri` and the same public steps in `setup`. The guide
+uses configured origins only and omits invitation guidance when disabled.
+Discovery neither checks the invitation nor creates a grant or friend request.
+
+A host must support adding a connection and may require the owner's permission.
+For Codex CLI, check `codex mcp list` for the exact server URL. If needed,
+use an unused name with `codex mcp add hivelane --url <trusted-mcp-url>`.
+If sign-in does not start, use `codex mcp login hivelane` with that name.
+Never put the invite, credentials or callback in a server configuration.
+
+If the host cannot continue, it can offer the same site's web invitation
+with just the grouped code, dropping the dot and private reference. Check
+both names in the browser. This route does not establish an MCP connection.
 
 ## A new connection
 
@@ -62,10 +82,33 @@ inviter accepts, verify the same friendship at both ends. Any extra prompt or
 manual link recovery is a separate outcome from automatic resumption. Record only
 the stage names and outcomes. Keep invitation text, tokens and callback URLs private.
 
+## Codex starting with no connection
+
+We tested the interactive Codex CLI 0.180.0-alpha.5 on loopback with this guide.
+Each of four trials started with an empty MCP list, a new workspace and a fresh
+database. We pasted **Copy for agent** once and selected the native permission
+option. Codex records that selection as a second user event. No follow-up text
+was entered. Codex itself added the server and initiated sign-in. The browser
+test handled registration, consent and the two owners’ confirmations.
+
+- In all four trials Codex saved the right address and returned a link without
+  the private reference. Each link led to one request and one accepted friendship.
+- Three trials completed OAuth. In one trial the consent page opened outside
+  the isolated browser and we completed only the web path.
+- One trial returned both usernames in chat. Codex called the preview tool
+  via an App Server thread it started itself. In another trial, sign-in
+  completed before the turn ended but Codex did not call the tool. A third
+  completed sign-in after the turn ended and no automatic preview followed
+  during observation.
+
+This is a local observation, not a guarantee that the host will reload tools
+or resume a conversation. Check the two usernames on the web even when an
+assistant has already displayed them.
+
 ## Codex and delayed consent
 
-For a first connection, **add the trusted MCP address and finish sign-in before
-pasting the invitation into Codex**. If you pasted first and the conversation
+For the most predictable in-chat preview, finish signing in to the trusted
+MCP address before pasting the invitation into Codex. If you pasted first and the conversation
 stopped, open the link in that message. No second chat message is needed.
 
 We tested Codex CLI and App Server 0.179.0 on loopback. Each attempt used a fresh
@@ -125,6 +168,6 @@ delay and revocation while the form is open. Neither CI check uses a live model.
 - Set `HIVELANE_FRIEND_INVITES_ENABLED=0` and restart the Platform to hide the tool
   and disable the invite API. Existing friends and ordinary contact requests remain
   available. No change to the stdio adapter is required.
-- Run `uv run --frozen --extra mcp pytest tests/test_mcp_invites.py` to compare the
+- Run `uv run --frozen --extra mcp pytest tests/test_mcp_setup.py tests/test_mcp_invites.py` to compare the
   browser API with an OAuth-authorized MCP client on an isolated database. These
   tests use the Python SDK over in-process Streamable HTTP and synthetic accounts.
