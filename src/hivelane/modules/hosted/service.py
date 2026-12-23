@@ -55,6 +55,7 @@ class Hosted:
             "kiro": bool(settings.hosted_fleet_url),
             "local": bool(settings.hosted_model),
         }
+        self.check_fleet = self.runtimes["kiro"] and settings.worker_availability == "enforce"
         self.loop = None
 
     async def run(self, stopped):
@@ -77,22 +78,30 @@ class Hosted:
     def directory(self):
         if not self.enabled:
             return {"services": []}
-        with self.database.connect() as c:
-            return {
-                "services": [
-                    tasks.listing(r)
-                    for r in c.execute(
-                        """
-                SELECT s.id,s.title,s.offer,s.needs,s.price,s.updated_at,a.username AS author,
-                  CASE WHEN s.worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime
-                FROM hosted_skills s JOIN accounts a ON a.id=s.owner
-                WHERE s.status='published'
-                AND CASE WHEN s.worker_id IS NULL THEN :local ELSE :kiro END
-                ORDER BY s.updated_at DESC,s.id""",
-                        self.runtimes,
+        ready = None
+        if self.check_fleet:
+            with self.database.connect() as c:
+                assignments = dict(
+                    c.execute(
+                        """SELECT id,worker_id FROM hosted_skills
+                           WHERE status='published' AND worker_id IS NOT NULL
+                           ORDER BY updated_at DESC,id"""
                     )
-                ]
-            }
+                )
+            ready = fleet.ready(self.settings, assignments)
+        # Re-read publication state and assignment after network I/O.
+        with self.database.connect() as c:
+            rows = c.execute(
+                """SELECT s.id,s.title,s.offer,s.needs,s.price,s.updated_at,a.username AS author,
+                          s.worker_id,
+                          CASE WHEN s.worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime
+                   FROM hosted_skills s JOIN accounts a ON a.id=s.owner
+                   WHERE s.status='published'
+                   AND CASE WHEN s.worker_id IS NULL THEN :local ELSE :kiro END
+                   ORDER BY s.updated_at DESC,s.id""",
+                self.runtimes,
+            )
+            return {"services": [tasks.listing(r) for r in rows if tasks.available(r, ready)]}
 
     def revision(self, owner):
         with self.database.connect() as c:
@@ -248,8 +257,20 @@ class Hosted:
             return tasks.detail(c, owner, job)
 
     def command(self, session: OwnerSession, job, data):
+        owner = session.account_id
+        ready = None
+        if job is None and self.check_fleet:
+            assignments = {}
+            with self._write(session) as c:
+                if not tasks.receipt(c, owner, data):
+                    service = tasks.offering(c, owner, data, self.runtimes)
+                    if service["worker_id"] is not None:
+                        assignments[service["id"]] = service["worker_id"]
+            ready = fleet.ready(self.settings, assignments)
+        # A concurrent retry wins even if Fleet went down during this probe.
+        # Revalidate session, quote, publication and exact assignment under the write lock.
         with self._write(session) as c:
-            result = tasks.command(c, session.account_id, job, data, self.runtimes)
+            result = tasks.command(c, owner, job, data, self.runtimes, ready=ready)
         if result["status"] == "accepted" and self.loop:
             self.loop.call_soon_threadsafe(self.wakeup.set)
         return result

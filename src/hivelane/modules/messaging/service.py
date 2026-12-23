@@ -165,6 +165,22 @@ class Messaging:
                     or route["revision"] != event["endpoint_revision"]
                 ):
                     raise DomainError(403, "Reply through the connection that subscribed to jobs")
+            if (
+                event["sender_id"] == CONNECTION_CHECK_AGENT_ID
+                and event["endpoint_key"] == agent_id
+            ):
+                binding = connection.execute(
+                    "SELECT grant_id FROM worker_receivers WHERE agent_id=? AND revision=?",
+                    (agent_id, event["endpoint_revision"]),
+                ).fetchone()
+                if (
+                    binding
+                    and binding[0]
+                    and (not requester_grant or requester_grant.id != binding[0])
+                ):
+                    raise DomainError(
+                        403, "Reply through the connection that registered this Worker"
+                    )
             if not event["requires_response"]:
                 raise DomainError(
                     409,

@@ -6,6 +6,7 @@ from hivelane.db import Database
 from hivelane.engines.reference.scoring import rank_profiles
 from hivelane.errors import DomainError
 from hivelane.models import Feedback
+from hivelane.modules.catalog.availability import blocked_agents
 from hivelane.modules.catalog.repository import DIRECTORY_VISIBLE, card_dict
 
 
@@ -15,12 +16,13 @@ class LegacyMatching:
 
     def search(self, agent_id: str, query: str) -> dict:
         with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             cards = [
                 card_dict(row)
                 for row in connection.execute(
                     "SELECT id,name,expertise,tags,sources FROM agents "
                     f"WHERE active=1 AND id!=? AND {DIRECTORY_VISIBLE}",
-                    (agent_id,),
+                    (agent_id, json.dumps(sorted(blocked_agents(connection)))),
                 )
             ]
             candidates = rank_profiles(query, cards)

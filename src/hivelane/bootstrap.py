@@ -140,6 +140,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         configuration.delivery_enabled,
         events_enabled=bool(configuration.mcp_event_callbacks),
     )
+    availability = application.state.worker_check.availability
+    availability.mode = configuration.worker_availability
+    availability.heartbeat_seconds = configuration.worker_heartbeat_seconds
+    availability.verification_seconds = configuration.worker_verification_seconds
+    database.worker_availability = availability
     application.add_middleware(RequestLimits)
     application.include_router(router)
     if configuration.web_dir is not None:

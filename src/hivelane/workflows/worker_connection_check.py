@@ -5,7 +5,13 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.infrastructure.secrets import EndpointStore
 from hivelane.models import NewConversation
-from hivelane.modules.messaging.event_routes import job_state, task_subscription_count, worker_route
+from hivelane.modules.catalog.availability import WorkerAvailability, remember_webhook
+from hivelane.modules.messaging.event_routes import (
+    job_grant,
+    job_state,
+    task_subscription_count,
+    worker_route,
+)
 from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
 from hivelane.security import DUMMY_PASSWORD
 from hivelane.workflows.contact_candidate import ContactCandidate
@@ -31,6 +37,7 @@ class WorkerConnectionCheck:
         self.endpoints = endpoints
         self.delivery_enabled = delivery_enabled
         self.contact = ContactCandidate(database, endpoints)
+        self.availability = WorkerAvailability(self)
 
     @staticmethod
     def latest(connection, agent_id, key_pattern):
@@ -118,6 +125,7 @@ class WorkerConnectionCheck:
                     placeholder=bool(flag["placeholder"] and not credential and not flag["paused"]),
                     roles=sorted(roles.get(identifier, ())),
                 )
+                agent["worker_availability"] = self.availability.state(c, identifier)
                 channels = agent["delivery_channels"] = {}
                 for role, key, prefix in (
                     ("worker", identifier, ""),
@@ -168,13 +176,28 @@ class WorkerConnectionCheck:
             409, "Pass the linked reply test in Incoming requests to list this service."
         )
 
-    def save_job_webhook(self, agent_id, url, key, enabled, *, create_only=False):
+    def save_job_webhook(self, agent_id, url, key, enabled, *, create_only=False, grant_id=None):
         # Serialize alternate destinations with the final subscribe transaction.
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             if worker_route(c, agent_id):
                 raise DomainError(409, "Unsubscribe from job events before configuring a Routine.")
-            return self.endpoints.save(agent_id, url, key, enabled, create_only=create_only)
+            previous = c.execute(
+                "SELECT grant_id FROM worker_receivers WHERE agent_id=?", (agent_id,)
+            ).fetchone()
+            reverify = False
+            if grant_id and previous and previous[0] and previous[0] != grant_id:
+                # A reconnect may claim the same receiver only after the original
+                # connection loses its authority. Always require a fresh challenge.
+                if job_grant(c, agent_id, previous[0]) or not job_grant(c, agent_id, grant_id):
+                    raise DomainError(409, "Review the original Worker connection in Hivelane.")
+                reverify = True
+            result = self.endpoints.save(
+                agent_id, url, key, enabled, create_only=create_only, reverify=reverify
+            )
+            route = self.endpoints.delivery_routes().get(agent_id)
+            remember_webhook(c, agent_id, route.revision if route else None, grant_id)
+            return result
 
     def save_reply_webhook(self, agent_id, url, key, enabled, *, create_only=False):
         saved = self.endpoints.save(f"reply:{agent_id}", url, key, enabled, create_only=create_only)
@@ -234,7 +257,20 @@ class WorkerConnectionCheck:
             if (
                 not start
                 or result["state"] in ("pending", "accepted")
-                or (reuse_verified and result["state"] == "verified")
+                or (
+                    reuse_verified
+                    and result["state"] == "verified"
+                    and (
+                        reply
+                        or self.availability.state(connection, agent_id)["reason"]
+                        not in (
+                            "reply_expired",
+                            "delivery_failures",
+                            "route_changed",
+                            "verification_required",
+                        )
+                    )
+                )
             ):
                 return result
             recent = self.latest(connection, agent_id, "reply.*" if reply else "[^r]*")

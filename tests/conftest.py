@@ -94,6 +94,10 @@ def start_job(client, people, key="test-request"):
 
 
 def restore_pre_service_schema(c):
+    c.execute("DROP TRIGGER remember_job_receiver")
+    c.execute("DROP TABLE worker_receivers")
+    c.execute("DROP INDEX worker_route_activity")
+    c.execute("DROP INDEX worker_attempt")
     c.execute("DROP TABLE friend_invite_shares")
     c.execute("DROP TABLE friend_invite_visits")
     c.execute("DROP TABLE friend_invites")

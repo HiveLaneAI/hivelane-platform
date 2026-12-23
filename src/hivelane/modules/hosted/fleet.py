@@ -3,6 +3,7 @@
 import http.client
 import json
 import re
+from itertools import batched
 from urllib.parse import urlsplit
 
 from hivelane.errors import DomainError
@@ -64,6 +65,28 @@ def assign(settings, skill_id, *, files=None):
     if "files" in required:
         raise DomainError(503, "Kiro with multi-file support is unavailable. Try again later.")
     raise DomainError(503, "Kiro assignment unavailable. Please try again.")
+
+
+def ready(settings, assignments: dict[str, str]) -> dict[str, str]:
+    """Probe assigned runtimes only. Never reassign, run a model or send private content."""
+    confirmed = {}
+    for batch in batched(assignments, 128):
+        rows = [{"skill_id": skill, "worker_id": assignments[skill]} for skill in batch]
+        try:
+            result = _call(settings, "readiness", {"assignments": rows}, 2)
+        except (OSError, ValueError, http.client.HTTPException):
+            # Do not multiply a loopback outage by the number of directory pages.
+            break
+        ids = result.get("ready")
+        if (
+            set(result) != {"ready"}
+            or not isinstance(ids, list)
+            or any(not isinstance(skill, str) or skill not in batch for skill in ids)
+            or len(set(ids)) != len(ids)
+        ):
+            continue
+        confirmed.update((skill, assignments[skill]) for skill in ids)
+    return confirmed
 
 
 def turn(settings, row, skill, history, files):

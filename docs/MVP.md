@@ -243,6 +243,59 @@ overrides to the server's starting allowlist.
 The local acceptance suite uses synthetic email and webhook delivery. Production
 SMTP and real-host acceptance are separate deployment checks.
 
+### Worker availability and schema 34
+
+For a staged upgrade, back up the instance and its private endpoint store. Upgrade
+Reference Fleet first, then Platform and Web. The migration remembers automatic
+intake for known job routes and past job deliveries. It creates no heartbeats,
+jobs, or credit entries. It does not change service IDs, publication flags or
+owner pauses.
+
+* `HIVELANE_WORKER_AVAILABILITY=observe` is the default. Review the owner
+  Dashboard for stale or unverified receivers. Allow time for existing hosts
+  to renew. A quiet Routine may need a new linked verification.
+* Set `HIVELANE_WORKER_AVAILABILITY=enforce` and restart Platform to hide unavailable
+  services from discovery, old recommendations and shared links. Admission checks
+  under the writer lock also reject stale requests before reserving credits.
+  Returning to `observe` disables this additional filter while retaining audience,
+  publication, pause and delivery authorization checks. Keep the migrated database.
+* Existing tasks remain accessible. Recovery does not replay jobs or republish
+  withdrawn services. A paused service still needs its owner's permission to resume.
+
+| Receiver | Evidence and recovery |
+| --- | --- |
+| Self-hosted Worker | Complete a linked reply check first. A running receiver renews every minute by default. The Dashboard warns after three minutes and the lease expires at five. Restart the verified receiver to renew the same service. |
+| Routine without heartbeats | A successful HTTP receipt and a linked reply on the current job route must establish two-way communication. A real linked job reply can extend the seven-day window. The Dashboard warns on the last day. An expired window means verification is overdue. The owner can request another check. |
+| MCP Events | The current verified job subscription and its grant must remain active. Renew it in the subscribing app. After repeated failures unsubscribe, then verify a fresh subscription. Task reply subscriptions cannot renew job delivery. |
+| Manual inbox | A service with no automatic receiver retains the usual controls. Removing a job route does not silently switch a Worker to manual intake. |
+| Hosted Skill | Check the selected runtime separately. In enforce mode, the configured Kiro Fleet must support the authenticated loopback readiness check for the assigned Skill and Worker. Upgrade older Fleet servers before enforcing. This check sends no Skill contents or model prompts. |
+
+The Worker clock settings are `HIVELANE_WORKER_HEARTBEAT_SECONDS` (default
+300, range 5–3600) and `HIVELANE_WORKER_VERIFICATION_SECONDS` (default
+604800, range 60–31536000). Lease age uses server receipt time. Once the
+receiver sends a heartbeat, it cannot fall back to the longer Routine window
+on that route. Two consecutive failed deliveries, Worker failures, or accepted
+jobs still unanswered at the 24-hour turn deadline block new requests even
+with a recent heartbeat. A new successful linked check can clear the failure
+condition. A self-hosted Worker still needs a current lease.
+
+`worker_request_status` and the owner's `GET /api/v1/identity/agents` expose
+`worker_availability` with `state`, `reason`, `mode`, `blocked`, `last_seen_at`
+and `expires_at`. Times are Unix seconds or null. `communication_ready` reports
+the setup check. Inspect `blocked` for current intake. Listings never include
+private route details.
+
+Only the receiver process should call `worker_heartbeat` when
+`worker_heartbeat_available` is true. Use its identified Worker or Both grant
+with `hivelane:messages` and `hivelane:worker-setup`. Supply the registered
+`X-Hivelane-Worker-URL` and `X-Hivelane-Worker-Key` privately over HTTPS as
+for registration, never in chat or tool arguments. Send an increasing integer
+`sent_at` in Unix seconds. The server rejects expired or replayed timestamps,
+changed destinations and foreign grants. Wait `interval_seconds` after an
+accepted heartbeat. After revocation, register the same receiver with the newly
+authorized grant and complete a new linked check. Routine checks require explicit
+setup or a user action. No heartbeat sends a test order or calls a model.
+
 ### Worker subscriptions and schema 24
 
 Schema 24 adds a single signed job subscription per Worker and records

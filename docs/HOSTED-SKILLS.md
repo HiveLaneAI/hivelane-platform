@@ -91,6 +91,21 @@ fi
 
 Hosting is off without a configured runtime and key. The older local-only provider uses `HIVELANE_HOSTED_MODEL` and `HIVELANE_HOSTED_MODEL_PORT` for a trusted chat-completions server on loopback. If both are enabled, Fleet handles new uploads. A job stays bound to its original runtime. Missing workers, authentication failures and malformed output never cause a retry on another model.
 
+### Verify hosted availability before enforcing new job checks
+
+Use a Fleet version supporting authenticated loopback `POST /v1/hosted/readiness`
+before enabling [Worker availability enforcement](MVP.md#worker-availability-and-schema-34).
+Platform sends at most 128 `skill_id` and `worker_id` pairs per batch in an
+`assignments` array. Fleet returns a `ready` array of matching Skill IDs. It checks
+local prerequisites and existing assignments without starting a turn. A positive
+result cannot guarantee the next model call will succeed.
+
+Unavailable or mismatched assignments disappear from discovery. A new request
+rechecks its specific assignment before reserving a credit. Recovery uses the same
+assignment. Pausing an unrelated public Agent has no effect on hosted Skills.
+The local model path, existing tasks and duplicate command receipts are independent
+of these checks.
+
 ## Verify with two accounts
 
 1. Create two members in separate browser profiles on [the local instance](http://127.0.0.1:8000/). Check **Credits** for one grant each. Signing back in should leave balances unchanged.

@@ -3,17 +3,20 @@
 import time
 
 from hivelane.errors import DomainError
+from hivelane.modules.catalog.availability import blocked_agents
 
 
-def visible_services(connection, account_id, *, ongoing=False, service_id=None):
+def visible_services(connection, account_id, *, ongoing=False, service_id=None, blocked=None):
     """Return visible IDs. Pausing new work keeps previously accepted jobs alive."""
+    if blocked is None:
+        blocked = set() if ongoing else blocked_agents(connection, service_id=service_id)
     rows = connection.execute(
         """WITH links(a,b) AS (
                SELECT sender_id,recipient_id FROM contact_requests WHERE accepted_at IS NOT NULL
                UNION ALL
                SELECT recipient_id,sender_id FROM contact_requests WHERE accepted_at IS NOT NULL
            ), friends(id) AS (SELECT b FROM links WHERE a=:viewer)
-           SELECT s.id FROM services s JOIN agents a ON a.id=s.agent_id
+           SELECT s.id,a.id FROM services s JOIN agents a ON a.id=s.agent_id
            LEFT JOIN service_rules r ON r.service_id=s.id
            WHERE s.active=1 AND s.origin='declared' AND a.active=1
            AND (:service IS NULL OR s.id=:service)
@@ -28,7 +31,7 @@ def visible_services(connection, account_id, *, ongoing=False, service_id=None):
                       AND COALESCE(prefs.friends_audience,'friends')!='private')))""",
         {"viewer": account_id, "ongoing": ongoing, "service": service_id},
     )
-    return {r[0] for r in rows}
+    return {r[0] for r in rows if r[1] not in blocked}
 
 
 def can_request(connection, initiator_id, service_id, *, ongoing=False):
