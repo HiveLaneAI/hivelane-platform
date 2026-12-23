@@ -101,11 +101,14 @@ def sandbox(pilot, monkeypatch):
     options = {"product": {}, "checkout": {}}
 
     def connection(host, *, timeout):
-        assert host == "test-api.creem.io" and 0 < timeout <= 15
+        assert (
+            host == ("api.creem.io" if options.get("live") else "test-api.creem.io")
+            and 0 < timeout <= 15
+        )
         wire = MagicMock()
 
         def request(method, path, body, headers):
-            assert headers["x-api-key"] == KEY
+            assert headers["x-api-key"] == (LIVE_KEY if options.get("live") else KEY)
             calls.append((method, path, json.loads(body) if body else {}))
             response = wire.getresponse.return_value
             response.status = 200
@@ -117,7 +120,7 @@ def sandbox(pilot, monkeypatch):
                         id=product,
                         price=pack["price_cents"],
                         currency="USD",
-                        mode="test",
+                        mode="prod" if options.get("live") else "test",
                         status="active",
                         billing_type="onetime",
                         tax_mode="exclusive",
@@ -135,7 +138,7 @@ def sandbox(pilot, monkeypatch):
                         product=ref["product_id"],
                         request_id=ref["request_id"],
                         status="pending",
-                        mode="test",
+                        mode="prod" if options.get("live") else "test",
                         units=1,
                         checkout_url=f"https://checkout.creem.io/ch_{n}",
                     )
@@ -225,7 +228,7 @@ def test_owner_and_quote_pinned_across_retries(sandbox):
         product_id="prod_standard",
         request_id=req["request_id"],
         units=1,
-        success_url=SITE + "/app#credits",
+        success_url=SITE + ROOT + "/return/" + req["request_id"],
     )
     sign_in(client, "bob")
     assert client.post(PAY, json=DATA).status_code == 409
@@ -433,3 +436,153 @@ def test_documented_minimal_checkout_and_optional_fields(sandbox):
         options["checkout"] = dict(checkout_url=url)
         data = DATA | dict(request_id=f"store-order-{i}")
         assert client.post(PAY, json=data).json() == dict(checkout_url=url)
+
+
+LIVE_KEY = "creem_" + "p" * 32
+LIVE_SITE = "https://shop.example.org"
+LIVE = CONFIG | dict(test_enabled=False, live_enabled=True, checkout_enabled=True, api_key=LIVE_KEY)
+
+
+def test_live_requires_distinct_credentials_and_explicit_start(tmp_path, monkeypatch):
+    from hivelane.config import Settings
+
+    for diff in (
+        dict(test_enabled=True),
+        dict(api_key=KEY),
+        dict(api_key=""),
+        dict(live_enabled=False),
+    ):
+        with pytest.raises(ValueError):
+            Creem(**(LIVE | diff))
+    for site in (SITE, None, "https://localhost", "http://example.com"):
+        with pytest.raises(ValueError):
+            Settings(data_dir=tmp_path, site_origin=site, creem=Creem(**LIVE))
+    for key, value in dict(
+        API_KEY=LIVE_KEY,
+        WEBHOOK_SECRET=SECRET,
+        LIVE_ENABLED="1",
+        STARTER_PRODUCT_ID="prod_starter",
+        STANDARD_PRODUCT_ID="prod_standard",
+        PLUS_PRODUCT_ID="prod_plus",
+    ).items():
+        monkeypatch.setenv("HIVELANE_CREEM_" + key, value)
+    assert not Creem.from_environment().enabled
+    monkeypatch.setenv("HIVELANE_CREEM_CHECKOUT_ENABLED", "1")
+    assert Creem.from_environment() == Creem(**LIVE)
+    assert LIVE_KEY not in repr(Creem.from_environment())
+    monkeypatch.setenv("HIVELANE_CREEM_TEST_ENABLED", "1")
+    with pytest.raises(ValueError):
+        Creem.from_environment()
+
+
+def live_order(calls):
+    event = receipt(calls)
+    obj = event["object"]
+    for row in (obj, obj["order"], obj["product"]):
+        row["mode"] = "prod"
+    return event
+
+
+def reversal(event):
+    order = event["object"]["order"]
+    return dict(
+        id="evt_reverse" + order["id"],
+        eventType="refund.created",
+        object=dict(
+            id="ref_" + order["id"],
+            object="refund",
+            status="succeeded",
+            refund_amount=order["amount_paid"],
+            refund_currency="USD",
+            transaction=dict(
+                mode="prod",
+                id=order["transaction"],
+                order=order["id"],
+                currency="USD",
+                amount_paid=order["amount_paid"],
+            ),
+        ),
+    )
+
+
+def enable_live(sandbox):
+    client, _, _, options = sandbox
+    options["live"] = True
+    client.app.state.settings = replace(
+        client.app.state.settings, creem=Creem(**LIVE), site_origin=LIVE_SITE
+    )
+    return client
+
+
+def test_live_checkout_return_and_refunds_all_packs(sandbox):
+    _, _, calls, options = sandbox
+    client = enable_live(sandbox)
+    assert client.get(ROOT).json() == dict(
+        enabled=True, environment="live", provider="creem", packs=PACKS
+    )
+    balance = client.get(WORK).json()["wallet"]["available"]
+    assert client.post(PAY, json=DATA).status_code == 409
+    assert not calls
+    for n, pack in enumerate(PACKS):
+        url = f"https://www.creem.io/checkout/prod_{pack['id']}/ch_{2 * n + 2}"
+        options["checkout"] = dict(checkout_url=url)
+        request = dict(pack_id=pack["id"], request_id=f"live-key-{n}", environment="live")
+        assert client.post(PAY, json=request).json() == {"checkout_url": url}
+        event = live_order(calls)
+        ref = event["object"]["request_id"]
+        path = ROOT + "/return/" + ref
+        assert calls[-1][2]["success_url"] == LIVE_SITE + path
+        r = client.get(path + "?signature=not-paid&customer_id=private", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/app#credits/return/" + ref
+        assert r.headers["referrer-policy"] == "no-referrer"
+        assert client.get(WORK).json()["wallet"]["available"] == balance
+        assert send(client, receipt(calls)).status_code == 400
+        assert send(client, event).is_success
+        assert send(client, event).is_success
+        wallet = client.get(WORK).json()["wallet"]
+        assert wallet["available"] == balance + pack["credits"]
+        assert wallet["activity"][0]["environment"] == "live"
+        refund = reversal(event)
+        assert send(client, refund, key="incorrect").status_code == 401
+        assert send(client, refund).is_success
+        assert send(client, refund).is_success
+        assert send(client, event).is_success
+        wallet = client.get(WORK).json()["wallet"]
+        assert wallet["available"] == balance
+        assert wallet["activity"][0]["side"] == "refund"
+        assert wallet["activity"][0]["checkout_ref"] == ref
+
+
+def test_paused_still_reconciles_out_of_order_and_partial(sandbox):
+    _, _, calls, options = sandbox
+    client = enable_live(sandbox)
+    data = DATA | dict(environment="live")
+    options["checkout"] = dict(checkout_url="https://www.creem.io/test/checkout/ch_2")
+    assert client.post(PAY, json=data).status_code == 502
+    options["checkout"] = {}
+    client.post(PAY, json=data).raise_for_status()
+    event = live_order(calls)
+    client.app.state.settings = replace(
+        client.app.state.settings, creem=Creem(**(LIVE | dict(checkout_enabled=False)))
+    )
+    assert not client.get(ROOT).json()["enabled"]
+    assert client.post(PAY, json=data).status_code == 503
+    balance = client.get(WORK).json()["wallet"]["available"]
+    ref = reversal(event)
+    obj = ref["object"]
+    for mutation in [
+        dict(status="pending"),
+        dict(refund_amount=True),
+        dict(refund_currency="EUR"),
+        dict(transaction=obj["transaction"] | dict(mode="test")),
+    ]:
+        assert send(client, ref | dict(object=obj | mutation)).status_code == 400
+    obj["refund_amount"] = 1275
+    assert send(client, ref).is_success
+    assert client.get(WORK).json()["wallet"]["available"] == balance
+    assert send(client, event).is_success
+    assert client.get(WORK).json()["wallet"]["available"] == balance + 137.5
+    ref.update(id="evt_other")
+    obj["id"] = "ref_other"
+    assert send(client, ref).is_success
+    assert client.get(WORK).json()["wallet"]["available"] == balance

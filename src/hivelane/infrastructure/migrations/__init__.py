@@ -31,6 +31,7 @@ from . import (
     v030_credit_deposits,
     v031_creem,
     v032_friend_invites,
+    v033_creem_refunds,
 )
 
 MIGRATIONS = (
@@ -66,6 +67,7 @@ MIGRATIONS = (
     v030_credit_deposits,
     v031_creem,
     v032_friend_invites,
+    v033_creem_refunds,
 )
 
 

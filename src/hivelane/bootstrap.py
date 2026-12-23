@@ -192,6 +192,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.middleware("http")
     async def response_headers(request: Request, call_next):
+        # Creem appends customer and signature fields to browser returns. Drop
+        # them on the ASGI scope before routing and Uvicorn access logging.
+        if request.scope["path"].startswith("/api/v1/credits/top-ups/return/"):
+            request.scope["query_string"] = b""
         origin = request.headers.get("origin")
         allowed_origins = {f"{request.url.scheme}://{request.url.netloc}"}
         allowed_origins.update(

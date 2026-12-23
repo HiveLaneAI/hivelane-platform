@@ -32,12 +32,12 @@ The Worker submits a message from the order conversation at `POST /api/v1/orders
 
 Free credits are a separate unit. A sufficient balance can pay for a delivered instance-operated service. Acceptance debits free credits and records operator subsidy without any cash transfer. Purchased and earned units have distinct source types. Provider payment integration, actual prices and settlement policy require operator decisions.
 
-## One-time Credit packs with Creem (schema 31)
+## One-time Credit packs with Creem (schema 33)
 
 A browser owner can preview `GET /api/v1/credits/top-ups` without a payment account.
 The default response has `enabled: false` and `environment: "disabled"`. In this
 state, checkout returns HTTP 503 and the Creem webhook returns 404. No provider
-request or purchase can be created. This integration has no live payment mode.
+request or purchase can be created.
 
 | Pack ID | Credits | USD before applicable tax |
 | --- | ---: | ---: |
@@ -45,35 +45,42 @@ request or purchase can be created. This integration has no live payment mode.
 | `standard` | 275 | 25 |
 | `plus` | 600 | 50 |
 
-To exercise the adapter in an isolated [Creem test store](https://docs.creem.io/getting-started/test-mode),
-use a disposable `HIVELANE_DATA_DIR` and a loopback `HIVELANE_SITE_ORIGIN`. Test credits
-are spendable inside that database. Never promote it to production.
+Use separate databases, keys, Webhook secrets and products for each environment.
 
 1. Create three active, tax-exclusive USD [one-time products](https://docs.creem.io/features/one-time-payment)
-   at the prices above, without discounts or custom prices. Set their distinct IDs in
-   `HIVELANE_CREEM_STARTER_PRODUCT_ID`, `HIVELANE_CREEM_STANDARD_PRODUCT_ID`
-   and `HIVELANE_CREEM_PLUS_PRODUCT_ID`.
-2. Forward only `POST /api/v1/credits/top-ups/webhook` from a test HTTPS receiver
-   and subscribe to [checkout.completed](https://docs.creem.io/code/webhooks).
-   Preserve the raw request bytes and the `creem-signature` header. Supply
-   `HIVELANE_CREEM_API_KEY` and `HIVELANE_CREEM_WEBHOOK_SECRET` from private
-   storage, then explicitly set `HIVELANE_CREEM_TEST_ENABLED=1`.
-3. Sign in and send `POST /api/v1/credits/top-ups/checkout` with the browser
-   client header, the owner's ID in `X-Hivelane-Account`, and a JSON body such
-   as `{"pack_id":"standard","request_id":"local-order-01"}`. Reuse this key for
-   retries of that purchase. Choose a new key for each new purchase. The key is
-   scoped to the owner and accepts 8–100 letters, digits, underscores or hyphens.
-   Agents and bearer tokens cannot start checkout. Creem receives a separate
-   random reference, the selected product, a quantity of one and a return URL.
-4. Open the returned test checkout URL. Returning to the app grants no Credit.
-   Only a signed paid checkout bound to the original owner, provider checkout,
-   product, quantity, currency and amount posts an entry to the wallet. An
-   event retry cannot credit the same order or transaction twice. Test credits
-   appear in activity as `creem` preloads, separate from earnings and subscriptions.
+   matching the table. Disable discounts, custom prices, variable quantities and recovery emails.
+   Set the three distinct product IDs and private credentials listed in [the environment example](../.env.example).
+   Start all purchases in the authenticated app. A static payment link has no owner binding.
+2. Subscribe to [checkout.completed and refund.created](https://docs.creem.io/code/webhooks)
+   at `POST /api/v1/credits/top-ups/webhook`. Keep the raw request bytes and the single
+   `creem-signature` header intact. Exclude query strings on checkout returns from edge logging.
+3. For an isolated [test store](https://docs.creem.io/getting-started/test-mode), set
+   `HIVELANE_CREEM_TEST_ENABLED=1`, use a disposable loopback origin and forward only
+   signed test events to the local receiver. For a live HTTPS origin, leave test mode off.
+   Set `HIVELANE_CREEM_LIVE_ENABLED=1` for receipt processing. After checking the catalog
+   and receiver, set `HIVELANE_CREEM_CHECKOUT_ENABLED=1` to open new sales. Reset only
+   that last flag to pause sales while preserving in-flight purchases and refunds.
+4. An authenticated browser owner posts to `/api/v1/credits/top-ups/checkout` with the
+   browser client header, the owner's ID in `X-Hivelane-Account` and a payload such as
+   `{"pack_id":"standard","request_id":"order-001","environment":"live"}`.
+   Use the mode from the overview. Older clients default to test. Reuse the same retry
+   key (8–100 letters, digits, underscores or hyphens) within a purchase.
+   Agents and API bearer tokens cannot start checkout.
+5. The server sends a random local reference, one product, one unit and a return URL
+   to Creem. The return route strips provider parameters and redirects to the matching
+   wallet entry. A signed paid order must match the stored owner-bound quote, mode,
+   provider checkout, product, quantity, currency and total before the wallet changes.
 
-The installed-wheel checks use simulated provider responses and signed local
-fixtures. They cover replay, conflicting receipts, and interrupted writes.
-Live purchases, refunds and chargeback handling are outside this test adapter.
+Issue approved refunds through Creem. A signed successful refund reverses the original
+purchase in hundredths of a Credit. For a partial refund the cumulative debit is rounded
+down using the charged amount and refund in the same currency. A final full refund
+removes the full pack. A shortfall offsets future credits and blocks new reservations
+without canceling existing holds. Refunds received before payment are held until both
+records can be reconciled atomically. Replays never post twice. Review failed deliveries
+and unmatched refunds with the operator. Chargebacks require separate manual review.
+
+The installed-wheel I1 suite uses simulated provider responses and signed local events.
+Verify actual provider delivery separately before accepting payments.
 
 ## Personal report subscriptions (schema 28)
 
