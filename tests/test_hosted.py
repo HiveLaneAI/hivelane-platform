@@ -25,6 +25,7 @@ OFFER = dict(
     price=1,
     status="published",
     consent=True,
+    audience="everyone",
 )
 
 
@@ -146,6 +147,9 @@ def test_hosted_earn_and_reuse(market):
         "price",
         "quote",
         "runtime",
+        "audience",
+        "specialist",
+        "accepted_count",
     }
     assert SECRET not in public.text and not requests
     key = str(uuid4())

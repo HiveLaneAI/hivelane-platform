@@ -135,3 +135,39 @@ def test_upgrade_preserves_existing_source_grant_and_unordered_chat(pilot, monke
     with db.connect() as c:
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
         assert c.execute("SELECT count(*) FROM orders").fetchone()[0] == 0
+
+
+def test_hosted_audience_upgrade_preserves_existing_publishers(tmp_path, monkeypatch):
+    db = Database(tmp_path / "hosted.sqlite3")
+    with monkeypatch.context() as patch:
+        patch.setattr(migrations, "MIGRATIONS", MIGRATIONS[:34])
+        db.initialize()
+        with db.connect() as c:
+            c.execute(
+                """INSERT INTO accounts(id,username,password_hash,created_at)
+                   VALUES('author','author','stub',0)"""
+            )
+            c.execute(
+                """INSERT INTO hosted_skills(id,owner,filename,cipher,status,updated_at)
+                   VALUES('skill','author','SKILL.md',X'00','published',42),
+                         ('pending','author','SKILL.md',X'11','draft',43),
+                         ('paused','author','SKILL.md',X'22','paused',44)"""
+            )
+    db.initialize()
+    db.initialize()
+    with db.connect() as c:
+        row = c.execute(
+            "SELECT audience,status,cipher,updated_at FROM hosted_skills WHERE id='skill'"
+        ).fetchone()
+        assert tuple(row) == ("everyone", "published", b"\x00", 42)
+        assert dict(c.execute("SELECT id,audience FROM hosted_skills")) == {
+            "skill": "everyone",
+            "pending": None,
+            "paused": "everyone",
+        }
+        assert c.execute("SELECT COUNT(*) FROM hosted_reviews").fetchone()[0] == 0
+        with pytest.raises(sqlite3.IntegrityError):
+            c.execute("UPDATE hosted_skills SET audience='invalid'")
+        with pytest.raises(sqlite3.IntegrityError):
+            c.execute("UPDATE hosted_skills SET audience=NULL")
+        assert c.execute("PRAGMA foreign_key_check").fetchall() == []

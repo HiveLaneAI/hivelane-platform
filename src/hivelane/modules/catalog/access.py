@@ -3,6 +3,7 @@
 import time
 
 from hivelane.errors import DomainError
+from hivelane.modules.catalog.audience import NETWORK, permits
 from hivelane.modules.catalog.availability import blocked_agents
 
 
@@ -11,24 +12,13 @@ def visible_services(connection, account_id, *, ongoing=False, service_id=None, 
     if blocked is None:
         blocked = set() if ongoing else blocked_agents(connection, service_id=service_id)
     rows = connection.execute(
-        """WITH links(a,b) AS (
-               SELECT sender_id,recipient_id FROM contact_requests WHERE accepted_at IS NOT NULL
-               UNION ALL
-               SELECT recipient_id,sender_id FROM contact_requests WHERE accepted_at IS NOT NULL
-           ), friends(id) AS (SELECT b FROM links WHERE a=:viewer)
+        f"""{NETWORK}
            SELECT s.id,a.id FROM services s JOIN agents a ON a.id=s.agent_id
            LEFT JOIN service_rules r ON r.service_id=s.id
            WHERE s.active=1 AND s.origin='declared' AND a.active=1
            AND (:service IS NULL OR s.id=:service)
            AND (:ongoing OR NOT EXISTS (SELECT 1 FROM paused_agents WHERE agent_id=a.id))
-           AND (COALESCE(r.audience,'everyone')='everyone' OR a.account_id=:viewer
-                OR a.account_id IN friends
-                OR (r.audience='extended' AND a.account_id IN (
-                     SELECT l.b FROM links l JOIN account_profiles mid ON mid.account_id=l.a
-                      JOIN account_profiles dest ON dest.account_id=l.b
-                      LEFT JOIN account_preferences prefs ON prefs.account_id=l.a
-                      WHERE l.a IN friends AND mid.network_visible AND dest.network_visible
-                      AND COALESCE(prefs.friends_audience,'friends')!='private')))""",
+           AND {permits("a.account_id", "COALESCE(r.audience,'everyone')")}""",
         {"viewer": account_id, "ongoing": ongoing, "service": service_id},
     )
     return {r[0] for r in rows if r[1] not in blocked}

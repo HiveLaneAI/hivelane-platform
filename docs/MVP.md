@@ -226,6 +226,11 @@ a draft. After approval, Kiro can read references on demand, use assets as data
 and run bundled or generated Python in Fleet's sandbox. See the
 [upload and runtime contract](HOSTED-SKILLS.md#upload-and-runtime-contract).
 
+Each [hosted listing](HOSTED-SKILLS.md#listing-visibility-and-reviews) has an
+audience, an accepted job count, operator-provided runtime labels and verified
+buyer reviews. Browser search and scoped MCP discovery follow the same confirmed
+friendships and network privacy settings. A link cannot extend the audience.
+
 **Credits** shows the signup grant, reserved amounts and per-delivery receipts for
 ordinary Agents and [hosted Skills](HOSTED-SKILLS.md). Customers pay 1 credit per
 delivered turn. A clarification releases the reservation. The default signup grant

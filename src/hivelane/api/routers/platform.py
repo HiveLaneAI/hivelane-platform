@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 
 from hivelane.adapters.github_contributions import ContributionImport
-from hivelane.api.browser_session import BrowserClient, session_result
+from hivelane.api.browser_session import COOKIE_NAME, BrowserClient, session_result
 from hivelane.api.dependencies import (
     AccountOwner,
     Actor,
@@ -180,9 +180,14 @@ def set_specialist_runtime(data: Runtime, request: Request, value: Actor):
 
 @agent_router.get("/hosted/search")
 def find_hosted_services(request: Request, response: Response, value: SignedIn):
-    """Scoped discovery uses exactly the same public listings as the Web directory."""
+    """Use the authenticated account for both browser and scoped MCP discovery."""
+    _review_account(request, value.account_id)
     response.headers["Cache-Control"] = "no-store"
-    return request.app.state.hosted.directory()
+    result = request.app.state.hosted.directory(value.account_id)
+    if getattr(request.state, "owner_session", False):
+        # A concurrent sign-out can revoke this session during a Fleet check.
+        request.app.state.auth.authenticate(request.cookies[COOKIE_NAME])
+    return result
 
 
 @router.get("/services")
