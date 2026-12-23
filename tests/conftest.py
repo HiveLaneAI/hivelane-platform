@@ -114,6 +114,7 @@ def restore_pre_service_schema(c):
         c.execute("DROP TABLE " + table)
     c.execute("ALTER TABLE messages DROP COLUMN reply_kind")
     for table in (
+        "hosted_reviews",
         "hosted_commands",
         "hosted_messages",
         "hosted_updates",
