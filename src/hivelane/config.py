@@ -154,38 +154,70 @@ class Billing:
 
 @dataclass(frozen=True)
 class Creem:
-    """Local test-store credentials only. A pricing preview needs no secrets."""
+    """Creem stores are separate. Pausing sales keeps live receipts enabled."""
 
     test_enabled: bool = False
+    live_enabled: bool = False
+    checkout_enabled: bool = False
     api_key: str = field(default="", repr=False)
     webhook_secret: str = field(default="", repr=False)
     starter: str = ""
     standard: str = ""
     plus: str = ""
 
+    @property
+    def environment(self):
+        return "live" if self.live_enabled else "test" if self.test_enabled else "disabled"
+
+    @property
+    def enabled(self):
+        return self.test_enabled or (self.live_enabled and self.checkout_enabled)
+
     def __post_init__(self):
-        if not self.test_enabled:
+        if (
+            not all(
+                type(x) is bool
+                for x in (self.live_enabled, self.checkout_enabled, self.test_enabled)
+            )
+            or (self.test_enabled and self.live_enabled)
+            or (self.checkout_enabled and not self.live_enabled)
+        ):
+            raise ValueError("Select one Creem store and explicitly enable live checkout")
+        if self.environment == "disabled":
             return
         products = (self.starter, self.standard, self.plus)
         if not (
-            self.test_enabled is True
-            and re.fullmatch(r"creem_test_[a-zA-Z0-9_-]{8,500}", self.api_key)
+            re.fullmatch(
+                r"creem_(?!test_)[a-zA-Z0-9_-]{8,500}"
+                if self.live_enabled
+                else r"creem_test_[a-zA-Z0-9_-]{8,500}",
+                self.api_key,
+            )
             and re.fullmatch(r"[!-~]{16,512}", self.webhook_secret)
             and self.webhook_secret != self.api_key
             and len(set(products)) == 3
             and all(re.fullmatch(r"prod_[a-zA-Z0-9_-]{1,100}", item) for item in products)
         ):
-            raise ValueError("Provide complete, distinct Creem test-store settings")
+            raise ValueError("Provide complete, distinct Creem store settings")
 
     @classmethod
     def from_environment(cls):
         def setting(name):
             return os.environ.get("HIVELANE_CREEM_" + name, "").strip()
 
-        if setting("TEST_ENABLED") != "1":
+        def flag(name):
+            value = setting(name)
+            if value not in ("0", "1", ""):
+                raise ValueError("Creem switches must be 0 or 1")
+            return value == "1"
+
+        test, live, checkout = flag("TEST_ENABLED"), flag("LIVE_ENABLED"), flag("CHECKOUT_ENABLED")
+        if not any((test, live, checkout)):
             return cls()
         return cls(
-            test_enabled=True,
+            test_enabled=test,
+            live_enabled=live,
+            checkout_enabled=checkout,
             api_key=setting("API_KEY"),
             webhook_secret=setting("WEBHOOK_SECRET"),
             starter=setting("STARTER_PRODUCT_ID"),
@@ -269,6 +301,14 @@ class Settings:
                 check_event_callback(callback)
         if self.email_auth_secret and len(self.email_auth_secret) < 32:
             raise ValueError("HIVELANE_EMAIL_AUTH_SECRET must be at least 32 characters")
+        if self.creem.live_enabled:
+            origin = urlsplit(self.site_origin or "")
+            if (
+                origin.scheme != "https"
+                or not origin.hostname
+                or origin.hostname in {"localhost", "127.0.0.1", "::1"}
+            ):
+                raise ValueError("Live Creem requires a public HTTPS site origin")
         if self.creem.test_enabled and urlsplit(self.site_origin or "").hostname not in {
             "localhost",
             "127.0.0.1",

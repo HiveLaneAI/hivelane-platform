@@ -1,4 +1,4 @@
-"""Creem Test Mode only. Never follow redirects, forward user details, or log payloads."""
+"""One-time Creem purchases. Never follow redirects, forward user details, or log payloads."""
 
 import hmac
 import http.client
@@ -11,16 +11,18 @@ MAX_BYTES = 1_048_576
 
 
 def _failure():
-    return DomainError(502, "Creem could not confirm this test checkout.")
+    return DomainError(502, "Creem could not confirm this checkout.")
 
 
 def _request(config, method, path, payload=None):
-    if not config.test_enabled:
+    if not config.enabled:
         raise _failure()
     headers = {"x-api-key": config.api_key, "Content-Type": "application/json"}
     body = json.dumps(payload).encode() if payload is not None else None
     try:
-        connection = http.client.HTTPSConnection("test-api.creem.io", timeout=10)
+        connection = http.client.HTTPSConnection(
+            "api.creem.io" if config.live_enabled else "test-api.creem.io", timeout=10
+        )
         try:
             connection.request(method, path, body, headers)
             response = connection.getresponse()
@@ -42,11 +44,11 @@ def _id(value, prefix):
     return isinstance(value, str) and re.fullmatch(prefix + r"_[a-zA-Z0-9_-]{1,128}", value)
 
 
-def _product(data, product, cents):
+def _product(data, product, cents, mode):
     return (
         isinstance(data, dict)
         and data.get("id") == product
-        and data.get("mode") == "test"
+        and data.get("mode") == mode
         and data.get("billing_type") == "onetime"
         and data.get("currency") == "USD"
         and data.get("tax_mode") == "exclusive"
@@ -56,30 +58,36 @@ def _product(data, product, cents):
 
 
 def create(config, product, cents, ref, origin):
-    # Pin the test catalog before requesting even a sandbox URL.
+    # The provider uses "prod" for the store we call live.
+    mode = "prod" if config.live_enabled else "test"
     item = _request(config, "GET", "/v1/products/" + product)
-    if not _product(item, product, cents) or item.get("status") != "active":
+    if not _product(item, product, cents, mode) or item.get("status") != "active":
         raise _failure()
     session = _request(
         config,
         "POST",
         "/v1/checkouts",
-        dict(product_id=product, request_id=ref, units=1, success_url=origin + "/app#credits"),
+        dict(
+            product_id=product,
+            request_id=ref,
+            units=1,
+            success_url=origin + "/api/v1/credits/top-ups/return/" + ref,
+        ),
     )
     identifier = session.get("id")
     url = session.get("checkout_url")
     # The one-time guide also documents a compact response containing only
-    # id, product_id, status and checkout_url. The authenticated test origin
+    # id, product_id, status and checkout_url. The authenticated API origin
     # and preceding catalog check bind this response to the chosen product.
     supplied = session.get("product", session.get("product_id"))
     units = session.get("units", 1)
     if not (
         _id(identifier, "ch")
-        and session.get("mode", "test") == "test"
+        and session.get("mode", mode) == mode
         and session.get("status") == "pending"
         and session.get("request_id", ref) == ref
         and session.get("product_id", product) == product
-        and (supplied == product or _product(supplied, product, cents))
+        and (supplied == product or _product(supplied, product, cents, mode))
         and type(units) is int
         and units == 1
         and isinstance(url, str)
@@ -87,7 +95,7 @@ def create(config, product, cents, ref, origin):
         raise _failure()
     allowed = {f"https://checkout.creem.io/{identifier}"}
     for host in ("creem.io", "www.creem.io"):
-        prefix = f"https://{host}/test/checkout/"
+        prefix = f"https://{host}" + ("/test" if config.test_enabled else "") + "/checkout/"
         allowed.update(
             (
                 prefix + identifier,
@@ -100,7 +108,7 @@ def create(config, product, cents, ref, origin):
     return identifier, url
 
 
-def verified_event(raw, headers, secret):
+def verified_event(raw, headers, secret, environment):
     if (
         not secret
         or len(headers) != 1
@@ -118,6 +126,9 @@ def verified_event(raw, headers, secret):
         raise DomainError(400, "Malformed Creem event.") from None
     if not isinstance(event, dict) or not isinstance(event.get("eventType"), str):
         raise DomainError(400, "Malformed Creem event.")
+    mode = "prod" if environment == "live" else "test"
+    if event["eventType"] == "refund.created":
+        return _verified_refund(event, mode)
     if event["eventType"] != "checkout.completed":
         return None
     session = event.get("object")
@@ -130,25 +141,47 @@ def verified_event(raw, headers, secret):
             r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
             session["request_id"],
         )
-        and session.get("mode") == "test"
+        and session.get("mode") == mode
         and session.get("status") == "completed"
         and type(session.get("units")) is int
         and session["units"] == 1
         and session.get("subscription") is None
     ):
-        raise DomainError(400, "Invalid test checkout.")
+        raise DomainError(400, "Invalid checkout.")
+    return event
+
+
+def _verified_refund(event, mode):
+    obj = event.get("object")
+    if not isinstance(obj, dict):
+        raise DomainError(400, "Invalid refund.")
+    txn = obj.get("transaction")
+    if not (
+        _id(event.get("id"), "evt")
+        and _id(obj.get("id"), "ref")
+        and obj.get("mode", mode) == mode
+        and obj.get("status") == "succeeded"
+        and isinstance(txn, dict)
+        and txn.get("mode") == mode
+        and _id(txn.get("id"), "tran")
+        and (txn.get("order") is None or _id(txn.get("order"), "ord"))
+        and obj.get("refund_currency") == txn.get("currency")
+        and isinstance(txn.get("currency"), str)
+    ):
+        raise DomainError(400, "Invalid refund.")
     return event
 
 
 def paid_order(session, quote):
     """This catalog is USD, one-time, tax exclusive, one unit, and has no discounts."""
+    mode = "prod" if quote["mode"] == "live" else "test"
     order = session.get("order")
     product = quote["product"]
     cents = quote["price_cents"]
     if not (
-        _product(session.get("product"), product, cents)
+        _product(session.get("product"), product, cents, mode)
         and isinstance(order, dict)
-        and order.get("mode") == "test"
+        and order.get("mode") == mode
         and _id(order.get("id"), "ord")
         and _id(order.get("transaction"), "tran")
         and order.get("product") == product
@@ -160,8 +193,8 @@ def paid_order(session, quote):
             for k in ("amount", "tax_amount", "sub_total", "amount_due", "amount_paid")
         )
         and order["amount"] == order["sub_total"] == cents
-        and order["tax_amount"] >= 0
+        and 0 <= order["tax_amount"] < 2**63 - cents
         and order["amount_due"] == order["amount_paid"] == cents + order["tax_amount"]
     ):
-        raise DomainError(409, "Payment does not match the test order.")
+        raise DomainError(409, "Payment does not match the order.")
     return order

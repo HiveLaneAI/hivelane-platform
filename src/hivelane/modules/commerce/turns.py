@@ -151,13 +151,13 @@ def deposit(c, operator_id, username, credits, reference):
     return dict(id=identifier, username=username, credits=credits, reference=reference)
 
 
-def purchase(c, account_id, credits, reference):
-    """Post a verified sandbox receipt and publish the wallet change atomically."""
+def purchase(c, account_id, credits, reference, *, mode="test"):
+    """Post a verified receipt and publish the wallet change atomically."""
     _writer(c)
     c.execute(
         """INSERT INTO credit_entries(account_id,source,kind,units,event_key)
-        VALUES (?,'purchased','creem_test',?,?)""",
-        (account_id, credits, "creem:" + reference),
+        VALUES (?,'purchased',?,?,?)""",
+        (account_id, "creem_" + mode, credits, "creem:" + reference),
     )
     _notify(c, account_id)
 
@@ -194,11 +194,19 @@ def _balance(c, owner):
     preloaded = c.execute(
         "SELECT coalesce(sum(credits),0) FROM credit_deposits WHERE account_id=?", (owner,)
     ).fetchone()[0]
+    # Never void a hold or reprice a completed turn after a refund. A shortfall
+    # offsets future income or purchases and blocks new reservations until covered.
+    refunded = c.execute(
+        """SELECT coalesce(sum(r.hundredths),0) FROM creem_checkouts q
+           JOIN creem_reversals r ON r.checkout_ref=q.id WHERE q.account_id=?""",
+        (owner,),
+    ).fetchone()[0]
     available = (
         (preloaded + old["available"] + (grant[0] if grant else 0)) * 100
         + row["earned"]
         - row["spent"]
         - row["held"]
+        - refunded
     )
     return dict(available=available, **{k: old[k] * 100 + row[k] for k in row.keys()})
 
@@ -252,14 +260,36 @@ def activity(c, owner):
             task_id=None,
             amount=row["credits"],
             price=row["credits"],
-            title="Test Credit top-up",
+            title="Test Credit top-up" if row["mode"] == "test" else "Credit top-up",
+            environment=row["mode"],
             peer="Creem",
             status="completed",
             updated_at=row["paid_at"],
         )
         for row in c.execute(
-            """SELECT id,credits,paid_at FROM creem_checkouts
+            """SELECT id,credits,paid_at,mode FROM creem_checkouts
                WHERE account_id=? AND paid_at IS NOT NULL""",
+            (owner,),
+        )
+    )
+    result.extend(
+        dict(
+            id=row["id"],
+            checkout_ref=row["checkout_ref"],
+            channel="creem",
+            side="refund",
+            task_id=None,
+            amount=_units(row["hundredths"]),
+            price=_units(row["hundredths"]),
+            title="Test Credit top-up refund" if row["mode"] == "test" else "Credit top-up refund",
+            environment=row["mode"],
+            peer="Creem",
+            status="completed",
+            updated_at=row["posted_at"],
+        )
+        for row in c.execute(
+            """SELECT r.*,q.mode FROM creem_checkouts q
+               JOIN creem_reversals r ON r.checkout_ref=q.id WHERE q.account_id=?""",
             (owner,),
         )
     )
