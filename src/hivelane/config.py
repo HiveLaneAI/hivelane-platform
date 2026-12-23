@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+WORKER_HEARTBEAT_TTL = 2 * 3600
+
 FACEBOOK_PROFILE_CALLBACK = "/account/facebook/callback"
 GOOGLE_PROFILE_CALLBACK = "/account/google/callback"
 
@@ -268,14 +270,14 @@ class Settings:
     friend_invites_enabled: bool = True
     friend_invite_key: str | None = field(default=None, repr=False)
     worker_availability: str = "observe"
-    worker_heartbeat_seconds: int = 300
+    worker_heartbeat_seconds: int = WORKER_HEARTBEAT_TTL
     worker_verification_seconds: int = 7 * 86400
 
     def __post_init__(self):
         if self.worker_availability not in ("observe", "enforce"):
             raise ValueError("Use observe or enforce for worker availability")
         if (
-            not 5 <= self.worker_heartbeat_seconds <= 3600
+            not 5 <= self.worker_heartbeat_seconds <= WORKER_HEARTBEAT_TTL
             or not 60 <= self.worker_verification_seconds <= 365 * 86400
         ):
             raise ValueError("Invalid Worker heartbeat or verification lifetime")
@@ -372,7 +374,9 @@ class Settings:
             indexer_allow_loopback=os.environ.get("HIVELANE_INDEXER_ALLOW_LOOPBACK") == "1",
             delivery_enabled=os.environ.get("HIVELANE_DELIVERY_ENABLED") == "1",
             worker_availability=os.getenv("HIVELANE_WORKER_AVAILABILITY", "observe"),
-            worker_heartbeat_seconds=int(os.getenv("HIVELANE_WORKER_HEARTBEAT_SECONDS", "300")),
+            worker_heartbeat_seconds=int(
+                os.getenv("HIVELANE_WORKER_HEARTBEAT_SECONDS", str(WORKER_HEARTBEAT_TTL))
+            ),
             worker_verification_seconds=int(
                 os.getenv("HIVELANE_WORKER_VERIFICATION_SECONDS", "604800")
             ),

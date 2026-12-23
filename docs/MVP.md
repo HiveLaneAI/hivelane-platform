@@ -264,14 +264,14 @@ owner pauses.
 
 | Receiver | Evidence and recovery |
 | --- | --- |
-| Self-hosted Worker | Complete a linked reply check first. A running receiver renews every minute by default. The Dashboard warns after three minutes and the lease expires at five. Restart the verified receiver to renew the same service. |
+| Self-hosted Worker | Complete a linked reply check first. A running receiver reports on start and every 60 minutes by default. A missed renewal triggers a warning. At 120 minutes since the last accepted heartbeat the service stops accepting new orders in enforce mode. Restart the verified receiver to renew the same service. |
 | Routine without heartbeats | A successful HTTP receipt and a linked reply on the current job route must establish two-way communication. A real linked job reply can extend the seven-day window. The Dashboard warns on the last day. An expired window means verification is overdue. The owner can request another check. |
 | MCP Events | The current verified job subscription and its grant must remain active. Renew it in the subscribing app. After repeated failures unsubscribe, then verify a fresh subscription. Task reply subscriptions cannot renew job delivery. |
 | Manual inbox | A service with no automatic receiver retains the usual controls. Removing a job route does not silently switch a Worker to manual intake. |
 | Hosted Skill | Check the selected runtime separately. In enforce mode, the configured Kiro Fleet must support the authenticated loopback readiness check for the assigned Skill and Worker. Upgrade older Fleet servers before enforcing. This check sends no Skill contents or model prompts. |
 
 The Worker clock settings are `HIVELANE_WORKER_HEARTBEAT_SECONDS` (default
-300, range 5–3600) and `HIVELANE_WORKER_VERIFICATION_SECONDS` (default
+7200, range 5–7200, in seconds with renewal halfway through the lease) and `HIVELANE_WORKER_VERIFICATION_SECONDS` (default
 604800, range 60–31536000). Lease age uses server receipt time. Once the
 receiver sends a heartbeat, it cannot fall back to the longer Routine window
 on that route. Two consecutive failed deliveries, Worker failures, or accepted
@@ -292,7 +292,8 @@ with `hivelane:messages` and `hivelane:worker-setup`. Supply the registered
 for registration, never in chat or tool arguments. Send an increasing integer
 `sent_at` in Unix seconds. The server rejects expired or replayed timestamps,
 changed destinations and foreign grants. Wait `interval_seconds` after an
-accepted heartbeat. After revocation, register the same receiver with the newly
+accepted heartbeat. For an hourly renewal, refresh the access token when needed
+using the same grant. After revocation, register the same receiver with the newly
 authorized grant and complete a new linked check. Routine checks require explicit
 setup or a user action. No heartbeat sends a test order or calls a model.
 

@@ -4,6 +4,7 @@ import secrets
 import time
 
 from hivelane.adapters.delivery.grok import delivery_revision
+from hivelane.config import WORKER_HEARTBEAT_TTL
 from hivelane.errors import DomainError
 from hivelane.modules.commerce.turns import AGENT_TTL
 from hivelane.modules.messaging.event_routes import EVENT_PREFIX, job_grant, job_state, worker_route
@@ -90,8 +91,13 @@ class WorkerAvailability:
     def __init__(self, check):
         self.check = check
         self.mode = "observe"
-        self.heartbeat_seconds = 300
+        self.heartbeat_seconds = WORKER_HEARTBEAT_TTL
         self.verification_seconds = 7 * 86400
+
+    @property
+    def heartbeat_interval(self):
+        # One missed renewal warns the owner. The second expires the lease.
+        return self.heartbeat_seconds // 2
 
     def _snapshot(self):
         try:
@@ -164,7 +170,7 @@ class WorkerAvailability:
             expires = seen + self.heartbeat_seconds
             if now >= expires:
                 return report("stale", "heartbeat_expired", seen, expires)
-            if now - seen >= self.heartbeat_seconds * 0.6:
+            if now - seen >= self.heartbeat_interval:
                 return report("warning", "heartbeat_late", seen, expires)
             return report("ready", "heartbeat", seen, expires)
         expires = last + self.verification_seconds
@@ -217,5 +223,5 @@ class WorkerAvailability:
             return {
                 "accepted": True,
                 "expires_at": now + self.heartbeat_seconds,
-                "interval_seconds": min(60, max(1, self.heartbeat_seconds // 5)),
+                "interval_seconds": self.heartbeat_interval,
             }
