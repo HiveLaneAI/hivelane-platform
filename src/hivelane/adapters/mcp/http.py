@@ -35,7 +35,7 @@ from hivelane.modules.authorization.oauth import (
 from hivelane.security import token_digest
 
 from .hosted_client import IDENTITY_ENTRY, ONBOARDING, HostedClient
-from .invites import add_invite_tool
+from .invites import INVITE_ENTRY, add_invite_tool
 from .oauth import HashedClientAuthenticator, Provider
 from .reply_notifications import add_notification_tools
 from .server import create_server
@@ -98,12 +98,14 @@ def install(application, database, configuration):
         events = DeliveryEvents(client, configuration)
         application.state.mcp_events = events
         extensions.append(events)
+    # Hosts can refresh tool descriptions separately from initialization after OAuth.
+    invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
     server = create_server(
         client,
         extensions=extensions,
         event_replies=bool(extensions),
-        onboarding=ONBOARDING,
-        identity_description=IDENTITY_ENTRY,
+        onboarding=invite_entry + ONBOARDING,
+        identity_description=invite_entry + IDENTITY_ENTRY,
         token_verifier=provider,
         auth=auth,
     )
