@@ -1,6 +1,7 @@
 """An unavailable receiver cannot be hired, even from old links or a stale match."""
 
 import time
+from types import SimpleNamespace
 
 import pytest
 from test_browser_sessions import BROWSER, browser_login
@@ -12,7 +13,9 @@ from test_mcp_http import hosted as hosted
 from test_mcp_job_roundtrip import OFFER, tool, verify_worker, worker_auth
 from test_worker_authorization import publish, send
 
+from hivelane.config import Settings
 from hivelane.delivery import DeliveryWorker
+from hivelane.modules.catalog import availability
 
 PUBLIC = "/api/v1/directory/services"
 OWNED = "/api/v1/identity/agents"
@@ -76,13 +79,48 @@ def health(enabled, monkeypatch):
     return enabled
 
 
+def test_default_lease_and_configured_bounds(tmp_path, monkeypatch):
+    name = "HIVELANE_WORKER_HEARTBEAT_SECONDS"
+    monkeypatch.delenv(name, raising=False)
+    assert Settings(tmp_path).worker_heartbeat_seconds == 7200
+    assert Settings.from_environment().worker_heartbeat_seconds == 7200
+    for seconds in (5, 300, 7200):
+        monkeypatch.setenv(name, str(seconds))
+        assert Settings.from_environment().worker_heartbeat_seconds == seconds
+    for invalid in (4, 7201):
+        monkeypatch.setenv(name, str(invalid))
+        with pytest.raises(ValueError, match="heartbeat"):
+            Settings.from_environment()
+
+
+@pytest.mark.parametrize("seconds", [5, 300, 7200])
+def test_renewal_resets_both_boundaries(health, monkeypatch, seconds):
+    token, *_ = provision(health)
+    policy = health[0].app.state.worker_check.availability
+    monkeypatch.setattr(policy, "heartbeat_seconds", seconds)
+    now = int(time.time()) + 1
+    monkeypatch.setattr(availability, "time", SimpleNamespace(time=lambda: now))
+    first = private(health, token, sent_at=now)["structuredContent"]
+    assert first["interval_seconds"] == seconds // 2
+    assert first["expires_at"] == now + seconds
+    now += first["interval_seconds"]
+    second = private(health, token, sent_at=now)["structuredContent"]
+    assert second["expires_at"] == now + seconds
+    now = first["expires_at"]
+    assert listed(health) and not state(health)["blocked"]
+    now = second["expires_at"]
+    assert state(health)["blocked"] and not listed(health)
+
+
 def test_worker_disappears_and_recovers_without_a_test_order(health, monkeypatch):
     env = health
     client, p, db, _ = env
     token, sid, worker, events = provision(env)
     at = int(time.time())
     first = private(env, token, sent_at=at)["structuredContent"]
-    assert first["accepted"] and first["interval_seconds"] == 60
+    assert first["accepted"] and first["interval_seconds"] == 3600
+    received = state(env)["last_seen_at"]
+    assert first["expires_at"] == received + 7200
     assert state(env)["reason"] == "heartbeat"
     assert private(env, token, sent_at=at)["isError"]
     assert private(env, token, sent_at=at + 1, key=KEY_B)["isError"]
@@ -104,9 +142,15 @@ def test_worker_disappears_and_recovers_without_a_test_order(health, monkeypatch
         return any(r.get("service_id") == sid for r in rows)
 
     assert visible() and found("initial")
-    monkeypatch.setattr(time, "time", lambda: first["expires_at"] - 10)
-    assert state(env)["state"] == "warning" and listed(env)
-    monkeypatch.setattr(time, "time", lambda: first["expires_at"] + 1)
+    # Advance just the lease clock. OAuth access tokens have their own expiry.
+    now = received + 3599
+    monkeypatch.setattr(availability, "time", SimpleNamespace(time=lambda: now))
+    assert state(env)["state"] == "ready" and listed(env)
+    now = received + 3600
+    assert state(env)["reason"] == "heartbeat_late" and listed(env)
+    now = first["expires_at"] - 1
+    assert state(env)["state"] == "warning" and listed(env) and visible()
+    now = first["expires_at"]
     assert not listed(env) and not visible() and not found("expired")
     assert state(env)["reason"] == "heartbeat_expired"
     assert send(client, p, service_id=sid).status_code == 404
@@ -114,7 +158,7 @@ def test_worker_disappears_and_recovers_without_a_test_order(health, monkeypatch
     with db.connect() as c:
         for table in ("credit_turns", "service_jobs"):
             assert not c.execute("SELECT 1 FROM " + table).fetchone()
-    assert private(env, token, sent_at=int(time.time()))["structuredContent"]["accepted"]
+    assert private(env, token, sent_at=int(now))["structuredContent"]["accepted"]
     assert listed(env) and visible() and found("again")
     send(client, p, service_id=sid).raise_for_status()
     assert worker.run_once() and len(events) == 2
@@ -159,7 +203,8 @@ def test_lease_cannot_override_controls_or_move_to_another_receiver(health, case
         return
     if case == "observe":
         monkeypatch.setattr(client.app.state.worker_check.availability, "mode", "observe")
-        monkeypatch.setattr(time, "time", lambda: t + 320)
+        deadline = state(health)["expires_at"]
+        monkeypatch.setattr(availability, "time", SimpleNamespace(time=lambda: deadline))
         assert listed(health)
         assert state(health)["state"] == "stale" and not state(health)["blocked"]
         return
@@ -369,7 +414,7 @@ def test_friend_audience_and_stale_recommendations_on_web_and_mcp(health, monkey
         service_id=sid,
     )
     assert private(health, stranger, "contact", **contact)["isError"]
-    monkeypatch.setattr(time, "time", lambda: first["expires_at"])
+    monkeypatch.setattr(availability, "time", SimpleNamespace(time=lambda: first["expires_at"]))
     assert not can_see(find(peer, "expired")) and not browser_can_see("alice")
     assert private(health, peer, "contact", **contact)["isError"]
     assert send(client, {**p, "alice": {"owner": BROWSER}}, service_id=sid).status_code == 404
@@ -377,7 +422,7 @@ def test_friend_audience_and_stale_recommendations_on_web_and_mcp(health, monkey
     with db.connect() as c:
         assert not c.execute("SELECT 1 FROM service_jobs").fetchone()
         assert not c.execute("SELECT 1 FROM credit_turns").fetchone()
-    assert private(health, token, sent_at=int(time.time()))["structuredContent"]["accepted"]
+    assert private(health, token, sent_at=int(first["expires_at"]))["structuredContent"]["accepted"]
     assert not listed(health)
     assert can_see(find(peer, "restored")) and browser_can_see("alice")
     assert not can_see(find(stranger, "denied")) and not browser_can_see("charlie")
