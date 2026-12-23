@@ -264,6 +264,8 @@ class Settings:
     hosted_fleet_url: str | None = None
     hosted_fleet_key: str | None = field(default=None, repr=False)
     hosted_model: str | None = None
+    hosted_model_label: str = ""
+    hosted_harness_label: str = ""
     hosted_model_port: int = 18862
     hosted_skill_key: str | None = field(default=None, repr=False)
 
@@ -417,6 +419,8 @@ class Settings:
             hosted_fleet_url=os.environ.get("HIVELANE_HOSTED_FLEET_URL") or None,
             hosted_fleet_key=_fleet_key(),
             hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,
+            hosted_model_label=os.environ.get("HIVELANE_HOSTED_MODEL_LABEL", ""),
+            hosted_harness_label=os.environ.get("HIVELANE_HOSTED_HARNESS_LABEL", ""),
             hosted_model_port=int(os.environ.get("HIVELANE_HOSTED_MODEL_PORT", "18862")),
             hosted_skill_key=Path(key).expanduser().read_text().strip()
             if (key := os.environ.get("HIVELANE_HOSTED_KEY_FILE"))

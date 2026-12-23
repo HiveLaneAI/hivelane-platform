@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.modules.commerce import hosted_credits, turns
+from hivelane.modules.hosted import access
 
 TASKS = """SELECT t.*, a.username AS buyer_name, b.username AS seller_name
            FROM hosted_tasks t JOIN accounts a ON a.id=t.buyer JOIN accounts b ON b.id=t.seller"""
@@ -98,11 +99,7 @@ def available(row, ready):
 
 
 def offering(c, owner, data, runtimes):
-    service = c.execute(
-        """SELECT id,worker_id,owner,title,price,updated_at FROM hosted_skills
-           WHERE id=? AND status='published'""",
-        (data.service_id,),
-    ).fetchone()
+    service = access.permits_request(c, data.service_id, owner)
     if not service or not configured(runtimes, service):
         raise DomainError(409, "This service is no longer available")
     if service["owner"] == owner:
@@ -148,6 +145,12 @@ def transition(c, owner, job, data, runtimes):
         raise DomainError(409, "The task changed. Review the latest messages.")
     if row["status"] not in allowed or (data.action == "cancel" and row["delivered_once"]):
         raise DomainError(409, "This action is no longer available")
+    if data.action == "approve" and not access.permits_request(
+        c, row["service_id"], row["buyer"], pending=True
+    ):
+        # Commit the rejection and release with this command's receipt. Never
+        # dispatch an unauthorized pending job or reopen an already accepted one.
+        status = "declined"
     if status == "accepted" and not configured(runtimes, row):
         raise DomainError(503, "Hosted work is disabled")
     if data.action in ("reply", "revise"):

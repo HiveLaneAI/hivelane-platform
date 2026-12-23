@@ -365,6 +365,9 @@ def test_hosted_services_discovery_is_read_only(hosted, packed, monkeypatch):
             "price",
             "quote",
             "runtime",
+            "audience",
+            "specialist",
+            "accepted_count",
         }
         assert isinstance(listing["quote"], str) and listing["quote"]
         assert SECRET not in str(listing)
@@ -2113,3 +2116,69 @@ def test_agent_disconnect_revokes_only_its_grants_and_rolls_back_on_storage_fail
         assert oauth.token(grant["access_token"], "access") is None
         assert oauth.token(grant["refresh_token"], "refresh") is None
     assert oauth.token(other["access_token"], "access")
+
+
+def test_hosted_skill_network_parity_under_the_same_discovery_grants(hosted):
+    from dataclasses import replace
+
+    from cryptography.fernet import Fernet
+    from test_browser_sessions import BROWSER, browser_login
+    from test_hosted import OFFER, ROOT, publish
+    from test_hosted_audience import PRIVACY, connect, services
+
+    _, people, _, settings = hosted
+    app = create_app(
+        replace(
+            settings,
+            hosted_skill_key=Fernet.generate_key().decode(),
+            hosted_model="private-alias",
+            hosted_model_label="Example Max",
+            hosted_harness_label="Example Runner",
+        )
+    )
+    with TestClient(app, base_url=BASE) as client:
+        members = {}
+        for name in people:
+            browser = TestClient(app, base_url=BASE, headers=BROWSER)
+            browser_login(browser, name, PASSWORD).raise_for_status()
+            browser.headers["X-Hivelane-Account"] = browser.get("/api/me").json()["account_id"]
+            browser.put(PRIVACY, json={"network_visible": True}).raise_for_status()
+            members[name] = browser
+        grants = {
+            name: tokens(client, people, name, scope="hivelane:discover")[1]["access_token"]
+            for name in ("alice", "charlie")
+        }
+        friend, author, other = members["alice"], members["bob"], members["charlie"]
+        connect(friend, author, "bob")
+        skill = publish(author)
+        path = f"{ROOT}/skills/{skill}"
+
+        async def discover(sdk):
+            result = await sdk.call_tool("find_hosted_services", {})
+            assert not result.is_error
+            return result.structured_content
+
+        def compare(visible):
+            for name, grant in grants.items():
+                view = services(members[name])
+                response = asyncio.run(mcp_session(client, grant, discover))
+                assert response == {"services": list(view.values())}
+                assert (skill in view) == (name in visible)
+                assert "private-alias" not in str(response)
+                if name in visible:
+                    assert view[skill]["specialist"]["model"] == "Example Max"
+                    assert view[skill]["accepted_count"] == 0
+
+        compare(grants)
+        author.put(path, json={**OFFER, "audience": "friends"}).raise_for_status()
+        compare({"alice"})
+        connect(other, friend, "alice")
+        compare({"alice"})
+        author.put(path, json={**OFFER, "audience": "extended"}).raise_for_status()
+        compare(grants)
+        friend.put(PRIVACY, json={"friends_audience": "private"}).raise_for_status()
+        compare({"alice"})
+        author.put(
+            path, json={**OFFER, "status": "paused", "audience": "extended"}
+        ).raise_for_status()
+        compare(set())

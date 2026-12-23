@@ -10,15 +10,16 @@ from cryptography.fernet import Fernet
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
+from hivelane.models import Runtime
 from hivelane.modules.commerce import turns
-from hivelane.modules.hosted import fleet, runner, tasks
+from hivelane.modules.hosted import access, fleet, reviews, runner, tasks
 from hivelane.modules.hosted.package import read_skill
 from hivelane.modules.identity.service import Auth
 
 MAX_SKILLS = 32
 UPLOADS_PER_HOUR = 60
 FIELDS = (
-    "id,filename,title,offer,needs,price,status,worker_id,"
+    "id,filename,title,offer,needs,price,status,worker_id,audience,"
     "CASE WHEN worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime"
 )
 
@@ -56,52 +57,77 @@ class Hosted:
             "local": bool(settings.hosted_model),
         }
         self.check_fleet = self.runtimes["kiro"] and settings.worker_availability == "enforce"
+        # Only explicitly public operator labels are suitable for discovery.
+        # Never infer a model from a private endpoint, proxy alias or worker ID.
+        try:
+            self.labels = Runtime(
+                model=settings.hosted_model_label, harness=settings.hosted_harness_label
+            ).model_dump()
+        except ValueError:
+            raise ValueError("Use only public model and harness names for hosted Skills") from None
         self.loop = None
 
     async def run(self, stopped):
         await runner.run(self, stopped)
 
+    @staticmethod
+    def authenticate_session(c, session: OwnerSession):
+        principal = Auth.authenticate_digest(c, session.digest)
+        if (
+            principal.kind != "owner"
+            or principal.account_id != session.account_id
+            or principal.must_change_password
+            or principal.username.startswith("~")
+        ):
+            raise DomainError(401, "Sign in again to continue.")
+
     @contextmanager
     def _write(self, session: OwnerSession):
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
-            principal = Auth.authenticate_digest(c, session.digest)
-            if (
-                principal.kind != "owner"
-                or principal.account_id != session.account_id
-                or principal.must_change_password
-                or principal.username.startswith("~")
-            ):
-                raise DomainError(401, "Sign in again to continue.")
+            self.authenticate_session(c, session)
             yield c
 
-    def directory(self):
+    def annotate(self, c, rows):
+        reviews.annotate(c, rows)
+        for row in rows:
+            # A legacy local assignment may coexist with a new Fleet deployment.
+            profile = row["specialist"]
+            profile.update(
+                self.labels if row["runtime"] == self.runtime else {"model": "", "harness": ""}
+            )
+        return rows
+
+    def probe(self, skill_id, viewer):
+        if not self.enabled or not self.check_fleet:
+            return None
+        with self.database.connect() as c:
+            assignments = {
+                row["id"]: row["worker_id"]
+                for row in access.published(c, viewer, self.runtimes, skill_id)
+                if row["worker_id"] is not None
+            }
+        return fleet.ready(self.settings, assignments)
+
+    def visible(self, c, skill_id, viewer, ready):
+        if not self.enabled:
+            return False
+        row = access.published(c, viewer, self.runtimes, skill_id).fetchone()
+        return bool(row and tasks.available(row, ready))
+
+    def directory(self, viewer=None):
         if not self.enabled:
             return {"services": []}
-        ready = None
-        if self.check_fleet:
-            with self.database.connect() as c:
-                assignments = dict(
-                    c.execute(
-                        """SELECT id,worker_id FROM hosted_skills
-                           WHERE status='published' AND worker_id IS NOT NULL
-                           ORDER BY updated_at DESC,id"""
-                    )
-                )
-            ready = fleet.ready(self.settings, assignments)
-        # Re-read publication state and assignment after network I/O.
+        ready = self.probe(None, viewer)
+        # Re-read publication, relationships and assignment after network I/O.
         with self.database.connect() as c:
-            rows = c.execute(
-                """SELECT s.id,s.title,s.offer,s.needs,s.price,s.updated_at,a.username AS author,
-                          s.worker_id,
-                          CASE WHEN s.worker_id IS NULL THEN 'local' ELSE 'kiro' END AS runtime
-                   FROM hosted_skills s JOIN accounts a ON a.id=s.owner
-                   WHERE s.status='published'
-                   AND CASE WHEN s.worker_id IS NULL THEN :local ELSE :kiro END
-                   ORDER BY s.updated_at DESC,s.id""",
-                self.runtimes,
-            )
-            return {"services": [tasks.listing(r) for r in rows if tasks.available(r, ready)]}
+            c.execute("BEGIN")
+            rows = [
+                tasks.listing(r)
+                for r in access.published(c, viewer, self.runtimes)
+                if tasks.available(r, ready)
+            ]
+            return {"services": self.annotate(c, rows)}
 
     def revision(self, owner):
         with self.database.connect() as c:
@@ -127,6 +153,7 @@ class Hosted:
                     (owner,),
                 )
             ]
+            self.annotate(c, skills)
             items = [
                 tasks.item(c, r, owner)
                 for r in c.execute(
@@ -171,12 +198,13 @@ class Hosted:
         with self._write(session) as c:
             self._capacity(c, owner)
             c.execute(
-                "INSERT INTO hosted_skills(id,owner,filename,cipher,updated_at,price,worker_id)"
-                " VALUES(?,?,?,?,?,1,?)",
+                "INSERT INTO hosted_skills"
+                "(id,owner,filename,cipher,updated_at,price,worker_id,audience)"
+                " VALUES(?,?,?,?,?,1,?,NULL)",
                 (identifier, owner, filename, sealed, time.time(), worker),
             )
             tasks.notify(c, owner)
-            return owned(c, owner, identifier)
+            return self.annotate(c, [owned(c, owner, identifier)])[0]
 
     @staticmethod
     def _capacity(c, owner):
@@ -203,16 +231,19 @@ class Hosted:
                 raise DomainError(503, "Hosted work is disabled")
             if publishing and not data.consent:
                 raise DomainError(
-                    409, "Confirm the public listing and permission to host this skill"
+                    409, "Confirm the listing audience and permission to host this skill"
                 )
+            audience = data.audience or previous["audience"]
+            if publishing and not audience:
+                raise DomainError(409, "Choose who can see this service before publishing")
             if previous["status"] == "draft" and data.status == "paused":
                 raise DomainError(409, "Only a published service can be paused")
             if previous["status"] != "draft" and data.status == "draft":
                 raise DomainError(409, "Pause a published service instead")
             now = time.time()
             c.execute(
-                """UPDATE hosted_skills SET title=?,offer=?,needs=?,price=?,status=?,updated_at=?,
-                    published_at=coalesce(?,published_at),
+                """UPDATE hosted_skills SET title=?,offer=?,needs=?,price=?,status=?,audience=?,
+                    updated_at=?,published_at=coalesce(?,published_at),
                     worker_id=coalesce(worker_id,?) WHERE id=?""",
                 (
                     data.title,
@@ -220,6 +251,7 @@ class Hosted:
                     data.needs,
                     data.price,
                     data.status,
+                    audience,
                     now,
                     now if publishing else None,
                     assigned,
@@ -227,7 +259,7 @@ class Hosted:
                 ),
             )
             tasks.notify(c, owner)
-            return owned(c, owner, identifier)
+            return self.annotate(c, [owned(c, owner, identifier)])[0]
 
     def delete(self, session: OwnerSession, identifier):
         owner = session.account_id
@@ -254,7 +286,21 @@ class Hosted:
     def detail(self, owner, job):
         with self.database.connect() as c:
             c.execute("BEGIN")
-            return tasks.detail(c, owner, job)
+            task = tasks.detail(c, owner, job)
+            if task["side"] == "buy":
+                skill = task["service_id"]
+                task["has_review"] = bool(
+                    c.execute(
+                        "SELECT 1 FROM hosted_reviews WHERE service_id=? AND reviewer=?",
+                        (skill, owner),
+                    ).fetchone()
+                )
+                task["can_review"] = (
+                    self.enabled
+                    and bool(access.permits_request(c, skill, owner))
+                    and reviews.eligible(c, skill, owner)
+                )
+            return task
 
     def command(self, session: OwnerSession, job, data):
         owner = session.account_id

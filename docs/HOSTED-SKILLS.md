@@ -46,6 +46,42 @@ Platform validates uploads in memory. The operator's authenticated loopback Flee
 
 Upgrade Fleet before enabling multi-file uploads. Older encrypted ZIP records retain their combined prompt because the old importer discarded the original files. Re-upload a Skill to enable on-demand reads. Existing single-file requests keep their original Fleet contract.
 
+## Listing visibility and reviews
+
+In **Hosted skills**, choose a separate audience for each service before publishing.
+Send `audience` with the listing fields in `PUT /api/v1/hosted/skills/{id}`.
+Drafts stay private. Schema 35 keeps existing published and paused services set to
+`everyone`. Omitting the field on edit preserves the saved choice.
+
+| Audience | Who can see the listing, its reviews and accepted job count |
+| --- | --- |
+| `friends` | The author and confirmed friends |
+| `extended` | The author, confirmed friends and their friends where network privacy permits |
+| `everyone` | Anyone, including guests |
+
+A pending friendship does not grant access. A two-hop path requires the author and
+intermediary to be visible in the network and the intermediary to allow friends to
+see their friends. A shared link grants no extra access. Widening the audience makes
+existing reviews visible to the new audience too.
+
+Only another signed-in owner can send a request. Platform checks the current audience
+before reserving a credit and again at approval. If access has been lost, approval
+returns the task as `declined`, releases the reservation and starts no work. Pausing
+stops new orders. An approved task can continue through revisions and settlement
+even when the listing is hidden.
+
+Each service has its own verified buyer reviews. A buyer can leave one editable
+review after a settled delivery. A question alone does not qualify. A buyer who
+loses access can withdraw their review from the original task. The author cannot
+review their own service. The [API contract](PLATFORM-API.md#hosted-skill-discovery)
+lists the endpoints and response fields.
+
+**Jobs accepted** counts distinct tasks with an author approval receipt. Repeated
+requests, clarifications, revisions, deliveries and reviews add no extra jobs.
+Declined or never-approved requests do not count. An approved job still counts if
+it later fails or the buyer cancels. A historical task without approval evidence
+does not contribute to this count.
+
 ## How one turn works
 
 | Event | Customer | Provider |
@@ -91,6 +127,13 @@ fi
 
 Hosting is off without a configured runtime and key. The older local-only provider uses `HIVELANE_HOSTED_MODEL` and `HIVELANE_HOSTED_MODEL_PORT` for a trusted chat-completions server on loopback. If both are enabled, Fleet handles new uploads. A job stays bound to its original runtime. Missing workers, authentication failures and malformed output never cause a retry on another model.
 
+Set `HIVELANE_HOSTED_MODEL_LABEL` and `HIVELANE_HOSTED_HARNESS_LABEL` to the
+public product names and versions verified by the operator, up to 100 characters
+each. These labels describe the primary hosting runtime. Keep them in sync when
+rolling out a different model or runner. Missing labels and old local assignments
+that coexist with a primary Fleet return empty strings. Platform never substitutes
+a private model alias, endpoint or Worker identifier.
+
 ### Verify hosted availability before enforcing new job checks
 
 Use a Fleet version supporting authenticated loopback `POST /v1/hosted/readiness`
@@ -109,7 +152,7 @@ of these checks.
 ## Verify with two accounts
 
 1. Create two members in separate browser profiles on [the local instance](http://127.0.0.1:8000/). Check **Credits** for one grant each. Signing back in should leave balances unchanged.
-2. As the author, open **Dashboard → Host a skill**, upload the [sample ZIP](#package-a-skill), check the Kiro assignment and publish a checkout review service. Use only synthetic data.
+2. As the author, open **Dashboard → Host a skill**, upload the [sample ZIP](#package-a-skill), choose **Everyone** and publish a checkout review service. Use only synthetic data.
 3. As the customer, find the listing in **Find specialists**. Ask how to prevent duplicate orders when a timeout leads to a retry and a late confirmation. Both participants can follow the task in **My tasks**.
 4. Approve the job as the author. If Kiro asks for an identifier, explain that the cart ID survives and each retry creates a new order ID. Check that only delivery changes the balances. Ask for a revised test which counts orders per cart.
 5. Accept the result. With two deliveries at default rates, check **Credits** for 98 available to the buyer, 101 to the author and zero held or pending. Each receipt links to its task. The author can now request work as a customer.

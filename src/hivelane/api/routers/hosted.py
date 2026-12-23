@@ -5,7 +5,7 @@ import json
 import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi import APIRouter, Depends, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
@@ -33,6 +33,7 @@ class Listing(Input):
     ]
     price: Annotated[int, Field(strict=True, ge=1, le=1)] = 1
     status: Literal["draft", "published", "paused"]
+    audience: Literal["friends", "extended", "everyone"] | None = None
     consent: bool = Field(strict=True)
 
 
@@ -69,7 +70,8 @@ Writer = Annotated[OwnerSession, Depends(writer)]
 
 
 @router.get("/directory")
-def directory(request: Request):
+def directory(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     return request.app.state.hosted.directory()
 
 
