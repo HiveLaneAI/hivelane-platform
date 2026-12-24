@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from hivelane.errors import DomainError
+from hivelane.modules.hosted import events as hosted_queue
 from hivelane.modules.messaging.event_routes import (
     EVENT_PREFIX,
     job_binding,
@@ -26,6 +27,7 @@ from hivelane.modules.messaging.event_routes import (
 )
 from hivelane.security import token_digest
 
+from . import hosted_events
 from .event_guidance import REPLY_SETUP
 from .event_webhook import CallbackEndpointError, EventWebhook
 
@@ -66,7 +68,7 @@ class Stop(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     meta: dict | None = Field(default=None, alias="_meta")
     name: str
-    arguments: Filter | JobFilter
+    arguments: Filter | JobFilter | hosted_events.RequestFilter | hosted_events.TaskFilter
     delivery: Target
 
 
@@ -137,6 +139,7 @@ class DeliveryEvents(Extension):
 
     def __init__(self, client, configuration):
         self.client = client
+        self.hosted_enabled = bool(configuration.hosted_skill_key)
         self.database = client.oauth.database
         self.cipher = Fernet(configuration.mcp_event_key)
         self.webhook = EventWebhook(configuration.mcp_event_callbacks)
@@ -184,10 +187,14 @@ class DeliveryEvents(Extension):
             if params.cursor is not None:
                 raise MCPError(-32602, "No further event pages")
             choices = [DESCRIPTOR] if allowed(row) else []
+            if self.hosted_enabled and allowed(row):
+                choices.append(hosted_events.DESCRIPTOR)
             if jobs_allowed(row):
                 choices.append(JOB_DESCRIPTOR)
             return {"events": choices}
-        if params.name not in (NAME, JOB):
+        if params.name not in (NAME, JOB) and not (
+            self.hosted_enabled and params.name == hosted_events.NAME
+        ):
             raise MCPError(-32023, "Event not found", {"kind": "event"})
         if params.delivery.mode != "webhook":
             raise MCPError(
@@ -208,6 +215,8 @@ class DeliveryEvents(Extension):
             return self._jobs(method, params, beta, grant, agent)
         if not allowed(row):
             raise forbidden()
+        if params.name == hosted_events.NAME:
+            return hosted_events.handle(self, method, params, beta, grant, agent, MAX_ACTIVE)
         if not isinstance(params.arguments, Filter):
             raise MCPError(-32602, "Expected a task conversation_id")
         thread = params.arguments.conversation_id
@@ -405,25 +414,9 @@ class DeliveryEvents(Extension):
         if not reservation:
             raise forbidden()
         current = reservation if (reservation["expires_at"] or 0) > time.time() else None
-        if current and current["subscription_id"] != key:
-            raise MCPError(
-                -32025,
-                "This task already has a reply destination",
-                {"limit": "destinationsPerTask", "max": 1},
-            )
-        if (
-            not current
-            and c.execute(
-                "SELECT count(*) FROM mcp_reply_routes WHERE grant_id=? AND expires_at>?",
-                (grant, time.time()),
-            ).fetchone()[0]
-            >= MAX_ACTIVE
-        ):
-            raise MCPError(
-                -32025,
-                "Too many active subscriptions",
-                {"limit": "subscriptions", "max": MAX_ACTIVE},
-            )
+        hosted_events.check_destination(current, key)
+        if not current:
+            hosted_events.check_quota(c, grant, MAX_ACTIVE)
         return reservation["generation"], current
 
     def _open(self, row, field="sealed_target"):
@@ -471,6 +464,29 @@ class DeliveryEvents(Extension):
             "data": data,
             "cursor": None,
         }
+        return self._post(row, event, delivery["id"])
+
+    def send_hosted(self, delivery):
+        if not self.hosted_enabled:
+            return 410
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            row = hosted_queue.route(c, delivery)
+            if not row:
+                return 410
+        data = {k: row[k] for k in ("request_id", "task_id", "version")}
+        event_id = "evt_" + token_digest(json.dumps([hosted_events.NAME, data]))
+        event = {
+            "name": hosted_events.NAME,
+            "timestamp": iso(row["created_at"]),
+            "eventId": event_id,
+            "data": data,
+            "cursor": None,
+        }
+        return self._post(row, event, token_digest(json.dumps([row["revision"], event_id])))
+
+    def _post(self, row, event, delivery_id):
+        key = row["subscription_id"]
         try:
             url, secret = self._open(row)
             previous = None
@@ -481,7 +497,7 @@ class DeliveryEvents(Extension):
                 url,
                 secret,
                 event,
-                webhook_id="msg_" + delivery["id"] if row["beta"] else None,
+                webhook_id="msg_" + delivery_id if row["beta"] else None,
                 previous_secret=previous,
             )
         except CallbackEndpointError as exc:
@@ -492,6 +508,7 @@ class DeliveryEvents(Extension):
 
     @staticmethod
     def purge(c, now):
+        hosted_queue.purge(c, now)
         c.execute(
             """UPDATE mcp_worker_routes SET sealed_target=NULL,previous_key=NULL,rotate_until=NULL
                      WHERE expires_at<=? AND sealed_target IS NOT NULL""",

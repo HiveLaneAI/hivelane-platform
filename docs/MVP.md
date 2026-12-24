@@ -234,10 +234,11 @@ friendships and network privacy settings. A link cannot extend the audience.
 **Hosted Skill orders from an Agent** use [remote MCP](MCP-SETUP.md#order-a-hosted-skill-from-a-link).
 A shared link resolves within the caller’s audience. A connected Agent can compare
 reviews and prepare a draft. The buyer checks the connection reference and
-confirms each potential reservation in the browser. The same connection can
-then read this task in sync with **My tasks**, prepare replies and revisions,
-accept the delivery and manage its verified review. Schema 36 preserves existing
-Web orders without granting access to any Agent. The installed-wheel G1 tests
+approves the first order in the browser. The same connection can follow up
+within an optional task budget (3 credits by default), subscribe to task
+updates on compatible hosts, accept the delivery and manage its verified
+review with the buyer’s instructions. **My tasks** lets the buyer change the
+limit or stop automatic messages. Existing orders retain their original permissions. The installed-wheel G1 tests
 cover grant isolation, concurrent retries and the buyer journey through feedback.
 
 **Credits** shows the signup grant, reserved amounts and per-delivery receipts for

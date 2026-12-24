@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.modules.commerce import hosted_credits, turns
-from hivelane.modules.hosted import access
+from hivelane.modules.hosted import access, budgets
 
 TASKS = """SELECT t.*, a.username AS buyer_name, b.username AS seller_name
            FROM hosted_tasks t JOIN accounts a ON a.id=t.buyer JOIN accounts b ON b.id=t.seller"""
@@ -148,7 +148,7 @@ def validate_action(c, owner, job, data):
     return row, status
 
 
-def transition(c, owner, job, data, runtimes):
+def transition(c, owner, job, data, runtimes, *, automated=False):
     row, status = validate_action(c, owner, job, data)
     if data.action == "approve" and not access.permits_request(
         c, row["service_id"], row["buyer"], pending=True
@@ -161,6 +161,7 @@ def transition(c, owner, job, data, runtimes):
     if data.action in ("reply", "revise"):
         if not data.body:
             raise DomainError(422, "Write a message first")
+        budgets.before_message(c, job, automated=automated)
         buyer_message(c, job, row["buyer"], row["seller"], row["title"], data.body)
     elif data.body:
         raise DomainError(422, "Unexpected message for this action")
@@ -185,7 +186,7 @@ def receipt(c, owner, data):
     ).fetchone()
 
 
-def command(c, owner, job, data, runtimes, *, ready=None):
+def command(c, owner, job, data, runtimes, *, ready=None, automated=False):
     # A retry after a lost response returns the current task without another hold or run.
     digest = hashlib.sha256(((job or "") + "\n" + data.model_dump_json()).encode()).hexdigest()
     existing = receipt(c, owner, data)
@@ -198,6 +199,6 @@ def command(c, owner, job, data, runtimes, *, ready=None):
             raise DomainError(503, "Hosted work is disabled")
         job = create(c, owner, data, runtimes, ready)
     else:
-        transition(c, owner, job, data, runtimes)
+        transition(c, owner, job, data, runtimes, automated=automated)
     c.execute("INSERT INTO hosted_commands VALUES(?,?,?,?)", (owner, data.client_key, digest, job))
     return detail(c, owner, job)

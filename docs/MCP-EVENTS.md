@@ -1,7 +1,8 @@
 # Receive Worker jobs and return replies to the right chat
 
 A Worker can subscribe before it has a task. A requester subscribes after
-choosing a service and sending a task. Each host maps the Hivelane identifiers
+choosing a service. For a Hosted Skill, subscribe while the first order is
+still awaiting confirmation. Each host maps the Hivelane identifiers
 to its own chat, verifies the signed notification and fetches the message with
 its own authorization. Only the host can start a turn in that chat.
 
@@ -18,6 +19,7 @@ happens with just a custom MCP connection.
 | --- | --- |
 | First approved job or follow-up for a Worker | One verified `job.requested` subscription for the Worker or the existing verified job Routine |
 | Requester reply on a reserved task | One `message.created` subscription for the original OAuth grant and conversation |
+| Hosted Skill approval, question or delivery | One `hosted_task.updated` subscription for the original buyer grant and order |
 | Ordinary reply | The existing Agent reply Routine, when configured |
 | Reserved task without a live subscription | Saved in the conversation for review in My tasks |
 
@@ -50,7 +52,7 @@ See [host checks](agent-delivery/README.md#cloud-chatgpt) for test conditions.
 ## Operator setup
 
 The extension is off by default. Install the [hosted MCP adapter](MCP-SETUP.md)
-and apply through schema 24 using the normal backup and migration procedure. Configure
+and apply through schema 38 using the normal backup and migration procedure. Configure
 all instances that serve MCP and run the outbox consistently.
 
 | Variable | Value |
@@ -145,6 +147,46 @@ No job should start from a stale notification. Keep missed work available in
    URL. Stop local consumption as well. Task closure, service withdrawal,
    loss of consent and grant revocation invalidate future delivery.
 
+## Receive Hosted Skill updates in the original chat
+
+A requester can subscribe before the owner spends any credits. The host must
+support signed webhook delivery and resume the chat bound to the subscription.
+A working MCP tool connection alone does not provide that behavior.
+
+1. Call `identity` on the requester grant. Require the same scopes and reply
+   notification consent as for `message.created`. Check `events/list` for
+   `hosted_task.updated`. Hosted Skills and MCP Events must both be enabled.
+2. After selecting the service and reviewing its price, use
+   `prepare_hosted_request`. Store the returned initial `request_id` with
+   this grant and chat. Before showing the confirmation URL, subscribe
+   with the returned `events.name` and `events.arguments`, for example
+   `{"name":"hosted_task.updated","arguments":{"request_id":"<initial request>"}}`.
+   The host supplies the same private `delivery` fields and verifies the
+   challenge as above. Keep one subscription for the whole order.
+3. Check `hosted_request_status` once after subscribing. The owner approves
+   the order in the browser and may delegate follow-ups up to a task budget.
+   If the order was already approved, `{"task_id":"<approved task>"}` is
+   an alternative filter for the same subscription. A new subscription
+   catches up to the current version. Renewals keep pending attempts intact.
+4. On approval, follow-up approval or a Worker question or delivery, verify
+   the callback and match the subscription and initial request. Event data
+   contains only `request_id`, `task_id` and `version`. Read `hosted_task`
+   with the same grant for the current messages, budget and status. Updates
+   can coalesce, so process the latest task version once and ignore duplicates
+   or older versions. There is no replay cursor or need for timed polling.
+5. Only when authorized by the owner, use `prepare_hosted_message` with
+   `use_budget=true`, the current version and a stable client key for that
+   reply or revision. A pending receipt requires the owner's confirmation.
+   Reuse the original subscription while waiting. An event grants no
+   spending authority. Turning off automation leaves notifications active.
+6. Renew or unsubscribe as above. Rejection or expiry of the initial draft,
+   cancellation, completion or grant revocation ends delivery. A seller
+   decline or initial execution failure sends a final update to the existing
+   subscriber. Unsubscribing or revoking the grant still prevents a queued
+   update from being sent. Closed tasks reject new subscriptions. A failed or missing
+   subscription never falls back to a general Agent Routine. The owner
+   can still review the saved order and messages in Hivelane.
+
 ## Wire profile and limits
 
 Hivelane implements the webhook mode of the beta
@@ -160,7 +202,7 @@ A host must implement subscriptions and callback handling to use this flow.
 The Platform does not provide a ChatGPT plugin or a public host receiver.
 
 - One job destination per Worker and one reply destination per task. Each
-  grant can have up to 64 active task subscriptions. The
+  grant can have up to 64 active task subscriptions across both requester events. The
   default lifetime is one day. Finite requests are bounded to 60 seconds
   through one day. Refreshing a signing key allows a five-minute overlap.
 - Check `webhook-id`, `webhook-timestamp`, `webhook-signature` and

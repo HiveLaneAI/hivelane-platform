@@ -35,6 +35,8 @@ from . import (
     v034_worker_availability,
     v035_hosted_listings,
     v036_hosted_requests,
+    v037_hosted_budgets,
+    v038_hosted_events,
 )
 
 MIGRATIONS = (
@@ -74,6 +76,8 @@ MIGRATIONS = (
     v034_worker_availability,
     v035_hosted_listings,
     v036_hosted_requests,
+    v037_hosted_budgets,
+    v038_hosted_events,
 )
 
 

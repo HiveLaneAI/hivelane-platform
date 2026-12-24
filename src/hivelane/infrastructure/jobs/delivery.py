@@ -11,6 +11,7 @@ from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.infrastructure.secrets import EndpointStore
 from hivelane.modules.commerce import turns
+from hivelane.modules.hosted import events as hosted_events
 from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.event_routes import EVENT_PREFIX
 from hivelane.modules.messaging.repository import attachment_metadata, delivery_binding
@@ -36,6 +37,7 @@ class DeliveryWorker:
     ):
         self.events = events
         self.next_cleanup = 0
+        self.prefer_hosted = True
         self.approved_urls = approved_urls
         self.database = database
         self.config_path = config_path
@@ -50,6 +52,13 @@ class DeliveryWorker:
             if self.events and now >= self.next_cleanup:
                 self.events.purge(connection, now)
                 self.next_cleanup = now + 60
+            # Alternate queues under sustained load. A hosted notification never
+            # completes a task or releases funds, even when the callback fails.
+            if self.events and self.prefer_hosted:
+                candidate = hosted_events.claim(connection, now, MAX_ATTEMPTS)
+                if candidate:
+                    self.prefer_hosted = False
+                    return candidate
             routes = None
             unavailable = False
             # Bound the work per write transaction even after a large route change.
@@ -120,7 +129,10 @@ class DeliveryWorker:
                 )
                 turns.release(connection, f"agent:{row['message_id']}")
             else:
+                if self.events and not self.prefer_hosted:
+                    return hosted_events.claim(connection, now, MAX_ATTEMPTS)
                 return None
+            self.prefer_hosted = True
             event = dict(row)
             event["attachments"] = attachment_metadata(
                 connection,
@@ -206,8 +218,12 @@ class DeliveryWorker:
         status_code = None
         error = None
         try:
-            is_event = event["endpoint_key"].startswith(EVENT_PREFIX)
-            status_code = self._dispatch(event, is_event)
+            is_event = event.get("hosted") or event["endpoint_key"].startswith(EVENT_PREFIX)
+            status_code = (
+                self.events.send_hosted(event)
+                if event.get("hosted")
+                else self._dispatch(event, is_event)
+            )
             accepted = 200 <= status_code < 300 if is_event else status_code == 200
             error = None if accepted else f"http_{status_code}"
         except DispatchCancelled:
@@ -236,7 +252,11 @@ class DeliveryWorker:
             if retryable and event["attempts"] < MAX_ATTEMPTS
             else "failed"
         )
+        retry_at = time.time() + 30 * 2 ** (event["attempts"] - 1)
         with self.database.connect() as connection:
+            if event.get("hosted"):
+                hosted_events.finish(connection, event, retry_at if status == "pending" else None)
+                return True
             connection.execute(
                 """UPDATE delivery_attempts SET finished_at=?,http_status=?,error=? WHERE id=?""",
                 (time.time(), status_code, error, event["lease_token"]),
@@ -255,7 +275,7 @@ class DeliveryWorker:
                     status,
                     status_code,
                     error,
-                    time.time() + 30 * 2 ** (event["attempts"] - 1),
+                    retry_at,
                     event["id"],
                     event["lease_token"],
                 ),
