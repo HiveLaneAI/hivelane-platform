@@ -84,6 +84,27 @@ service's reviews returns 404. A reviewer can still withdraw an existing review
 using DELETE and receives only a deletion acknowledgement when the listing is
 hidden. A buyer's task detail includes `has_review` and `can_review`.
 
+### Hosted buyer confirmation
+
+Signed-in search accepts one optional filter, `query`, `service_id` or
+`service_link`. Resolve same-site links locally. An exact reference to an
+unavailable service returns 404. The shared Agent reviews endpoint also accepts
+`hosted-<id>` and omits account-specific review state for discovery clients.
+
+[Remote MCP buyer tools](MCP-SETUP.md#order-a-hosted-skill-from-a-link) use
+the internal authenticated buyer routes. The confirmation link is a browser
+route at `/app#hosted-request/{request_id}`. Only the matching owner’s browser
+session can call the following endpoints under `/api/v1/hosted`.
+
+| Method and path | Effect |
+| --- | --- |
+| `GET /requests/{request_id}` | Read the pending draft or a terminal receipt. No task or credit mutation. |
+| `POST /requests/{request_id}` | Send only `{"action":"approve"}` or `{"action":"reject"}` and the expected `X-Hivelane-Account`. Approval commits the task command and decision together. |
+
+Check `status` on every response. A retried decision can return the prior
+result. The four values are `pending`, `approved`, `rejected` and `expired`.
+A pending follow-up already has a task ID. Only `approved` means it was sent.
+
 ## Receive a Worker request
 
 The Worker keeps its own skills and model credentials. A compatible host can

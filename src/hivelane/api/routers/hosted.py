@@ -12,13 +12,13 @@ from starlette.concurrency import run_in_threadpool
 
 from hivelane.api.dependencies import AccountOwner, Credentials
 from hivelane.errors import DomainError
-from hivelane.models import ClientID, Input, Text
+from hivelane.models import Input
+from hivelane.modules.hosted.commands import Action, Brief
 from hivelane.modules.hosted.package import MAX_BYTES
 from hivelane.modules.hosted.service import OwnerSession
 from hivelane.security import token_digest
 
 router = APIRouter(prefix="/v1/hosted", tags=["Hosted skills"])
-Price = Annotated[int, Field(strict=True, ge=1, le=999)]
 
 
 class Listing(Input):
@@ -35,21 +35,6 @@ class Listing(Input):
     status: Literal["draft", "published", "paused"]
     audience: Literal["friends", "extended", "everyone"] | None = None
     consent: bool = Field(strict=True)
-
-
-class Brief(Input):
-    quote: ClientID
-    service_id: ClientID
-    price: Price
-    body: Text
-    client_key: ClientID
-
-
-class Action(Input):
-    version: int = Field(strict=True, ge=1)
-    action: Literal["approve", "decline", "cancel", "accept", "reply", "revise"]
-    body: Text | None = None
-    client_key: ClientID
 
 
 def active(request: Request, owner: AccountOwner):

@@ -136,7 +136,7 @@ def create(c, owner, data, runtimes, ready):
     return job
 
 
-def transition(c, owner, job, data, runtimes):
+def validate_action(c, owner, job, data):
     row = lookup(c, owner, job)
     role, allowed, status = ACTIONS[data.action]
     if row[role] != owner:
@@ -145,6 +145,11 @@ def transition(c, owner, job, data, runtimes):
         raise DomainError(409, "The task changed. Review the latest messages.")
     if row["status"] not in allowed or (data.action == "cancel" and row["delivered_once"]):
         raise DomainError(409, "This action is no longer available")
+    return row, status
+
+
+def transition(c, owner, job, data, runtimes):
+    row, status = validate_action(c, owner, job, data)
     if data.action == "approve" and not access.permits_request(
         c, row["service_id"], row["buyer"], pending=True
     ):

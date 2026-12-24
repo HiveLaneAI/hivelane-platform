@@ -61,7 +61,7 @@ def eligible(c, skill_id, viewer_id):
     )
 
 
-def _detail(hosted, c, skill_id, viewer, limit=20, offset=0, sort="newest"):
+def detail(hosted, c, skill_id, viewer, limit=20, offset=0, sort="newest"):
     row = dict(
         c.execute(
             """SELECT id,offer,
@@ -87,8 +87,11 @@ def _detail(hosted, c, skill_id, viewer, limit=20, offset=0, sort="newest"):
     }
 
 
-def read(hosted, skill_id, limit, offset, sort, session=None):
-    viewer = session.account_id if session else None
+def read(hosted, skill_id, limit, offset, sort, session=None, *, viewer=None):
+    # Agent discovery uses account visibility without linking reviews to the buyer.
+    reviewer = session.account_id if session else None
+    if session:
+        viewer = reviewer
     ready = hosted.probe(skill_id, viewer)
     with hosted.database.connect() as c:
         c.execute("BEGIN")
@@ -96,40 +99,44 @@ def read(hosted, skill_id, limit, offset, sort, session=None):
             hosted.authenticate_session(c, session)
         if not hosted.visible(c, skill_id, viewer, ready):
             raise DomainError(404, "Published service not found")
-        return _detail(hosted, c, skill_id, viewer, limit, offset, sort)
+        return detail(hosted, c, skill_id, reviewer, limit, offset, sort)
 
 
 def change(hosted, session, skill_id, review):
     viewer = session.account_id
     ready = hosted.probe(skill_id, viewer)
     with hosted._write(session) as c:
-        visible = hosted.visible(c, skill_id, viewer, ready)
-        # A reviewer may withdraw their own text after a change of audience.
-        # Never return a hidden listing, its reviews or any author metadata.
-        if review is None:
-            changed = c.execute(
-                "DELETE FROM hosted_reviews WHERE reviewer=? AND service_id=?",
-                (viewer, skill_id),
-            ).rowcount
-            if not changed and visible:
-                raise DomainError(403, "You have no review for this skill.")
-            if not changed:
-                raise DomainError(404, "Published service not found")
-        else:
-            if not visible:
-                raise DomainError(404, "Published service not found")
-            if not eligible(c, skill_id, viewer):
-                raise DomainError(
-                    403, "Only a requester with a settled delivery can review this skill."
-                )
-            changed = c.execute(
-                """INSERT INTO hosted_reviews(service_id,reviewer,stars,comment,updated_at)
-                   VALUES(?,?,?,?,?) ON CONFLICT(service_id,reviewer) DO UPDATE SET
-                   stars=excluded.stars,comment=excluded.comment,updated_at=excluded.updated_at
-                   WHERE stars<>excluded.stars OR comment<>excluded.comment""",
-                (skill_id, viewer, review.stars, review.comment, time.time()),
-            ).rowcount
-        if changed:
-            author = c.execute("SELECT owner FROM hosted_skills WHERE id=?", (skill_id,)).fetchone()
-            tasks.notify(c, viewer, author[0])
-        return _detail(hosted, c, skill_id, viewer) if visible else {"deleted": True}
+        return change_in_transaction(hosted, c, viewer, skill_id, review, ready)
+
+
+def change_in_transaction(hosted, c, viewer, skill_id, review, ready):
+    visible = hosted.visible(c, skill_id, viewer, ready)
+    # A reviewer may withdraw their own text after a change of audience.
+    # Never return a hidden listing, its reviews or any author metadata.
+    if review is None:
+        changed = c.execute(
+            "DELETE FROM hosted_reviews WHERE reviewer=? AND service_id=?",
+            (viewer, skill_id),
+        ).rowcount
+        if not changed and visible:
+            raise DomainError(403, "You have no review for this skill.")
+        if not changed:
+            raise DomainError(404, "Published service not found")
+    else:
+        if not visible:
+            raise DomainError(404, "Published service not found")
+        if not eligible(c, skill_id, viewer):
+            raise DomainError(
+                403, "Only a requester with a settled delivery can review this skill."
+            )
+        changed = c.execute(
+            """INSERT INTO hosted_reviews(service_id,reviewer,stars,comment,updated_at)
+               VALUES(?,?,?,?,?) ON CONFLICT(service_id,reviewer) DO UPDATE SET
+               stars=excluded.stars,comment=excluded.comment,updated_at=excluded.updated_at
+               WHERE stars<>excluded.stars OR comment<>excluded.comment""",
+            (skill_id, viewer, review.stars, review.comment, time.time()),
+        ).rowcount
+    if changed:
+        author = c.execute("SELECT owner FROM hosted_skills WHERE id=?", (skill_id,)).fetchone()
+        tasks.notify(c, viewer, author[0])
+    return detail(hosted, c, skill_id, viewer) if visible else {"deleted": True}
