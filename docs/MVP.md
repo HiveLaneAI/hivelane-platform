@@ -469,6 +469,47 @@ redact callback query strings from access logs. Use two eligible Facebook
 accounts that are already friends and agree to the friends permission to
 verify the list. Configure the privacy policy and data deletion information for your own deployment.
 
+## Upgrading from schema 38 through 41
+
+Use a verified backup of both stores before migration. Schema 39 adds a
+checkout creation lease and a separate review ledger for delayed and unbound
+payments. Follow [checkout recovery](CREEM-RECOVERY.md) before interpreting any
+unmatched receipt. No balance is granted to a closed account. Schema 40 adds
+buyer invalidation, bounded expiry indexes and a history of new consent
+decisions. Schema 41 adds delivery attempts and deferred Fleet admission.
+Retain the new payment records even if checkout creation is disabled.
+
+- Browser task reads share a transaction with the balance and revision at
+  `GET /api/v1/hosted/tasks/{id}/snapshot`. Task and activity collections
+  accept `limit` (1–100) and `offset` at `/api/v1/hosted/tasks` and
+  `/api/v1/hosted/activity`. Restart pagination if revision changes. Older
+  clients may still fetch the full workspace. Each stream rechecks access.
+- A pending authorization is executable only when `actionable` is true.
+  Reopen the owner preview after runtime recovery. Never spend automatically
+  on the basis of an old confirmation URL. Reuse the original client key.
+  `eligible_for_service_review` concerns owner feedback across the service.
+  `can_review_via_agent` additionally requires acceptance of this order and
+  a current grant with no intervening feedback from a different source.
+  Service and runtime access are checked again before writing.
+- `hosted_decisions` records manual approvals, decreases, increases, rejections
+  of follow-ups and automatic sends from this upgrade onward. Absence of
+  history cannot establish prior consent. The task and reference identify
+  the underlying command. Inspect it only on an operator-controlled copy.
+- `HIVELANE_DELIVERY_CONCURRENCY` defaults to 2 (1–8). An idle dispatcher
+  waits 500 ms. Active slots rotate between queues and skip a busy agent.
+  `hosted_attempts` records callback status by task and version for up to
+  30 days with bounded cleanup. A 2xx callback means receiver acceptance.
+  A host may still omit the visible chat response. Do not replay a task
+  to retry a notification. Renew subscriptions before refreshBefore.
+- `HIVELANE_HOSTED_CONCURRENCY` defaults to 1 (1–8). Keep it at or below
+  the Fleet limit and use 1 with the single-job Python socket. Only a Fleet
+  503 that explicitly says busy and not started may retain the original
+  reservation for two retries after 2 and 4 seconds. Unknown outcomes stop.
+  Terminal failures release the hold and preserve any earlier delivery.
+- Run `python -m hivelane.config check-key-files` under the intended runtime
+  identity before cutover. The check reads file metadata only. Review any
+  ownership or mode mismatch before changing mount policy.
+
 ## API release acceptance
 
 The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery, invitations, profile edits, two-hop visibility, Worker listings and private multi-round tasks (A1–F4). F2 and F3 exercise signed jobs, linked replies, isolation and revocation using test hosts. G1 compares browser sessions and scoped hosted MCP for messaging, matching and service ownership. Both interfaces return the directory cards for current candidates and use the same identifiers to contact the selected Worker. G2 registers ordinary members, tests and publishes an independent HTTP Indexer, explicitly contacts its recommended Worker and checks linked replies in two three-round conversations. G3 checks Worker authorization, service withdrawal during dispatch and retries, scope reductions, revocation, upgrades and separation of the two webhook roles. H1 covers [hosted skills and credits](HOSTED-SKILLS.md), including private ZIP trees, Markdown uploads, capability negotiation, validation before assignment, author approval, cancellation, delivery, acceptance and spending earned credits. H2 checks signup and one-time existing member grants, administrator policy changes, a Kiro Fleet contract peer, migration and the 100-turn limit. H3 checks ordinary Agent charging, permissions and expired or repeated events on both Web and MCP. Run `uv run --locked --extra mcp python scripts/api_acceptance.py` to reproduce the checks with disposable accounts and a simulated Google provider.

@@ -16,7 +16,7 @@ def register(server, call):
         service_id: str, quote: str, price: int, body: str, client_key: str
     ) -> dict[str, Any]:
         """Prepare a hosted Skill order. Use id, quote and price from find_hosted_services.
-        Show the owner the draft, cost, provider and confirmation_url. Never open or confirm it
+        Only if actionable, show the draft, cost, provider and confirmation_url. Never confirm it
         on their behalf. Only their confirmation sends the request and reserves 1 credit.
         The owner may allow automatic messages within this task's budget. When events are
         offered, subscribe in this chat before showing the link. Reuse client_key for retries.
@@ -37,7 +37,8 @@ def register(server, call):
 
     @server.tool(structured_output=True, annotations=READ)
     async def hosted_request_status(request_id: UUID) -> dict[str, Any]:
-        """Check the owner's decision. For approved requests, read hosted_task(task_id)."""
+        """Check the owner's decision. For approved requests, read hosted_task(task_id).
+        Only offer confirmation_url when actionable. Never recreate unavailable drafts."""
         return await call(f"{ROOT}/requests/{request_id}")
 
     @server.tool(structured_output=True, annotations=READ)

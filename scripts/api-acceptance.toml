@@ -2,6 +2,10 @@
 [A1]
 name = "Identity-only sign-in and cookie return"
 tests = [
+  "key_preflight::test_preflight_checks_metadata_without_reading_or_changing_key_files",
+  "key_preflight::test_metadata_mismatches_are_reported_together_without_paths_or_values",
+  "key_preflight::test_preflight_rejects_symlinks_fifos_and_directories_without_opening_them",
+  "key_preflight::test_unconfigured_mounts_are_optional_unless_explicitly_required",
   "login_concurrency::test_settlement_can_commit_and_credentials_are_rechecked_during_login",
   "login_concurrency::test_login_reserves_a_slot_before_verification_and_keeps_later_failures",
   "google_signin::test_previous_google_import_signs_into_only_the_matching_member",
@@ -108,6 +112,7 @@ tests = ["network::test_network_requires_permission_on_both_hops_and_only_lists_
 [F1]
 name = "Explicit contact reaches only the selected specialist"
 tests = [
+  "reference_bounds::test_reference_keeps_long_queries_and_tags_contract_safe",
   "platform::test_matching_clarification_constraints_contact_and_feedback",
   "platform::test_remote_matching_tracks_returned_records_during_indexing",
   "platform::test_remote_result_rejected_after_midflight_revocation_and_unknown_candidates",
@@ -117,6 +122,11 @@ tests = [
 [F2]
 name = "Two tasks, three interleaved rounds and sign-in recovery"
 tests = [
+  "shared_streams::test_tabs_share_message_reads_but_reauthorize_each_session_and_replay",
+  "shared_streams::test_task_change_signals_reach_every_tab_without_crossing_actor_scope",
+  "shared_streams::test_hosted_tabs_share_revision_reads_without_sharing_login_or_account",
+  "shared_streams::test_only_commit_marker_is_shared_across_scopes_and_closes_after_last_stream",
+  "shared_streams::test_reconnecting_after_a_timed_hold_expires_rechecks_available_credits",
   "mcp_first_setup::test_first_task_reserves_before_subscription",
   "mcp_first_setup::test_first_job_has_scoped_instructions_before_verification",
   "mcp_first_setup::test_no_event_setup_without_consent",
@@ -147,6 +157,9 @@ tests = [
 [F3]
 name = "Idempotency, bounded retries, receipts and loop prevention"
 tests = [
+  "delivery::test_run_drains_while_busy_then_sleeps",
+  "delivery::test_parallel_claim_skips_a_busy_recipient",
+  "mcp_hosted_events::test_hosted_attempt_receipts_survive_restart_without_replaying",
   "job_event_lifecycle::test_owner_can_identify_and_revoke_the_expired_job_grant",
   "job_event_lifecycle::test_capacity_cut_before_dispatch_keeps_the_oldest_admission",
   "job_event_lifecycle::test_closing_job_subscription_preserves_task_replies",
@@ -291,6 +304,16 @@ tests = [
 [H1]
 name = "Hosted skills and account credits across both sides of a task"
 tests = [
+  "hosted_reporting::test_runtime_outage_is_reversible_without_exposing_the_draft",
+  "hosted_reporting::test_task_snapshot_review_and_consent_history",
+  "hosted_reporting::test_indexed_task_and_rate_windows_and_bounded_cleanup",
+  "hosted_scale::test_private_pages_have_deterministic_order_and_constant_queries",
+  "backups::test_snapshot_contains_private_files_and_original_rows",
+  "backups::test_incomplete_database_copy_is_never_promoted_or_eligible",
+  "backups::test_missing_source_never_creates_an_empty_database",
+  "backups::test_snapshot_detects_missing_or_tampered_files",
+  "backups::test_manifest_must_exactly_match_database_objects",
+  "backups::test_immutable_verification_leaves_no_sidecars_and_refuses_unapplied_writes",
   "hosted_availability::test_runtime_loss_and_recovery_preserve_skills_tasks_and_command_receipts",
   "hosted_availability::test_pause_during_probe_rechecks_the_listing_without_holding_writer",
   "hosted_availability::test_batch_bound_and_invalid_responses_fail_closed",
@@ -322,6 +345,9 @@ tests = [
 [H2]
 name = "Signup credit, admin pricing, Kiro assignment and exactly one charge per delivery"
 tests = [
+  "hosted_admission::test_only_exact_not_started_on_turn_allows_retry",
+  "hosted_admission::test_busy_turn_is_durable_fenced_and_bounded",
+  "hosted_admission::test_hosted_slots_are_bounded",
   "turn_credits::test_registration_and_versioned_admin_policy",
   "turn_credits::test_concurrent_last_credit_snapshot_and_exact_split",
   "turn_credits::test_failed_delivery_transaction_leaves_no_posting",
