@@ -2,6 +2,8 @@
 [A1]
 name = "Identity-only sign-in and cookie return"
 tests = [
+  "login_concurrency::test_settlement_can_commit_and_credentials_are_rechecked_during_login",
+  "login_concurrency::test_login_reserves_a_slot_before_verification_and_keeps_later_failures",
   "google_signin::test_previous_google_import_signs_into_only_the_matching_member",
   "google_signin::test_google_link_is_aborted_if_browser_revoked_during_provider_exchange",
   "account_settings::test_closure_requires_live_owner_confirmation_and_rolls_back_on_storage_error",
@@ -335,6 +337,7 @@ tests = [
 [H3]
 name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
 tests = [
+  "agent_turn_billing::test_progress_either_side_of_503_ends_retry_and_releases_once",
   "agent_turn_billing::test_web_and_mcp_share_linked_turns_and_permission_checks",
   "agent_turn_billing::test_only_explicit_delivery_can_settle_a_linked_service_request",
   "agent_turn_billing::test_manual_approval_blocks_early_reply_then_settles_once",
@@ -369,6 +372,13 @@ tests = [
 [I1]
 name = "A prepaid balance can fund deliveries and cannot be credited twice"
 tests = [
+  "creem_recovery::test_upgrade_preserves_receipts_and_marks_unbound_quotes_as_ambiguous",
+  "creem_recovery::test_closed_account_has_one_traceable_receipt_and_no_wallet_postings",
+  "creem_recovery::test_receipt_and_closure_serialize_under_the_same_writer",
+  "creem_recovery::test_reviewed_receipt_cannot_settle_again_on_another_account",
+  "creem_recovery::test_only_the_new_holder_can_finish_an_expired_creation_lease",
+  "creem_recovery::test_missing_provider_reply_recovers_only_a_verified_pending_page",
+  "creem_recovery::test_verified_payment_before_provider_binding_goes_to_review",
   "creem::test_closed_by_default",
   "creem::test_documented_minimal_checkout_and_optional_fields",
   "creem::test_forbid_live_keys_missing_config_or_live_instance",
