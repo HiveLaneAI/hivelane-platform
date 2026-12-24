@@ -268,6 +268,15 @@ def test_hosted_event_revocation_wins_over_claim(buyers, case):
             else:
                 c.execute("UPDATE oauth_grants SET setup_purpose='worker'")
     assert worker.events.send_hosted(event) == 410
+    # The worker may encounter an expired lease between its periodic cleanups.
+    assert not worker.run_once()
+    with db.connect() as c:
+        assert (
+            c.execute(
+                "SELECT outcome FROM hosted_attempts WHERE id=?", (event["lease_token"],)
+            ).fetchone()[0]
+            == "expired"
+        )
     worker.next_cleanup = 0
     assert not worker.run_once() and not sink.events
     with db.connect() as c:
@@ -404,3 +413,105 @@ def test_hosted_attempt_receipts_survive_restart_without_replaying(buyers, code,
                 c.execute("UPDATE mcp_hosted_routes SET next_attempt_at=0")
     assert len(sink.events) == count and workspace(owner)["wallet"]["held"] == 1
     assert buyers[5](token, "hosted_task", task_id=job)["status"] == "requested"
+
+
+@pytest.mark.parametrize(
+    ("stage", "stop_by", "outcome"),
+    [
+        ("queued", "advance", "superseded"),
+        ("retry", "advance", "superseded"),
+        ("in_flight", "advance", "superseded"),
+        ("accepted", "advance", "accepted"),
+        ("queued", "revoke", "expired"),
+        ("retry", "revoke", "expired"),
+        ("in_flight", "revoke", "expired"),
+        ("accepted", "revoke", "accepted"),
+        ("queued", "unsubscribe", "expired"),
+        ("retry", "expire", "expired"),
+    ],
+)
+def test_retiring_queued_version_closes_one_receipt(buyers, stage, stop_by, outcome):
+    from hivelane.modules.hosted import events
+
+    owner, seller, *_, db = buyers
+    token, draft, sub = start(buyers)
+    sink = Sink()
+    worker = dispatch(buyers, sink)
+    assert "result" in rpc(owner, token, "events/subscribe", sub)
+    job = decide(owner, draft).json()["task_id"]
+    if stage == "in_flight":
+        original = worker.claim()
+        assert original["version"] == 1
+    elif stage in ("accepted", "retry"):
+        sink.status = 204 if stage == "accepted" else 503
+        assert worker.run_once()
+        # An idempotent renewal must leave the current queue or receipt intact.
+        assert "result" in rpc(owner, token, "events/subscribe", sub)
+
+    if stop_by == "advance":
+        act(seller, job, "decline").raise_for_status()
+    elif stop_by == "revoke":
+        owner.app.state.oauth.revoke_token(token)
+    elif stop_by == "unsubscribe":
+        assert "result" in rpc(owner, token, "events/unsubscribe", stop(sub))
+    else:
+        with db.connect() as c:
+            c.execute("UPDATE mcp_hosted_routes SET expires_at=1")
+            events.purge(c, 2)
+
+    def receipt():
+        with db.connect() as c:
+            (row,) = c.execute(
+                "SELECT * FROM hosted_attempts WHERE task_id=? AND version=1", (job,)
+            )
+            return dict(row)
+
+    saved = receipt()
+    assert saved["outcome"] == outcome
+    assert saved["attempt"] == (0 if stage == "queued" else 1)
+    assert saved["finished_at"] >= saved["started_at"]
+    assert saved["http_status"] == {"accepted": 204, "retry": 503}.get(stage)
+    assert saved["request_id"] == draft["request_id"]
+    assert saved["error"] == ("http_503" if stage == "retry" else None)
+    for private in [sub["delivery"]["url"], sub["delivery"]["secret"], buyers[4]["body"]]:
+        assert private not in str(saved)
+    if stage == "in_flight":
+        with db.connect() as c:
+            events.finish(c, original, None, status="accepted", code=204, error=None)
+    sink.status = 204
+    restarted = dispatch(buyers, sink)
+    assert restarted.run_once() == (stop_by == "advance")
+    assert not restarted.run_once()
+    assert saved == receipt()
+    assert len(sink.events) == int(stage in ("accepted", "retry")) + int(stop_by == "advance")
+    if stop_by == "advance":
+        with db.connect() as c:
+            assert [
+                tuple(r)
+                for r in c.execute(
+                    "SELECT version,attempt,outcome FROM hosted_attempts WHERE version>1"
+                )
+            ] == [(2, 1, "accepted")]
+
+
+def test_seller_closure_keeps_undelivered_final_version_receipt(buyers):
+    owner, seller, *_, db = buyers
+    token, draft, sub = start(buyers)
+    worker = dispatch(buyers, Sink())
+    assert "result" in rpc(owner, token, "events/subscribe", sub)
+    job = decide(owner, draft).json()["task_id"]
+    act(seller, job, "decline").raise_for_status()
+    seller.post(
+        "/api/account/delete",
+        json=dict(username="bob", current_password=test_mcp_http.PASSWORD),
+    ).raise_for_status()
+    assert not worker.run_once()
+    with db.connect() as c:
+        assert [
+            tuple(r)
+            for r in c.execute(
+                "SELECT version,attempt,outcome FROM hosted_attempts "
+                "WHERE task_id=? ORDER BY version",
+                (job,),
+            )
+        ] == [(1, 0, "superseded"), (2, 0, "expired")]

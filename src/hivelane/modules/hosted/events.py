@@ -90,11 +90,14 @@ def claim(c, now, limit):
     """Lease one coalesced notification in the delivery worker's write transaction."""
     c.execute(
         """UPDATE hosted_attempts SET finished_at=?,outcome=CASE
+            WHEN EXISTS(SELECT 1 FROM mcp_hosted_routes r
+              WHERE r.request_id=hosted_attempts.request_id
+              AND r.lease_token=hosted_attempts.id AND r.expires_at<=?) THEN 'expired'
             WHEN started_at<=? THEN 'lease_expired' ELSE 'superseded' END
            WHERE outcome='in_flight' AND (started_at<=? OR NOT EXISTS(
               SELECT 1 FROM mcp_hosted_routes r WHERE r.request_id=hosted_attempts.request_id
               AND r.lease_token=hosted_attempts.id AND r.expires_at>?))""",
-        (now, now - 60, now - 60, now),
+        (now, now, now - 60, now - 60, now),
     )
     # A crashed final attempt has no remaining retry. Do not keep it queued forever.
     c.execute(
