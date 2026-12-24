@@ -3,6 +3,7 @@
 import base64
 import hmac
 import json
+import ssl
 from dataclasses import replace
 from threading import Event
 
@@ -193,8 +194,10 @@ def test_signed_hosted_budget_roundtrip_without_polling(buyers, tmp_path, monkey
         assert rpc(owner, token, "events/subscribe", sub)["error"]["code"] == -32024
 
 
-@pytest.mark.parametrize("timing", ["during", "late"])
-def test_racing_approval_catches_up_and_retries_same_version(buyers, timing):
+@pytest.mark.parametrize(
+    ("timing", "failure"), [("during", "http"), ("late", "http"), ("late", "tls")]
+)
+def test_racing_approval_catches_up_and_retries_same_version(buyers, timing, failure):
     owner, seller, *_, db = buyers
     token, draft, sub = start(buyers)
     sink = Sink()
@@ -207,19 +210,27 @@ def test_racing_approval_catches_up_and_retries_same_version(buyers, timing):
     def callback(url, headers, body):
         if json.loads(body).get("type") == "verification" and timing == "during":
             approve()
-        return sink(url, headers, body)
+        response = sink(url, headers, body)
+        if failure == "tls" and len(sink.events) == 1:
+            raise ssl.SSLEOFError("simulated TLS disconnect")
+        return response
 
     worker = dispatch(buyers, callback)
     if timing == "late":
         task = approve()
         sub["arguments"] = {"task_id": task["id"]}
     assert "result" in rpc(owner, token, "events/subscribe", sub, modern=True)
-    sink.status = 503
+    if failure == "http":
+        sink.status = 503
     assert worker.run_once()
     first = sink.events[-1]
     assert first[2]["data"]["version"] == 3
     assert not worker.run_once()
     with db.connect() as c:
+        attempts, lease, retry = c.execute(
+            "SELECT attempts,lease_token,next_attempt_at FROM mcp_hosted_routes"
+        ).fetchone()
+        assert attempts == 1 and lease is None and retry is not None
         c.execute("UPDATE mcp_hosted_routes SET next_attempt_at=0")
     sink.status = 204
     assert worker.run_once()
