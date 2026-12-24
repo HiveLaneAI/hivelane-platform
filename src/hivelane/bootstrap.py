@@ -73,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     configuration.bot_config or configuration.data_dir / "bot-endpoints.json",
                     approved_urls=configuration.webhook_endpoints,
                     events=application.state.mcp_events,
+                    concurrency=configuration.delivery_concurrency,
                 ).run(stopped)
             )
         async with AsyncExitStack() as stack:

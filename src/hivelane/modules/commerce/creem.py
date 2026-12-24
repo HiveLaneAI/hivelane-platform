@@ -4,6 +4,7 @@ import hmac
 import http.client
 import json
 import re
+from urllib.parse import urlencode
 
 from hivelane.errors import DomainError
 
@@ -57,12 +58,16 @@ def _product(data, product, cents, mode):
     )
 
 
-def create(config, product, cents, ref, origin):
+def check_product(config, product, cents):
     # The provider uses "prod" for the store we call live.
     mode = "prod" if config.live_enabled else "test"
     item = _request(config, "GET", "/v1/products/" + product)
     if not _product(item, product, cents, mode) or item.get("status") != "active":
         raise _failure()
+
+
+def create(config, product, cents, ref, origin):
+    """Submit once after the catalog check and durable intent marker."""
     session = _request(
         config,
         "POST",
@@ -74,6 +79,24 @@ def create(config, product, cents, ref, origin):
             success_url=origin + "/api/v1/credits/top-ups/return/" + ref,
         ),
     )
+    return _pending(config, session, product, cents, ref)
+
+
+def recover(config, product, cents, ref, checkout_id):
+    """Creem accepts the provider checkout ID, not our tracking reference, for GET."""
+    if not _id(checkout_id, "ch"):
+        raise _failure()
+    session = _request(config, "GET", "/v1/checkouts?" + urlencode({"checkout_id": checkout_id}))
+    if session.get("id") != checkout_id:
+        raise _failure()
+    # A compact response is only safe when it directly answers our own POST.
+    if not {"request_id", "mode", "units"}.issubset(session):
+        raise _failure()
+    return _pending(config, session, product, cents, ref)
+
+
+def _pending(config, session, product, cents, ref):
+    mode = "prod" if config.live_enabled else "test"
     identifier = session.get("id")
     url = session.get("checkout_url")
     # The one-time guide also documents a compact response containing only

@@ -1,10 +1,14 @@
 import secrets
 import time
 from dataclasses import dataclass
+from threading import BoundedSemaphore
 
 from hivelane.db import Database
 from hivelane.errors import DomainError
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
+
+# Bound memory-intensive password checks per process independently of SQLite.
+_LOGIN_CHECKS = BoundedSemaphore(2)
 
 
 @dataclass(frozen=True)
@@ -38,42 +42,52 @@ class Auth:
         return {"access_token": token, "token_type": "bearer", "expires_at": expires, "kind": kind}
 
     def login(self, username: str, password: str) -> dict:
-        blocked = False
-        result = None
+        # Count in-flight attempts, including unknown usernames. If the process
+        # stops before verification, this reservation ages out like a failure.
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = time.time()
             connection.execute("DELETE FROM login_attempts WHERE attempted_at<?", (now - 300,))
             count = connection.execute(
-                "SELECT COUNT(*) FROM login_attempts WHERE username=?",
-                (username,),
+                "SELECT COUNT(*) FROM login_attempts WHERE username=?", (username,)
             ).fetchone()[0]
             if count >= 5:
-                blocked = True
-            else:
-                account = connection.execute(
-                    "SELECT * FROM accounts WHERE username=?",
-                    (username,),
-                ).fetchone()
-                valid = PASSWORDS.verify(
-                    password,
-                    account["password_hash"] if account else DUMMY_PASSWORD,
-                )
-                if valid and account:
-                    self.mark_password(connection, account["id"])
-                    connection.execute("DELETE FROM login_attempts WHERE username=?", (username,))
-                    result = {
-                        **self.issue(connection, account["id"], "owner"),
-                        "must_change_password": bool(account["must_change_password"]),
-                    }
-                else:
-                    connection.execute("INSERT INTO login_attempts VALUES(?,?)", (username, now))
-        # Raise after committing the failed-attempt record.
-        if blocked:
-            raise DomainError(429, "Too many login attempts. Try again in five minutes.")
-        if result is None:
+                raise DomainError(429, "Too many login attempts. Try again in five minutes.")
+            slot = connection.execute(
+                "INSERT INTO login_attempts VALUES(?,?)", (username, now)
+            ).lastrowid
+            account = connection.execute(
+                "SELECT id,password_hash FROM accounts WHERE username=?", (username,)
+            ).fetchone()
+
+        with _LOGIN_CHECKS:
+            valid = PASSWORDS.verify(
+                password, account["password_hash"] if account else DUMMY_PASSWORD
+            )
+        if not valid or account is None:
             raise DomainError(401, "Incorrect username or password")
-        return result
+
+        with self.database.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            # A rename, closure or password change may have won the race.
+            current = connection.execute(
+                """SELECT must_change_password FROM accounts
+                   WHERE id=? AND username=? AND password_hash=?""",
+                (account["id"], username, account["password_hash"]),
+            ).fetchone()
+            if current is None:
+                raise DomainError(401, "Incorrect username or password")
+            self.mark_password(connection, account["id"])
+            # Preserve failures admitted after this login, even when an earlier
+            # successful login has already cleared rows and SQLite reused rowids.
+            connection.execute(
+                "DELETE FROM login_attempts WHERE username=? AND rowid<=? AND attempted_at<=?",
+                (username, slot, now),
+            )
+            return {
+                **self.issue(connection, account["id"], "owner"),
+                "must_change_password": bool(current["must_change_password"]),
+            }
 
     def authenticate(self, token: str) -> Principal:
         with self.database.connect() as connection:

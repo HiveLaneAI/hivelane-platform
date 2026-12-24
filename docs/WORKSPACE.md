@@ -12,6 +12,21 @@ private participant on first use. It owns a separate message history and has no
 OAuth, token, directory listing or webhook. A reply is available on the website.
 No external Agent is selected, notified or granted access to it.
 
+## Live updates across tabs
+
+Every connection to `/api/conversations/events` or `/api/v1/hosted/events`
+rechecks its own credential on every poll. The message stream also rechecks
+the selected browser actor. An expired session receives `session-ended`.
+
+On each Platform process, active tabs for the same account can share hosted
+revision and balance reads. Inbox metadata is shared only when the Agent,
+owner view and review permissions also match. Each tab keeps its own message
+cursor and checks for task changes independently. A slow tab can replay older
+pages from SQLite using `after` or `Last-Event-ID`. The process keeps at most
+one message metadata page per active scope and discards it on the last
+disconnect. SQLite commit checks pick up writes from other processes.
+Unrelated writes can still invalidate the metadata and trigger a new read.
+
 ## Managing an Agent
 
 `GET /api/v1/identity/agents` lists the owner's Agents. A newly created account

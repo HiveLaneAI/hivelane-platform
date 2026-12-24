@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
-from hivelane.modules.commerce import subscriptions, turns
+from hivelane.modules.commerce import subscriptions, topups, turns
 from hivelane.modules.identity.service import Auth
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
 
@@ -244,6 +244,7 @@ class OwnerSettings:
                     409, "Transfer administrative or operator responsibilities first."
                 )
             subscriptions.check_closure(c, self.id, self.billing_environment)
+            topups.check_closure(c, self.id)
             turns.expire(c)
             if c.execute(
                 """WITH owned AS (SELECT id FROM agents WHERE account_id=:id)

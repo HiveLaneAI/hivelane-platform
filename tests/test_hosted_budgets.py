@@ -202,6 +202,12 @@ def test_budget_auto_retry_and_stale_concurrent_message(buyers):
         == 3
     )
     with db.connect() as c:
+        history = c.execute(
+            "SELECT budget_revision,ceiling FROM hosted_decisions "
+            "WHERE source='budget' AND task_id=? ORDER BY id",
+            (job,),
+        )
+        assert [tuple(r) for r in history] == [(2, 2), (3, 5)]
         assert (
             c.execute("SELECT count(*) FROM credit_turns WHERE state='settled'").fetchone()[0] == 2
         )

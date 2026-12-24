@@ -124,19 +124,20 @@ class Messaging:
             if event["worker_failed_at"] is not None and report.reason != event["failure_code"]:
                 raise DomainError(409, "This Worker turn has already failed")
             now = time.time()
-            c.execute(
+            updated = c.execute(
                 """UPDATE deliveries SET worker_started_at=COALESCE(worker_started_at,?),
                    worker_failed_at=COALESCE(worker_failed_at,?),failure_code=?,
                    status=CASE WHEN status='pending' THEN 'failed' ELSE status END
-                   WHERE id=?""",
+                   WHERE id=? RETURNING status""",
                 (
                     None if failed else now,
                     now if failed else None,
                     report.reason,
                     report.request_id,
                 ),
-            )
-            if failed:
+            ).fetchone()
+            # A start after a retryable transport failure also ends the retry.
+            if failed or updated["status"] in ("failed", "expired"):
                 turns.release(c, f"agent:{event['message_id']}")
             return {"request_id": report.request_id, "execution_status": report.status}
 
@@ -216,32 +217,42 @@ class Messaging:
         return self.repository.conversations(*args)
 
     @contextmanager
-    def watch_events(self, agent_id, owner_id=None, owner_review=False):
-        """Read only the caller's changes after commits, including writes by other processes."""
-        with self.database.observe_commits() as version:
-            # Sample before reading so a concurrent write will trigger another poll.
-            seen = version()
-            tasks = self.repository.task_snapshot(agent_id, owner_id, owner_review)
-            caught_up = self.latest_message_id(agent_id, owner_review)
+    def watch_events(self, agent_id, owner_id=None, owner_review=False, *, account_id=None):
+        """Share metadata reads but retain each tab's cursor and task comparison."""
+        scope = ("inbox", account_id, agent_id, owner_id, owner_review)
+
+        def task_snapshot(values):
+            if "tasks" not in values:
+                values["tasks"] = self.repository.task_snapshot(agent_id, owner_id, owner_review)
+            return values["tasks"]
+
+        with self.database.shared_reads(scope) as reader:
+            with reader.sample() as values:
+                tasks = task_snapshot(values)
+                if "latest" not in values:
+                    values["latest"] = self.latest_message_id(agent_id, owner_review)
+                latest = values["latest"]
 
             def poll(after):
-                nonlocal seen, tasks, caught_up
-                current = version()
-                if current == seen and after == caught_up:
-                    return [], False
-                rows = self.updates(agent_id, after, EVENT_PAGE_SIZE, owner_review)
-                # A full page can still have unread messages even without a new commit.
-                caught_up = rows[-1]["id"] if rows else after
-                if len(rows) == EVENT_PAGE_SIZE:
-                    caught_up = None
-                if current == seen:
-                    return rows, False
-                seen = current
-                previous = tasks
-                tasks = self.repository.task_snapshot(agent_id, owner_id, owner_review)
-                return rows, tasks != previous
+                nonlocal tasks
+                with reader.sample() as values:
+                    current = task_snapshot(values)
+                    if values.get("latest") == after:
+                        rows = []
+                    elif values.get("after") == after:
+                        rows = values["page"]
+                    else:
+                        # Keep just one metadata page. A lagging cursor can always
+                        # read its own page from durable storage, even without a write.
+                        rows = self.updates(agent_id, after, EVENT_PAGE_SIZE, owner_review)
+                        values.update(after=after, page=rows)
+                        if rows and len(rows) < EVENT_PAGE_SIZE:
+                            values["latest"] = rows[-1]["id"]
+                    changed = current != tasks
+                    tasks = current
+                    return rows, changed
 
-            yield caught_up, poll
+            yield latest, poll
 
     def message_page(self, *args):
         return self.repository.message_page(*args)

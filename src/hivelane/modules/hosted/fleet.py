@@ -10,6 +10,10 @@ from hivelane.errors import DomainError
 from hivelane.modules.hosted.package import is_script
 
 
+class Busy(Exception):
+    """The assigned Fleet explicitly refused admission before starting a turn."""
+
+
 def _call(settings, operation, data, timeout):
     if not settings.hosted_fleet_url:
         raise ValueError("Fleet is not configured")
@@ -28,6 +32,10 @@ def _call(settings, operation, data, timeout):
         )
         response = conn.getresponse()
         raw = response.read(65537)
+        if operation == "turn" and response.status == 503 and len(raw) <= 65536:
+            reason = json.loads(raw)
+            if reason == {"error": "busy", "started": False} and reason["started"] is False:
+                raise Busy()
         if response.status != 200 or len(raw) > 65536:
             raise ValueError("Fleet operation failed")
         result = json.loads(raw)

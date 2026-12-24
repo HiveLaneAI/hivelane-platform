@@ -23,7 +23,9 @@ async def inbox_events(
     messaging = request.app.state.messaging
     auth = request.app.state.auth
     review = principal.kind == "owner"
-    watch = messaging.watch_events(principal.agent_id, owner_id, review)
+    watch = messaging.watch_events(
+        principal.agent_id, owner_id, review, account_id=principal.account_id
+    )
     async with contextmanager_in_threadpool(watch) as (latest, poll):
         cursor = latest if after is None else min(after, latest)
         yield "retry: 2000\n" + event(
