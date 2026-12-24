@@ -169,7 +169,10 @@ def prepare(hosted, buyer, job, data, *, use_budget=False):
             service, action = row["service_id"], data.action
         identifier = str(uuid4())
         budget = budgets.view(hosted, c, buyer.account_id, job) if job else None
-        dispatch = use_budget and budget is not None and budget["paused_reason"] is None
+        configured = tasks.configured(hosted.runtimes, row)
+        dispatch = (
+            configured and use_budget and budget is not None and budget["paused_reason"] is None
+        )
         if dispatch:
             # Grant, task version, consent, remaining budget, wallet, hold and
             # idempotent result all belong to this one writer transaction.
@@ -187,6 +190,9 @@ def prepare(hosted, buyer, job, data, *, use_budget=False):
                     "SELECT username FROM accounts WHERE id=?", (seller,)
                 ).fetchone()[0],
             }
+            if not configured:
+                # Unavailable assignments require a fresh owner preview after recovery.
+                payload["await_worker"] = row["worker_id"]
             sealed = hosted.cipher.encrypt(json.dumps(payload).encode())
         draft = c.execute(
             """INSERT INTO hosted_requests
@@ -240,6 +246,8 @@ def open_draft(hosted, row):
         payload = json.loads(hosted.cipher.decrypt(row["sealed"])) if hosted.cipher else {}
     except (InvalidToken, ValueError):
         payload = {}
+    if "await_worker" in payload and row["task_id"] and payload["await_worker"] == row["worker_id"]:
+        payload["runtime"] = runtime(hosted, row)
     if payload.get("id") != row["id"] or payload.get("runtime") != runtime(hosted, row):
         raise DomainError(409, "Request unavailable. Prepare a new request.")
     return payload
@@ -276,6 +284,14 @@ def preview(hosted, session, identifier):
         if row["status"] == "pending":
             try:
                 checked_command(hosted, c, owner, row)
+                draft = open_draft(hosted, row)
+                if "await_worker" in draft:
+                    del draft["await_worker"]
+                    sealed = hosted.cipher.encrypt(json.dumps(draft).encode())
+                    c.execute(
+                        "UPDATE hosted_requests SET sealed=? WHERE id=?", (sealed, identifier)
+                    )
+                    row = owner_row(c, owner, identifier)
             except DomainError as exc:
                 if exc.status_code == 503:
                     raise
@@ -384,6 +400,8 @@ def decide(hosted, session, identifier, decision, budget=None):
         task = row["task_id"]
         if decision == "approve":
             data = checked_command(hosted, c, owner, row)
+            if "await_worker" in open_draft(hosted, row):
+                raise DomainError(409, "Review the restored runtime before approving.")
             if task and budget:
                 budgets.change(hosted, c, owner, task, budget)
             # The owner's Web receipt namespace is never supplied by the Agent.
