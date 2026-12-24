@@ -13,6 +13,7 @@ from test_creem import sandbox as sandbox
 from test_creem_refunds import _accounts
 
 from hivelane.db import Database
+from hivelane.errors import DomainError
 from hivelane.infrastructure import migrations
 from hivelane.modules.commerce import creem, topups, turns
 
@@ -232,6 +233,9 @@ def test_only_the_new_holder_can_finish_an_expired_creation_lease(sandbox, monke
             assert client.post(PAY, json=DATA).status_code == 409
             advance(monkeypatch, 61)
             assert client.post(PAY, json=DATA | {"pack_id": "plus"}).status_code == 409
+            if stall == "POST":
+                assert client.post(PAY, json=DATA).status_code == 409
+                topups.recover_pending(db, client.app.state.settings.creem, ref, "ch_2")
             recovered = client.post(PAY, json=DATA)
             recovered.raise_for_status()
         finally:
@@ -240,7 +244,7 @@ def test_only_the_new_holder_can_finish_an_expired_creation_lease(sandbox, monke
     assert client.post(PAY, json=DATA).json() == recovered.json()
     assert [body["request_id"] for method, _, body in calls if method == "POST"] == [ref]
     if stall == "POST":
-        assert calls[-1] == ("GET", "/v1/checkouts?request_id=" + ref, {})
+        assert calls[-1] == ("GET", "/v1/checkouts?checkout_id=ch_2", {})
     with db.connect() as c:
         assert not c.execute("SELECT * FROM creem_creation").fetchone()
         assert (
@@ -272,9 +276,14 @@ def test_missing_provider_reply_recovers_only_a_verified_pending_page(sandbox, m
     db.initialize()
     advance(monkeypatch, 61)
     options["lookup_status"] = 404
-    assert client.post(PAY, json=DATA).status_code == 502
+    ref = calls[1][2]["request_id"]
+    config = client.app.state.settings.creem
+    assert client.post(PAY, json=DATA).status_code == 409 and len(calls) == 2
+    with pytest.raises(DomainError):
+        topups.recover_pending(db, config, ref, "ch_2")
     options["lookup_status"] = 200
     for invalid in (
+        dict(id="ch_another"),
         dict(request_id=None),
         dict(request_id="another"),
         dict(mode="prod"),
@@ -284,8 +293,12 @@ def test_missing_provider_reply_recovers_only_a_verified_pending_page(sandbox, m
         dict(checkout_url="https://invalid.example/ch_2"),
     ):
         options["lookup"] = invalid
-        assert client.post(PAY, json=DATA).status_code in (409, 502)
+        with pytest.raises(DomainError):
+            topups.recover_pending(db, config, ref, "ch_2")
     options["lookup"] = {}
+    topups.recover_pending(db, config, ref, "ch_2")
+    with pytest.raises(DomainError):
+        topups.recover_pending(db, config, ref, "ch_2")
     assert client.post(PAY, json=DATA).json() == {"checkout_url": "https://checkout.creem.io/ch_2"}
     assert len([op for op, _, _ in calls if op == "POST"]) == 1
 

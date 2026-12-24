@@ -82,9 +82,13 @@ def create(config, product, cents, ref, origin):
     return _pending(config, session, product, cents, ref)
 
 
-def recover(config, product, cents, ref):
-    """Resolve an ambiguous POST by reference. Never infer absence or issue a replacement."""
-    session = _request(config, "GET", "/v1/checkouts?" + urlencode({"request_id": ref}))
+def recover(config, product, cents, ref, checkout_id):
+    """Creem accepts the provider checkout ID, not our tracking reference, for GET."""
+    if not _id(checkout_id, "ch"):
+        raise _failure()
+    session = _request(config, "GET", "/v1/checkouts?" + urlencode({"checkout_id": checkout_id}))
+    if session.get("id") != checkout_id:
+        raise _failure()
     # A compact response is only safe when it directly answers our own POST.
     if not {"request_id", "mode", "units"}.issubset(session):
         raise _failure()

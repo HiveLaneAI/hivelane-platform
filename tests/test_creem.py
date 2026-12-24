@@ -13,7 +13,7 @@ import pytest
 from test_account_settings import sign_in
 
 from hivelane.config import Creem
-from hivelane.modules.commerce import turns
+from hivelane.modules.commerce import topups, turns
 
 ROOT = "/api/v1/credits/top-ups"
 PAY = ROOT + "/checkout"
@@ -112,12 +112,12 @@ def sandbox(pilot, monkeypatch):
             calls.append((method, path, json.loads(body) if body else {}))
             response = wire.getresponse.return_value
             response.status = 200
-            if method == "GET" and path.startswith("/v1/checkouts?request_id="):
-                ref = path.removeprefix("/v1/checkouts?request_id=")
+            if method == "GET" and path.startswith("/v1/checkouts?checkout_id="):
+                checkout_id = path.removeprefix("/v1/checkouts?checkout_id=")
                 pending = [
                     (n, payload)
                     for n, (op, _, payload) in enumerate(calls, 1)
-                    if op == "POST" and payload["request_id"] == ref
+                    if op == "POST" and f"ch_{n}" == checkout_id
                 ]
                 assert len(pending) == 1
                 n, payload = pending[0]
@@ -125,7 +125,7 @@ def sandbox(pilot, monkeypatch):
                 data = dict(
                     id=f"ch_{n}",
                     product=payload["product_id"],
-                    request_id=ref,
+                    request_id=payload["request_id"],
                     status="pending",
                     mode="prod" if options.get("live") else "test",
                     units=1,
@@ -578,6 +578,10 @@ def test_paused_still_reconciles_out_of_order_and_partial(sandbox):
     options["checkout"] = dict(checkout_url="https://www.creem.io/test/checkout/ch_2")
     assert client.post(PAY, json=data).status_code == 502
     options["checkout"] = {}
+    assert client.post(PAY, json=data).status_code == 409
+    topups.recover_pending(
+        sandbox[1], client.app.state.settings.creem, calls[1][2]["request_id"], "ch_2"
+    )
     client.post(PAY, json=data).raise_for_status()
     event = live_order(calls)
     client.app.state.settings = replace(

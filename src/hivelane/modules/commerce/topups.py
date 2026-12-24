@@ -107,13 +107,14 @@ def checkout(owner, settings, pack_id, request_id, environment):
         if not lease:
             raise DomainError(409, "Checkout is being prepared. Retry with the same request ID.")
 
-    try:
         if lease["needs_lookup"]:
-            identifier, url = creem.recover(config, product, price, ref)
-        else:
-            creem.check_product(config, product, price)
-            _mark_submission(owner, ref, token)
-            identifier, url = creem.create(config, product, price, ref, settings.site_origin)
+            # Roll the claim back. Only an independently verified provider ID can resume.
+            raise DomainError(409, "Checkout needs reconciliation. Do not start a second payment.")
+
+    try:
+        creem.check_product(config, product, price)
+        _mark_submission(owner, ref, token)
+        identifier, url = creem.create(config, product, price, ref, settings.site_origin)
         _bind(owner, ref, token, identifier, url)
     except (DomainError, sqlite3.IntegrityError) as err:
         # Preserve ambiguous submissions. Never clear another creator's lease.
@@ -127,6 +128,51 @@ def checkout(owner, settings, pack_id, request_id, environment):
             raise DomainError(409, "Conflicting checkout reference.") from None
         raise
     return {"checkout_url": url}
+
+
+def recover_pending(database, config, ref, checkout_id):
+    """Operator-only recovery of an unresolved submission. No write lock across provider I/O."""
+
+    def eligible(c):
+        q = c.execute(
+            """SELECT q.account_id, q.pack,q.product,q.price_cents,q.credits,q.created_at
+               FROM creem_checkouts q JOIN creem_creation l ON q.id=l.checkout_ref
+               JOIN accounts a ON q.account_id=a.id
+               WHERE q.id=? AND q.mode=? AND q.checkout_id IS NULL AND q.paid_at IS NULL
+                 AND l.needs_lookup=1 AND l.lease_until<=? AND a.username NOT GLOB '~closed_*'
+                 AND NOT EXISTS (SELECT 1 FROM creem_payment_review WHERE checkout_ref=q.id)""",
+            (ref, config.environment, time.time()),
+        ).fetchone()
+        if (
+            not q
+            or not config.enabled
+            or q["created_at"] + CHECKOUT_WINDOW <= time.time()
+            or PACKS.get(q["pack"]) != (q["price_cents"], q["credits"])
+            or getattr(config, q["pack"]) != q["product"]
+        ):
+            raise _lost_lease()
+        return q
+
+    with database.connect() as c:
+        quote = eligible(c)
+    identifier, url = creem.recover(
+        config, quote["product"], quote["price_cents"], ref, checkout_id
+    )
+    try:
+        with database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if eligible(c) != quote:
+                raise _lost_lease()
+            if not c.execute(
+                "UPDATE creem_checkouts SET checkout_id=?,checkout_url=? "
+                "WHERE id=? AND checkout_id IS NULL",
+                (identifier, url, ref),
+            ).rowcount:
+                raise _lost_lease()
+            if not c.execute("DELETE FROM creem_creation WHERE checkout_ref=?", (ref,)).rowcount:
+                raise _lost_lease()
+    except sqlite3.IntegrityError:
+        raise DomainError(409, "Conflicting checkout reference.") from None
 
 
 def _lost_lease():

@@ -53,12 +53,20 @@ claims the same reference, then uses the persisted submission state.
   look up the original reference. This includes a crash between that write and
   the network call. Upgrades conservatively apply the same rule to unbound
   quotes from older versions.
-- Recovery attempts only `GET /v1/checkouts?request_id=<server-reference>`.
-  The response must contain a pending checkout with the exact reference, mode,
-  product, quantity and an allowed payment URL. Verify this lookup and response
-  shape for the provider environment before enabling sales. Unsupported lookup,
-  ambiguous results or a missing page leave the request unresolved. A 502
-  never establishes that a second submission is safe.
+- A browser retry receives 409 while the submission is ambiguous. Keep its
+  original request key. Once the creation lease expires, an operator may find
+  the original checkout in the provider dashboard and verify the checkout ID.
+  [Creem checkout retrieval](https://docs.creem.io/api-reference/endpoint/get-checkout)
+  requires the provider checkout ID. The local tracking reference alone cannot fetch it.
+  Without the checkout ID, leave the order unresolved. Never repeat the POST.
+- For a pending page within the local 30-minute window, run
+  `python -m hivelane.modules.commerce.recover_checkout --database /path/to/hivelane.sqlite3`
+  with the intended store configuration. Enter the reference and checkout ID at
+  the private prompts. The tool only sends a GET to the provider. It verifies the
+  ID, reference, mode, product, units and payment URL and conditionally binds
+  the original page under a new transaction. This does not apply a payment.
+  The owner can resume with the original request key. If the timing, store,
+  account, receipt or page changed, reconcile the order manually.
 - A stale holder cannot publish its URL or clear another holder's reservation.
   A verified payment that arrives before binding goes to operator review.
 
