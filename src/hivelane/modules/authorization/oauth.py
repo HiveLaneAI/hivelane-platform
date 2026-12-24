@@ -303,6 +303,18 @@ class OAuthStore:
             raise DomainError(401, "This connection has expired or was revoked")
         return row
 
+    @staticmethod
+    def has_usable_token(c, grant_id, scopes):
+        """A connection needs one usable credential with all requested scopes."""
+        rows = c.execute(
+            """SELECT scopes FROM oauth_tokens
+               WHERE grant_id=? AND expires_at>? AND consumed_at IS NULL
+                 AND kind IN ('access','refresh')""",
+            (grant_id, time.time()),
+        )
+        required = set(scopes)
+        return any(required.issubset(json.loads(r[0])) for r in rows)
+
     def code(self, code, client_id):
         with self.database.connect() as c:
             row = c.execute(

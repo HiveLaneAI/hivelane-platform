@@ -489,7 +489,10 @@ Retain the new payment records even if checkout creation is disabled.
   on the basis of an old confirmation URL. Reuse the original client key.
   `eligible_for_service_review` concerns owner feedback across the service.
   `can_review_via_agent` additionally requires acceptance of this order and
-  a current grant with no intervening feedback from a different source.
+  the original grant with a usable access or unspent refresh token that
+  still carries both discovery and messaging scopes. Intervening feedback
+  from another source must be managed on the Web. Fleet preflight cannot
+  replace the owner opening a restored quote.
   Service and runtime access are checked again before writing.
 - `hosted_decisions` records manual approvals, decreases, increases, rejections
   of follow-ups and automatic sends from this upgrade onward. Absence of

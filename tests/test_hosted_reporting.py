@@ -166,6 +166,45 @@ def test_task_snapshot_review_and_consent_history(buyers):
         assert [tuple(r) for r in rows] == [("owner", 1), ("automatic", 1)]
 
 
+def test_agent_review_requires_a_live_original_connection(buyers):
+    owner, seller, _, token, _, call, connect, db = buyers
+    job = authorize(buyers)
+    act(seller, job, "approve").raise_for_status()
+    question = until(owner, job, "needs_input")
+    call(token, "prepare_hosted_message", **follow(question, "answer"))
+    until(owner, job, "delivered")
+    act(owner, job, "accept").raise_for_status()
+    path = ROOT + "/tasks/" + job
+    assert owner.get(path).json()["can_review_via_agent"]
+    # A separate, fully authorised client cannot take over this task.
+    call(connect(purpose="requester"), "identity")
+    with db.connect() as c:
+        grant = c.execute(
+            "SELECT grant_id FROM hosted_requests WHERE task_id=? AND action='request'", (job,)
+        ).fetchone()[0]
+        c.execute(
+            "UPDATE oauth_tokens SET expires_at=0 WHERE grant_id=? AND kind='access'", (grant,)
+        )
+    # Refresh is still possible on the original grant.
+    assert owner.get(path).json()["can_review_via_agent"]
+    full = '["hivelane:discover","hivelane:messages"]'
+    for scopes, used, expires in (
+        ('["hivelane:discover"]', None, 1e12),
+        (full, 1, 1e12),
+        (full, None, 0),
+    ):
+        with db.connect() as c:
+            c.execute(
+                "UPDATE oauth_tokens SET scopes=?,consumed_at=?,expires_at=?"
+                " WHERE grant_id=? AND kind='refresh'",
+                (scopes, used, expires, grant),
+            )
+        task = owner.get(path).json()
+        assert task["eligible_for_service_review"]
+        assert not task["can_review_via_agent"]
+        assert task["agent_review_blocked_by"] == "connection_unavailable"
+
+
 def test_indexed_task_and_rate_windows_and_bounded_cleanup(tmp_path):
     from hivelane.db import Database
     from hivelane.infrastructure.rate_limits import rate_limit

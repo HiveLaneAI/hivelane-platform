@@ -465,6 +465,8 @@ def agent_review_block(c, owner, task):
         connection(c, Buyer(owner, row["agent_id"], row["grant_id"]))
     except DomainError:
         return "connection_unavailable"
+    if not OAuthStore.has_usable_token(c, row["grant_id"], SCOPES):
+        return "connection_unavailable"
     if row["reviewed_at"] != row["updated_at"]:
         return "manage_review_in_web"
     return None

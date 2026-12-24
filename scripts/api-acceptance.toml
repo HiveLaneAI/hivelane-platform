@@ -308,6 +308,7 @@ name = "Hosted skills and account credits across both sides of a task"
 tests = [
   "hosted_reporting::test_runtime_outage_is_reversible_without_exposing_the_draft",
   "hosted_reporting::test_task_snapshot_review_and_consent_history",
+  "hosted_reporting::test_agent_review_requires_a_live_original_connection",
   "hosted_reporting::test_indexed_task_and_rate_windows_and_bounded_cleanup",
   "hosted_scale::test_private_pages_have_deterministic_order_and_constant_queries",
   "backups::test_snapshot_contains_private_files_and_original_rows",
