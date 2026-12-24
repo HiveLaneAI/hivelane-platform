@@ -94,6 +94,9 @@ def start_job(client, people, key="test-request"):
 
 
 def drop_hosted_order_extensions(c):
+    c.execute("DROP TRIGGER notify_revoked_buyer")
+    c.execute("DROP TABLE hosted_decisions")
+    c.execute("DROP INDEX oauth_limit_expiry")
     for trigger in (
         "revoke_hosted_route",
         "retire_hosted_route",

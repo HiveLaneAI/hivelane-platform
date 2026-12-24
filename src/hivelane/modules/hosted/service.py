@@ -288,8 +288,22 @@ class Hosted:
             c.execute("BEGIN")
             return self.task_detail(c, owner, job)
 
+    def snapshot(self, owner, job):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            return dict(
+                task=self.task_detail(c, owner, job),
+                account_id=owner,
+                revision=revision(c, owner),
+                enabled=self.enabled,
+                wallet={"available": turns.summary(c, owner)["available"]},
+            )
+
     def task_detail(self, c, owner, job):
-        task = tasks.detail(c, owner, job)
+        return self.project(c, owner, tasks.detail(c, owner, job))
+
+    def project(self, c, owner, task):
+        job = task["id"]
         if task["side"] == "buy":
             requests.task_links(self, c, owner, task)
             if budget := budgets.view(self, c, owner, job):
@@ -306,6 +320,10 @@ class Hosted:
                 and bool(access.permits_request(c, skill, owner))
                 and reviews.eligible(c, skill, owner)
             )
+            task["eligible_for_service_review"] = task["can_review"]
+            reason = requests.agent_review_block(self, c, owner, task)
+            task["can_review_via_agent"] = reason is None
+            task["agent_review_blocked_by"] = reason
         return task
 
     def command(self, session: OwnerSession, job, data):
@@ -323,6 +341,7 @@ class Hosted:
         # Revalidate session, quote, publication and exact assignment under the write lock.
         with self._write(session) as c:
             result = tasks.command(c, owner, job, data, self.runtimes, ready=ready)
+            result = self.project(c, owner, result)
         self.wake_if_accepted(result)
         return result
 

@@ -11,7 +11,11 @@ def rate_limit(database, key, limit, seconds):
     exceeded = False
     with database.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        c.execute("DELETE FROM oauth_limits WHERE window<?", (now - 86400,))
+        c.execute(
+            """DELETE FROM oauth_limits WHERE rowid IN
+               (SELECT rowid FROM oauth_limits WHERE window<? ORDER BY window LIMIT 128)""",
+            (now - 86400,),
+        )
         c.execute(
             "INSERT INTO oauth_limits VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET "
             "window=excluded.window,count=CASE WHEN window=excluded.window "

@@ -59,7 +59,10 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
         (root["request_id"], time.time()),
     ).fetchone()
     if active:
-        setup = "Keep the existing subscription. Do not subscribe again. "
+        setup = (
+            "Keep the existing subscription. Renew before refreshBefore with events/subscribe "
+            "on the same key and destination. Do not create a second subscription. "
+        )
     elif request_id == root["request_id"] and not task_id:
         setup = (
             "Subscribe once in this chat with events/subscribe using this name and arguments "

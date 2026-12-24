@@ -97,6 +97,8 @@ def test_hosted_event_consent_and_task_boundaries(buyers):
     assert not sink.challenges
     key = rpc(owner, token, "events/subscribe", sub)["result"]["id"]
     assert rpc(owner, token, "events/subscribe", sub)["result"]["id"] == key
+    state = call(token, "hosted_request_status", request_id=draft["request_id"])
+    assert "refreshBefore" in state["events"]["instructions"]
     assert not worker.run_once()
     job = decide(owner, draft).json()["task_id"]
     alias = {**sub, "arguments": {"task_id": job}}

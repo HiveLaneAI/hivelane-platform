@@ -85,6 +85,12 @@ def order(request: Request, owner: Writer, data: Brief):
     return request.app.state.hosted.command(owner, None, data)
 
 
+@router.get("/tasks/{identifier}/snapshot")
+def snapshot(request: Request, response: Response, owner: Owner, identifier: str):
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.hosted.snapshot(owner, identifier)
+
+
 @router.get("/tasks/{identifier}")
 def detail(request: Request, owner: Owner, identifier: str):
     return request.app.state.hosted.detail(owner, identifier)

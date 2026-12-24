@@ -11,7 +11,7 @@ from cryptography.fernet import InvalidToken
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.authorization.oauth import OAuthStore
-from hivelane.modules.hosted import budgets, events, reviews, tasks
+from hivelane.modules.hosted import access, budgets, events, reviews, tasks
 from hivelane.modules.hosted.commands import Brief, Message
 from hivelane.security import token_digest
 
@@ -97,13 +97,22 @@ def buyer_receipt(hosted, c, buyer, row):
     result = receipt(hosted, row)
     if result["status"] in ("pending", "approved"):
         result.update(events.guidance(hosted, c, buyer, request_id=row["id"]))
-    if job := row["task_id"]:
+    job = row["task_id"]
+    if job:
         result["task_url"] = app_link(hosted, "jobs/" + job)
+    result["actionable"] = False
+    if result["status"] == "pending":
+        reason = unavailable(hosted, c, buyer.account_id, row["id"])
+        if reason:
+            result.pop("confirmation_url", None)
+            result["unavailable_reason"] = reason
+            result["next_step"] = "No confirmation is available. Do not retry to spend. " + (
+                "Read hosted_task." if job else "Check the listing in Hivelane."
+            )
+            return result
+        result["actionable"] = True
+    if job:
         if result["status"] == "pending":
-            if not actionable(hosted, c, buyer.account_id, row["id"]):
-                del result["confirmation_url"]
-                result["next_step"] = "This draft is no longer actionable. Read hosted_task."
-                return result
             if budget := budgets.view(hosted, c, buyer.account_id, job):
                 result["budget"] = budget
                 if budget["paused_reason"]:
@@ -197,6 +206,8 @@ def prepare(hosted, buyer, job, data, *, use_budget=False):
                 time.time() + LIFETIME,
             ),
         ).fetchone()
+        if dispatch:
+            record(c, job, "automatic", identifier, row["price"])
         if job and not dispatch:
             # Invalidate the owner's open Web view without triggering another MCP run.
             tasks.notify(c, buyer.account_id)
@@ -265,7 +276,9 @@ def preview(hosted, session, identifier):
         if row["status"] == "pending":
             try:
                 checked_command(hosted, c, owner, row)
-            except DomainError:
+            except DomainError as exc:
+                if exc.status_code == 503:
+                    raise
                 # A stale quote, identity or version can never be approved.
                 c.execute(
                     "UPDATE hosted_requests SET status='rejected',sealed=NULL WHERE id=?",
@@ -280,6 +293,8 @@ def preview(hosted, session, identifier):
 def checked_command(hosted, c, owner, row):
     buyer = Buyer(owner, row["agent_id"], row["grant_id"])
     connection(c, buyer)
+    if not hosted.enabled or not tasks.configured(hosted.runtimes, row):
+        raise DomainError(503, "The original runtime is unavailable. Try again later.")
     draft = open_draft(hosted, row)
     if draft["seller_name"] != row["current_seller"]:
         raise DomainError(409, "Seller changed. Prepare a new request.")
@@ -293,16 +308,16 @@ def checked_command(hosted, c, owner, row):
     return data
 
 
-def actionable(hosted, c, owner, identifier):
+def unavailable(hosted, c, owner, identifier):
     """Apply the same checks as the confirmation screen without changing a stale draft."""
     try:
         row = owner_row(c, owner, identifier)
         if row["status"] != "pending" or row["expires_at"] <= time.time():
-            return False
+            return "stale"
         checked_command(hosted, c, owner, row)
-    except DomainError:
-        return False
-    return True
+    except DomainError as exc:
+        return "runtime_unavailable" if exc.status_code == 503 else "stale"
+    return None
 
 
 def task_links(hosted, c, owner, task):
@@ -327,16 +342,29 @@ def task_links(hosted, c, owner, task):
             confirmation_url=app_link(hosted, "hosted-request/" + row["id"]),
         )
         for row in rows
-        if actionable(hosted, c, owner, row["id"])
+        if not unavailable(hosted, c, owner, row["id"])
     ]
     if pending:
         task["pending_reviews"] = pending
+
+
+def record(c, job, source, request_id=None, price=0):
+    """Only persist decision metadata. A replay returns before this point."""
+    c.execute(
+        """INSERT INTO hosted_decisions
+           (task_id,request_id,source,budget_revision,ceiling,automatic,price,decided_at)
+           SELECT t.id,COALESCE(?,b.request_id),?,COALESCE(b.revision,0),
+                  b.ceiling,b.automatic,?,?
+           FROM hosted_tasks t LEFT JOIN hosted_budgets b ON b.task_id=t.id WHERE t.id=?""",
+        (request_id, source, price, time.time(), job),
+    )
 
 
 def update_budget(hosted, session, job, data):
     owner = session.account_id
     with hosted._write(session) as c:
         budgets.change(hosted, c, owner, job, data)
+        record(c, job, "budget")
         tasks.notify(c, owner)
         return hosted.task_detail(c, owner, job)
 
@@ -368,6 +396,14 @@ def decide(hosted, session, identifier, decision, budget=None):
         )
         if decision == "approve" and budget and row["action"] == "request":
             budgets.create(hosted, c, owner, task, identifier, budget)
+        if task:
+            record(
+                c,
+                task,
+                "owner" if decision == "approve" else "reject",
+                identifier,
+                row["price"] if decision == "approve" else 0,
+            )
         if decision == "reject" and task:
             tasks.notify(c, owner)
         response = screen(hosted, c, owner, owner_row(c, owner, identifier))
@@ -389,6 +425,33 @@ def finish(hosted, buyer, job, data):
         cmd = data.model_copy(update={"client_key": key})
         tasks.command(c, buyer.account_id, job, cmd, hosted.runtimes)
         return hosted.task_detail(c, buyer.account_id, job)
+
+
+def agent_review_block(hosted, c, owner, task):
+    """Connection eligibility only. Live availability is checked again before writing."""
+    if task["status"] != "completed":
+        return "accept_task_first"
+    if (
+        not task["eligible_for_service_review"]
+        or not access.published(c, owner, hosted.runtimes, task["service_id"]).fetchone()
+    ):
+        return "service_unavailable"
+    row = c.execute(
+        """SELECT r.grant_id,g.agent_id,r.reviewed_at,v.updated_at
+           FROM hosted_requests r JOIN oauth_grants g ON r.grant_id=g.id
+           LEFT JOIN hosted_reviews v ON v.service_id=r.service_id AND v.reviewer=g.account_id
+           WHERE g.account_id=? AND r.task_id=? AND r.action='request' AND r.status='approved'""",
+        (owner, task["id"]),
+    ).fetchone()
+    if not row:
+        return "no_connection"
+    try:
+        connection(c, Buyer(owner, row["agent_id"], row["grant_id"]))
+    except DomainError:
+        return "connection_unavailable"
+    if row["reviewed_at"] != row["updated_at"]:
+        return "manage_review_in_web"
+    return None
 
 
 def review(hosted, buyer, job, client_key, data):
