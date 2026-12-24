@@ -6,6 +6,7 @@ import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response, UploadFile
+from fastapi.concurrency import contextmanager_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
@@ -100,30 +101,30 @@ async def events(request: Request, owner: Owner, credentials: Credentials):
     async def stream():
         last = None
         heartbeat = time.monotonic()
-        while not await request.is_disconnected():
-            try:
-                principal = await run_in_threadpool(
-                    request.app.state.auth.authenticate, credentials.credentials
-                )
-                if (
-                    principal.kind != "owner"
-                    or principal.account_id != owner
-                    or principal.must_change_password
-                ):
-                    raise DomainError(401, "Session changed")
-            except DomainError:
-                yield "event: session-ended\ndata: {}\n\n"
-                return
-            revision = await run_in_threadpool(request.app.state.hosted.revision, owner)
-            if revision != last:
-                latest = await run_in_threadpool(request.app.state.hosted.credit_update, owner)
-                last = latest["revision"]
-                payload = json.dumps(latest)
-                yield f"data: {payload}\n\n"
-            if time.monotonic() - heartbeat > 15:
-                heartbeat = time.monotonic()
-                yield ": heartbeat\n\n"
-            await asyncio.sleep(1)
+        watch = request.app.state.hosted.watch_updates(owner)
+        async with contextmanager_in_threadpool(watch) as poll:
+            while not await request.is_disconnected():
+                try:
+                    principal = await run_in_threadpool(
+                        request.app.state.auth.authenticate, credentials.credentials
+                    )
+                    if (
+                        principal.kind != "owner"
+                        or principal.account_id != owner
+                        or principal.must_change_password
+                    ):
+                        raise DomainError(401, "Session changed")
+                except DomainError:
+                    yield "event: session-ended\ndata: {}\n\n"
+                    return
+                if latest := await run_in_threadpool(poll, last):
+                    last = latest["revision"]
+                    payload = json.dumps(latest)
+                    yield f"data: {payload}\n\n"
+                if time.monotonic() - heartbeat > 15:
+                    heartbeat = time.monotonic()
+                    yield ": heartbeat\n\n"
+                await asyncio.sleep(1)
 
     return StreamingResponse(
         stream(),

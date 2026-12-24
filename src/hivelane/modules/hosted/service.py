@@ -129,6 +129,28 @@ class Hosted:
             ]
             return {"services": self.annotate(c, rows)}
 
+    @contextmanager
+    def watch_updates(self, owner):
+        """Share a revision and its balance across the owner's active tabs."""
+        with self.database.shared_reads(("hosted", owner)) as reader:
+
+            def poll(last):
+                with reader.sample() as values:
+                    if "revision" not in values:
+                        values["revision"] = self.revision(owner)
+                    if values["revision"] == last:
+                        return None
+                    # Reconnecting tabs can observe a timed-out Agent hold before
+                    # cleanup commits. Share balances for at most one poll period.
+                    now = time.monotonic()
+                    if "update" not in values or now - values["sampled"] >= 1:
+                        values["update"] = self.credit_update(owner)
+                        values["sampled"] = now
+                        values["revision"] = values["update"]["revision"]
+                    return values["update"]
+
+            yield poll
+
     def revision(self, owner):
         with self.database.connect() as c:
             return revision(c, owner)
