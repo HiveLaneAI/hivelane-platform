@@ -24,7 +24,8 @@ DESCRIPTOR = {
     "name": NAME,
     "description": "Hosted Skill approval or reply for one order. Subscribe with the first "
     "request_id before confirmation or the resulting task_id. Read hosted_task on each "
-    "update and handle each version only once in the originating chat.",
+    "update and handle each version once. Notify the owner in the originating chat with "
+    "one visible final answer including results, cost, task_url and any confirmation_url.",
     "delivery": ["webhook"],
     "inputSchema": {
         "type": "object",

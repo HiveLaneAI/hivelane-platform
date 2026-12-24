@@ -12,7 +12,7 @@ from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.models import Runtime
 from hivelane.modules.commerce import turns
-from hivelane.modules.hosted import access, budgets, fleet, reviews, runner, tasks
+from hivelane.modules.hosted import access, budgets, fleet, requests, reviews, runner, tasks
 from hivelane.modules.hosted.package import read_skill
 from hivelane.modules.identity.service import Auth
 
@@ -291,6 +291,7 @@ class Hosted:
     def task_detail(self, c, owner, job):
         task = tasks.detail(c, owner, job)
         if task["side"] == "buy":
+            requests.task_links(self, c, owner, task)
             if budget := budgets.view(self, c, owner, job):
                 task["budget"] = budget
             skill = task["service_id"]

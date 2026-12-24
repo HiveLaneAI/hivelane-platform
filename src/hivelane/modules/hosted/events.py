@@ -54,16 +54,30 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
     )
     if not root:
         return {}
+    active = c.execute(
+        "SELECT 1 FROM mcp_hosted_routes WHERE request_id=? AND expires_at>?",
+        (root["request_id"], time.time()),
+    ).fetchone()
+    if active:
+        setup = "Keep the existing subscription. Do not subscribe again. "
+    elif request_id == root["request_id"] and not task_id:
+        setup = (
+            "Subscribe once in this chat with events/subscribe using this name and arguments "
+            "before presenting the confirmation link. The host supplies the signed webhook. "
+            "Read hosted_request_status once after subscribing. "
+        )
+    else:
+        setup = "No active subscription. Do not assume automatic updates. "
     return {
         "events": {
             "name": NAME,
             "arguments": {"request_id": root["request_id"]},
             "instructions": (
-                "Subscribe once in this chat with events/subscribe using this name and arguments "
-                "before presenting the confirmation link. The host supplies the signed webhook. "
-                "Read hosted_request_status once after subscribing. On approval and each update, "
-                "read hosted_task using the event task_id. Process each task version once. "
-                "If subscriptions are unavailable, check My tasks. Do not poll."
+                setup + "On each update, read hosted_task with the event task_id. Process each "
+                "version once. When work is ready or the owner must decide, notify the owner "
+                "in the originating chat with one visible final answer containing the results, "
+                "cost, task_url and any pending confirmation_url. If the host cannot display "
+                "updates, use My tasks. Do not poll."
             ),
         }
     }

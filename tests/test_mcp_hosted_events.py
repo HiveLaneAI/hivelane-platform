@@ -303,6 +303,11 @@ def test_new_reply_supersedes_attempt_and_web_reapproval_keeps_route(buyers):
     assert worker.run_once()
     pending = call(token, "prepare_hosted_message", **follow(delivered, "revision"))
     assert pending["status"] == "pending" and pending["events"]["arguments"] == sub["arguments"]
+    assert "Subscribe once" not in pending["events"]["instructions"]
+    assert "final" in pending["events"]["instructions"]
+    assert "My tasks" in draft["next_step"]
+    assert "Subscribe once" in draft["events"]["instructions"]
+    assert "final" in draft["events"]["instructions"]
     assert not worker.run_once()
     owner.post(
         path + pending["request_id"], json=dict(action="approve", budget=cap(2, 1))

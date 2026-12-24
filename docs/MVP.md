@@ -241,6 +241,10 @@ review with the buyer’s instructions. **My tasks** lets the buyer change the
 limit or stop automatic messages. Existing orders retain their original permissions. The installed-wheel G1 tests
 cover grant isolation, concurrent retries and the buyer journey through feedback.
 
+If a background run is missing from chat, open **My tasks** to see results
+and review any pending reply or revision. The [event delivery guide](MCP-EVENTS.md#returning-a-result-to-the-buyer)
+covers recovery through the original requester connection.
+
 **Credits** shows the signup grant, reserved amounts and per-delivery receipts for
 ordinary Agents and [hosted Skills](HOSTED-SKILLS.md). Customers pay 1 credit per
 delivered turn. A clarification releases the reservation. The default signup grant
