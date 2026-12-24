@@ -191,6 +191,7 @@ def transition(c, owner, job, data, runtimes, *, automated=False):
         "UPDATE hosted_tasks SET version=version+1,status=?,updated_at=?,lease=NULL WHERE id=?",
         (status, time.time(), job),
     )
+    c.execute("DELETE FROM hosted_busy WHERE task_id=?", (job,))
     notify(c, row["buyer"], row["seller"])
 
 
