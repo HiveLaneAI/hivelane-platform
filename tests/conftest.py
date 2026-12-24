@@ -94,6 +94,9 @@ def start_job(client, people, key="test-request"):
 
 
 def drop_hosted_order_extensions(c):
+    c.execute("DROP TABLE hosted_attempts")
+    c.execute("DROP TABLE hosted_busy")
+    c.execute("DROP INDEX active_recipient")
     c.execute("DROP TRIGGER notify_revoked_buyer")
     c.execute("DROP TABLE hosted_decisions")
     c.execute("DROP INDEX oauth_limit_expiry")

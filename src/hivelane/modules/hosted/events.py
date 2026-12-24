@@ -88,18 +88,61 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
 
 def claim(c, now, limit):
     """Lease one coalesced notification in the delivery worker's write transaction."""
+    c.execute(
+        """UPDATE hosted_attempts SET finished_at=?,outcome=CASE
+            WHEN started_at<=? THEN 'lease_expired' ELSE 'superseded' END
+           WHERE outcome='in_flight' AND (started_at<=? OR NOT EXISTS(
+              SELECT 1 FROM mcp_hosted_routes r WHERE r.request_id=hosted_attempts.request_id
+              AND r.lease_token=hosted_attempts.id AND r.expires_at>?))""",
+        (now, now - 60, now - 60, now),
+    )
+    # A crashed final attempt has no remaining retry. Do not keep it queued forever.
+    c.execute(
+        """UPDATE mcp_hosted_routes SET next_attempt_at=NULL,lease_token=NULL
+           WHERE next_attempt_at<=? AND attempts>=?""",
+        (now, limit),
+    )
     row = c.execute(
         """UPDATE mcp_hosted_routes SET attempts=attempts+1, next_attempt_at=?, lease_token=?
-           WHERE request_id=(SELECT request_id FROM mcp_hosted_routes
-               WHERE next_attempt_at<=? AND expires_at>? AND attempts<?
-               ORDER BY next_attempt_at LIMIT 1)
+           WHERE request_id=(SELECT m.request_id FROM mcp_hosted_routes m
+               JOIN hosted_requests r ON r.id=m.request_id
+               JOIN oauth_grants g ON g.id=r.grant_id
+               WHERE m.next_attempt_at<=? AND m.expires_at>? AND m.attempts<?
+               AND NOT EXISTS(SELECT 1 FROM hosted_attempts h
+                   WHERE h.agent_id=g.agent_id AND h.outcome='in_flight')
+               AND NOT EXISTS(SELECT 1 FROM deliveries d WHERE d.recipient_id=g.agent_id
+                   AND d.status='in_flight' AND d.lease_until>?)
+               ORDER BY m.next_attempt_at,m.created_at LIMIT 1)
            RETURNING request_id, version, lease_token, attempts""",
-        (now + 60, str(uuid4()), now, now, limit),
+        (now + 60, str(uuid4()), now, now, limit, now),
     ).fetchone()
-    return dict(row, hosted=True) if row else None
+    if not row:
+        return None
+    c.execute(
+        """INSERT INTO hosted_attempts
+            (id,request_id,task_id,grant_id,agent_id,version,attempt,started_at,outcome)
+           SELECT ?,r.id,r.task_id,r.grant_id,g.agent_id,?,?,?,'in_flight'
+           FROM hosted_requests r JOIN oauth_grants g ON r.grant_id=g.id WHERE r.id=?""",
+        (row["lease_token"], row["version"], row["attempts"], now, row["request_id"]),
+    )
+    return dict(row, hosted=True)
 
 
-def finish(c, event, retry_at):
+def finish(c, event, retry_at, *, status, code, error):
+    c.execute(
+        """UPDATE hosted_attempts SET finished_at=?,http_status=?,error=?,
+              outcome=CASE WHEN EXISTS(
+                 SELECT 1 FROM mcp_hosted_routes r WHERE r.request_id=hosted_attempts.request_id
+                    AND r.lease_token=hosted_attempts.id) THEN ? ELSE 'superseded' END
+           WHERE id=? AND outcome='in_flight'""",
+        (
+            time.time(),
+            code,
+            error,
+            "retry" if retry_at is not None else status,
+            event["lease_token"],
+        ),
+    )
     # Keep a declined/failed task's original endpoint only for this last notice.
     # Never allow a new subscription or renew it after the task closes.
     if retry_at is None:
@@ -140,6 +183,11 @@ def route(c, delivery):
 
 
 def purge(c, now):
+    c.execute(
+        """DELETE FROM hosted_attempts WHERE rowid IN
+          (SELECT rowid FROM hosted_attempts WHERE finished_at<? ORDER BY finished_at LIMIT 512)""",
+        (now - 30 * 86400,),
+    )
     c.execute("UPDATE mcp_hosted_routes SET expires_at=0 WHERE expires_at<=?", (now,))
     c.execute(
         "UPDATE mcp_hosted_routes SET previous_key=NULL,rotate_until=NULL WHERE rotate_until<=?",

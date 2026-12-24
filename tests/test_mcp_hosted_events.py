@@ -310,6 +310,11 @@ def test_new_reply_supersedes_attempt_and_web_reapproval_keeps_route(buyers):
     first = until(owner, job, "needs_input")
     assert worker.events.send_hosted(stale) == 410
     assert worker.run_once() and sink.events[-1][2]["data"]["version"] == first["version"]
+    with db.connect() as c:
+        outcome = c.execute(
+            "SELECT outcome FROM hosted_attempts WHERE id=?", (stale["lease_token"],)
+        ).fetchone()
+        assert outcome[0] == "superseded"
     answer = call(token, "prepare_hosted_message", **follow(first, "answer"))
     assert answer["status"] == "approved"
     delivered = until(owner, job, "delivered")
@@ -370,3 +375,32 @@ def test_hosted_terminal_notice_replaces_unread_approval(buyers, monkeypatch, ou
         assert not c.execute(
             "SELECT 1 FROM mcp_hosted_routes WHERE sealed_target IS NOT NULL"
         ).fetchone()
+
+
+@pytest.mark.parametrize("code,count", [(204, 1), (410, 1), (413, 1), (503, 3)])
+def test_hosted_attempt_receipts_survive_restart_without_replaying(buyers, code, count):
+    owner, *_, db = buyers
+    token, draft, sub = start(buyers)
+    sink = Sink()
+    dispatch(buyers, sink)
+    assert "result" in rpc(owner, token, "events/subscribe", sub)
+    job = decide(owner, draft).json()["task_id"]
+    sink.status = code
+    for n in range(count):
+        worker = dispatch(buyers, sink)
+        assert worker.run_once()
+        assert not worker.run_once()
+        with db.connect() as c:
+            receipt = c.execute(
+                "SELECT * FROM hosted_attempts WHERE attempt=?", (n + 1,)
+            ).fetchone()
+            assert receipt["task_id"] == job and receipt["version"] == 1
+            assert receipt["http_status"] == code and receipt["finished_at"]
+            assert receipt["outcome"] == (
+                "accepted" if code == 204 else "retry" if n + 1 < count else "failed"
+            )
+            assert "https:" not in str(tuple(receipt)) and "secret" not in str(tuple(receipt))
+            if n + 1 < count:
+                c.execute("UPDATE mcp_hosted_routes SET next_attempt_at=0")
+    assert len(sink.events) == count and workspace(owner)["wallet"]["held"] == 1
+    assert buyers[5](token, "hosted_task", task_id=job)["status"] == "requested"

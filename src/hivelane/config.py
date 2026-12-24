@@ -261,6 +261,8 @@ class Settings:
 
     billing: Billing = field(default_factory=Billing)
     creem: Creem = field(default_factory=Creem)
+    delivery_concurrency: int = 2
+    hosted_concurrency: int = 1
     hosted_fleet_url: str | None = None
     hosted_fleet_key: str | None = field(default=None, repr=False)
     hosted_model: str | None = None
@@ -276,6 +278,9 @@ class Settings:
     worker_verification_seconds: int = 7 * 86400
 
     def __post_init__(self):
+        for count in (self.delivery_concurrency, self.hosted_concurrency):
+            if type(count) is not int or not 1 <= count <= 8:
+                raise ValueError("Concurrency must be between 1 and 8")
         if self.worker_availability not in ("observe", "enforce"):
             raise ValueError("Use observe or enforce for worker availability")
         if (
@@ -416,6 +421,8 @@ class Settings:
             ),
             billing=Billing.from_environment(),
             creem=Creem.from_environment(),
+            delivery_concurrency=int(os.environ.get("HIVELANE_DELIVERY_CONCURRENCY", "2")),
+            hosted_concurrency=int(os.environ.get("HIVELANE_HOSTED_CONCURRENCY", "1")),
             hosted_fleet_url=os.environ.get("HIVELANE_HOSTED_FLEET_URL") or None,
             hosted_fleet_key=_fleet_key(),
             hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,
