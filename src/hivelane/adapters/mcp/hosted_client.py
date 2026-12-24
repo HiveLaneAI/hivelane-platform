@@ -8,9 +8,10 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 
 from hivelane.api import agent_router
 from hivelane.api.dependencies import principal
-from hivelane.api.routers import messaging, platform
+from hivelane.api.routers import hosted_requests, messaging, platform
 from hivelane.auth import Principal
 from hivelane.errors import DomainError
+from hivelane.modules.hosted.requests import SCOPES as BUYER_SCOPES
 from hivelane.modules.messaging.repository import DispatchGrant
 
 from .event_guidance import REPLY_SETUP
@@ -89,6 +90,13 @@ def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
 # Scopes apply to the endpoint selected by the shared router, including both
 # permissions when a recommendation is used to open a conversation.
 SCOPES_BY_ENDPOINT = {
+    hosted_requests.prepare: BUYER_SCOPES,
+    hosted_requests.status: BUYER_SCOPES,
+    hosted_requests.detail: BUYER_SCOPES,
+    hosted_requests.message: BUYER_SCOPES,
+    hosted_requests.finish: BUYER_SCOPES,
+    hosted_requests.review: BUYER_SCOPES,
+    hosted_requests.withdraw: BUYER_SCOPES,
     platform.find_hosted_services: ("hivelane:discover",),
     platform.specialist_reviews: ("hivelane:discover",),
     platform.set_specialist_runtime: ("hivelane:services",),
@@ -110,6 +118,8 @@ SCOPES_BY_ENDPOINT = {
 
 
 class HostedClient:
+    hosted_orders = True
+
     def __init__(self, application, oauth):
         self.app = application
         self.oauth = oauth
@@ -146,6 +156,12 @@ class HostedClient:
         if not required:
             raise DomainError(403, "MCP operation not available")
         row = self.grant(*required)
+        if request.scope["endpoint"] in (
+            platform.find_hosted_services,
+            platform.specialist_reviews,
+        ):
+            # Discovery can wait for a Fleet probe before returning protected listings.
+            request.state.check_discovery = lambda: self.grant(*required, record_activity=False)
         request.state.requester_grant = DispatchGrant(
             row["grant_id"],
             row["setup_purpose"] != "worker"

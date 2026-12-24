@@ -26,6 +26,7 @@ from hivelane.contracts.indexer_v1 import EngineCreate, EngineVersion, MatchStar
 from hivelane.errors import DomainError
 from hivelane.models import Input, NewConversation, Review, ReviewSort, Runtime, ShortText, Username
 from hivelane.modules.catalog import specialists
+from hivelane.modules.hosted import discovery, reviews
 
 router = APIRouter(prefix="/v1")
 agent_router = APIRouter(prefix="/v1")
@@ -138,6 +139,14 @@ def _review_account(request, account):
         raise DomainError(409, "Account changed. Reload before continuing.")
 
 
+def _recheck_session(request):
+    # A concurrent sign-out can revoke this session during a Fleet check.
+    if getattr(request.state, "owner_session", False):
+        request.app.state.auth.authenticate(request.cookies[COOKIE_NAME])
+    elif check := getattr(request.state, "check_discovery", None):
+        check()
+
+
 @agent_router.get("/services/{service_id}/reviews")
 def specialist_reviews(
     service_id: str,
@@ -150,15 +159,32 @@ def specialist_reviews(
 ):
     response.headers["Cache-Control"] = "no-store"
     _review_account(request, value.account_id)
-    return specialists.reviews(
-        request.app.state.catalog.database,
-        service_id,
+    # Existing Agent IDs and hosted directory IDs are both plain UUIDs. Preserve
+    # ordinary listings first, and honor the explicit hosted- prefix on Web cards.
+    if not service_id.startswith("hosted-"):
+        try:
+            return specialists.reviews(
+                request.app.state.catalog.database,
+                service_id,
+                limit,
+                offset,
+                sort=sort,
+                viewer=value.account_id,
+                owner=getattr(request.state, "owner_session", False),
+            )
+        except DomainError as exc:
+            if exc.status_code != 404:
+                raise
+    result = reviews.read(
+        request.app.state.hosted,
+        service_id.removeprefix("hosted-"),
         limit,
         offset,
-        sort=sort,
+        sort,
         viewer=value.account_id,
-        owner=getattr(request.state, "owner_session", False),
     )
+    _recheck_session(request)
+    return result
 
 
 @router.put("/services/{service_id}/review")
@@ -179,14 +205,25 @@ def set_specialist_runtime(data: Runtime, request: Request, value: Actor):
 
 
 @agent_router.get("/hosted/search")
-def find_hosted_services(request: Request, response: Response, value: SignedIn):
+def find_hosted_services(
+    request: Request,
+    response: Response,
+    value: SignedIn,
+    query: ShortText | None = None,
+    service_link: str | None = None,
+    service_id: str | None = None,
+):
     """Use the authenticated account for both browser and scoped MCP discovery."""
     _review_account(request, value.account_id)
     response.headers["Cache-Control"] = "no-store"
-    result = request.app.state.hosted.directory(value.account_id)
-    if getattr(request.state, "owner_session", False):
-        # A concurrent sign-out can revoke this session during a Fleet check.
-        request.app.state.auth.authenticate(request.cookies[COOKIE_NAME])
+    result = discovery.search(
+        request.app.state.hosted,
+        value.account_id,
+        query=query,
+        service_link=service_link,
+        service_id=service_id,
+    )
+    _recheck_session(request)
     return result
 
 

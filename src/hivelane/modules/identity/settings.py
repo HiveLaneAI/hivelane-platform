@@ -298,6 +298,12 @@ class OwnerSettings:
             ):
                 c.execute(f"DELETE FROM {table} WHERE account_id=?", (self.id,))
             c.execute(
+                """DELETE FROM hosted_requests WHERE grant_id IN
+                   (SELECT id FROM oauth_grants WHERE account_id=:id) OR service_id IN
+                   (SELECT id FROM hosted_skills WHERE owner=:id)""",
+                {"id": self.id},
+            )
+            c.execute(
                 """DELETE FROM hosted_reviews WHERE reviewer=:id OR service_id IN
                    (SELECT id FROM hosted_skills WHERE owner=:id)""",
                 {"id": self.id},

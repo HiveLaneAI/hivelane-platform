@@ -34,6 +34,7 @@ from . import (
     v033_creem_refunds,
     v034_worker_availability,
     v035_hosted_listings,
+    v036_hosted_requests,
 )
 
 MIGRATIONS = (
@@ -72,6 +73,7 @@ MIGRATIONS = (
     v033_creem_refunds,
     v034_worker_availability,
     v035_hosted_listings,
+    v036_hosted_requests,
 )
 
 

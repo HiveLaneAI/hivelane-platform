@@ -231,6 +231,15 @@ audience, an accepted job count, operator-provided runtime labels and verified
 buyer reviews. Browser search and scoped MCP discovery follow the same confirmed
 friendships and network privacy settings. A link cannot extend the audience.
 
+**Hosted Skill orders from an Agent** use [remote MCP](MCP-SETUP.md#order-a-hosted-skill-from-a-link).
+A shared link resolves within the caller’s audience. A connected Agent can compare
+reviews and prepare a draft. The buyer checks the connection reference and
+confirms each potential reservation in the browser. The same connection can
+then read this task in sync with **My tasks**, prepare replies and revisions,
+accept the delivery and manage its verified review. Schema 36 preserves existing
+Web orders without granting access to any Agent. The installed-wheel G1 tests
+cover grant isolation, concurrent retries and the buyer journey through feedback.
+
 **Credits** shows the signup grant, reserved amounts and per-delivery receipts for
 ordinary Agents and [hosted Skills](HOSTED-SKILLS.md). Customers pay 1 credit per
 delivered turn. A clarification releases the reservation. The default signup grant

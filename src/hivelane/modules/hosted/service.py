@@ -115,16 +115,16 @@ class Hosted:
         row = access.published(c, viewer, self.runtimes, skill_id).fetchone()
         return bool(row and tasks.available(row, ready))
 
-    def directory(self, viewer=None):
+    def directory(self, viewer=None, *, identifier=None):
         if not self.enabled:
             return {"services": []}
-        ready = self.probe(None, viewer)
+        ready = self.probe(identifier, viewer)
         # Re-read publication, relationships and assignment after network I/O.
         with self.database.connect() as c:
             c.execute("BEGIN")
             rows = [
                 tasks.listing(r)
-                for r in access.published(c, viewer, self.runtimes)
+                for r in access.published(c, viewer, self.runtimes, identifier)
                 if tasks.available(r, ready)
             ]
             return {"services": self.annotate(c, rows)}
@@ -286,21 +286,24 @@ class Hosted:
     def detail(self, owner, job):
         with self.database.connect() as c:
             c.execute("BEGIN")
-            task = tasks.detail(c, owner, job)
-            if task["side"] == "buy":
-                skill = task["service_id"]
-                task["has_review"] = bool(
-                    c.execute(
-                        "SELECT 1 FROM hosted_reviews WHERE service_id=? AND reviewer=?",
-                        (skill, owner),
-                    ).fetchone()
-                )
-                task["can_review"] = (
-                    self.enabled
-                    and bool(access.permits_request(c, skill, owner))
-                    and reviews.eligible(c, skill, owner)
-                )
-            return task
+            return self.task_detail(c, owner, job)
+
+    def task_detail(self, c, owner, job):
+        task = tasks.detail(c, owner, job)
+        if task["side"] == "buy":
+            skill = task["service_id"]
+            task["has_review"] = bool(
+                c.execute(
+                    "SELECT 1 FROM hosted_reviews WHERE service_id=? AND reviewer=?",
+                    (skill, owner),
+                ).fetchone()
+            )
+            task["can_review"] = (
+                self.enabled
+                and bool(access.permits_request(c, skill, owner))
+                and reviews.eligible(c, skill, owner)
+            )
+        return task
 
     def command(self, session: OwnerSession, job, data):
         owner = session.account_id
@@ -317,6 +320,9 @@ class Hosted:
         # Revalidate session, quote, publication and exact assignment under the write lock.
         with self._write(session) as c:
             result = tasks.command(c, owner, job, data, self.runtimes, ready=ready)
+        self.wake_if_accepted(result)
+        return result
+
+    def wake_if_accepted(self, result):
         if result["status"] == "accepted" and self.loop:
             self.loop.call_soon_threadsafe(self.wakeup.set)
-        return result

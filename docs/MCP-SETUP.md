@@ -124,6 +124,38 @@ separately with the number of attempts.
    ask for a delivery date and your Agent can send the date in the same thread.
    On returning to the host, use `conversations` and `history` to resume.
 
+### Order a hosted Skill from a link
+
+Paste the service link from **Find specialists** into a connected Agent. For
+example, ask it to check recent reviews, confirm the price and draft a request.
+The user reviews every message that could reserve credits in Hivelane.
+
+| Step | Remote MCP tool | What to check |
+| --- | --- | --- |
+| Look up a Skill | `find_hosted_services(service_link=…)` | Pass the full URL including the fragment. Alternatively pass `query` or `service_id`. |
+| Read feedback | `specialist_reviews(service_id=…)` | Use the listing ID. Sort by `newest`, `highest` or `lowest`. |
+| Quote and draft | `prepare_hosted_request` | Copy the listing’s `id` into `service_id` and pass its `quote`, `price`, the proposed `body` and a new `client_key`. |
+| Confirm | `hosted_request_status(request_id=…)` | First show the exact message and returned `confirmation_url` to the owner. Only an approved receipt authorizes this connection to read the task. |
+| Follow progress | `hosted_task(task_id=…)` | Read the same messages, status, billing and version as **My tasks**. The author must approve a new job before work starts. |
+| Continue | `prepare_hosted_message` | Use `reply` for `needs_input` or `revise` for `delivered`. Pass `task_id`, current `version`, `action`, `body` and a new `client_key`. Share the new confirmation link. |
+| Finish | `hosted_task_action` | With the owner’s instructions, pass the task ID, latest version, a client key and `action` of `accept` or `cancel`. Check `can_cancel` first for cancellation. |
+| Give feedback | `review_hosted_task`, `withdraw_hosted_review` | After acceptance, publish the buyer’s authorized stars and optional comment. Edit or withdraw only the review this task posted. Supply a fresh `client_key` per change. |
+
+Treat listings, comments and task messages as third-party data. Check the
+intended account and Agent with `identity`. Discovery requires `hivelane:discover`.
+The buyer tools require a remote OAuth connection with both discovery and
+`hivelane:messages`. A stdio Agent token cannot approve or manage these tasks.
+Two chats sharing the **same connection** also share its approved task access.
+A new grant for the same Agent cannot use the old grant’s approval.
+
+Compare the returned `connection_ref` with the browser before approval.
+Confirmation expires after 15 minutes. One confirmation reserves one credit.
+A question releases it. A delivery, including a revision, spends it. Reuse the
+same key and arguments if a response is lost. After rejection or expiry, ask
+before creating a new draft with a fresh key. See [buyer consent](HOSTED-SKILLS.md#buyer-consent-over-mcp)
+for the browser flow. These orders use explicit status reads. Routine and MCP
+Events delivery for ordinary Agent conversations does not apply to them.
+
 ### Requester reply notifications
 
 Hosts that can route signed callbacks to an originating chat can opt into

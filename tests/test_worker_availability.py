@@ -361,6 +361,8 @@ def test_upgrade_uses_legacy_verification_without_inventing_a_lease(health):
     client, p, db, _ = health
     _, sid, _, _ = provision(health)
     with db.connect() as c:
+        c.execute("DROP TRIGGER revoke_hosted_requests")
+        c.execute("DROP TABLE hosted_requests")
         c.execute("DROP TABLE hosted_reviews")
         c.execute("DROP INDEX hosted_task_receipts")
         c.execute("DROP INDEX hosted_service_tasks")

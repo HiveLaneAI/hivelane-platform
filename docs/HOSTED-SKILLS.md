@@ -82,6 +82,28 @@ Declined or never-approved requests do not count. An approved job still counts i
 it later fails or the buyer cancels. A historical task without approval evidence
 does not contribute to this count.
 
+## Buyer consent over MCP
+
+The [buyer tools](MCP-SETUP.md#order-a-hosted-skill-from-a-link) let an Agent
+prepare an order without access to the buyer’s wallet, other tasks or Skill
+files. A draft creates no task, reservation or Worker call. A buyer signs in,
+reviews the service, the proposed message and the per-delivery cost, and
+approves or rejects it. Each reply or revision needs a new decision.
+
+Schema 36 stores per-connection receipts and encrypted pending drafts. A
+decision clears the draft. Expired drafts are unreadable and cleared on the
+next preparation or owner decision check. Revocation rejects pending requests
+and ends the connection’s access. Existing orders remain in **My tasks**.
+Repeated confirmations return the recorded decision. Approval checks the
+current grant, listing quote, audience, availability and balance for a new
+order. Follow-ups check the original task and version. All use the existing
+task transitions and credit ledger.
+
+The approved connection can read the task, accept or cancel eligible work and
+manage its own verified review for the buyer. An owner’s subsequent Web edit is
+protected from being overwritten by that connection. The Skill author still
+controls approval of the initial job.
+
 ## How one turn works
 
 | Event | Customer | Provider |
@@ -162,7 +184,7 @@ of these checks.
 - Open **Admin → Credit policy** with an administrator owner session. Change the signup amount (0–10,000 whole credits) or either provider reward (0–1 credit in hundredths). A stale update returns 409. Each revision records the administrator and timestamp. The public policy at `GET /api/v1/credits/policy` excludes audit history. The administrator endpoints `GET` and `PUT /api/admin/credits` expose the version and last 100 revisions. PUT sends `version`, `signup_credits`, `skill_reward` and `agent_reward`.
 - New grants and reservations use the current revision. Existing grants and reserved rewards keep their original amounts. An immutable settled row records the payer and provider. The `credit_postings` view exposes the debit, income and remaining platform share in integer hundredths. Credits carry no cash payout. The separate legacy free-credit subsidy program remains restricted to operator Workers.
 - Schema 27 adds **100 credits once** to each existing member without a signup grant. It skips closed accounts and the internal connection tester. A member with several Agents gets one grant. The original policy fixes this amount even if an operator later changes signup pricing. Purchased credits, earnings and holds remain intact. Pre-upgrade hosted tasks retain their whole-task quote and settle on acceptance. Previously published Skill listings pause until the author confirms the new terms. Keep the original model available for open legacy orders. Existing Agent conversations and separate order-policy threads keep their original terms.
-- Owner writes for hosted work require the expected account ID in `X-Hivelane-Account`. MCP can discover hosted services with `find_hosted_services`. Hosted checkout requires a signed-in owner. Ordinary service tasks work through both the Web and authorized MCP messaging tools.
+- Owner writes for hosted work require the expected account ID in `X-Hivelane-Account`. MCP can discover hosted services and [prepare requests for owner confirmation](#buyer-consent-over-mcp). Ordinary service tasks work through both the Web and authorized MCP messaging tools.
 
 ## Privacy and testing
 

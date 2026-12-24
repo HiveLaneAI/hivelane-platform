@@ -1,0 +1,323 @@
+"""Paid turns require a fresh browser decision. A connection never inherits all buyer tasks."""
+
+import json
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from uuid import uuid4
+
+from cryptography.fernet import InvalidToken
+
+from hivelane.errors import DomainError
+from hivelane.infrastructure.rate_limits import rate_limit
+from hivelane.modules.authorization.oauth import OAuthStore
+from hivelane.modules.hosted import reviews, tasks
+from hivelane.modules.hosted.commands import Brief, Message
+from hivelane.security import token_digest
+
+LIFETIME = 15 * 60
+SCOPES = ("hivelane:discover", "hivelane:messages")
+
+
+@dataclass(frozen=True)
+class Buyer:
+    account_id: str
+    agent_id: str
+    grant_id: str
+
+
+def connection(c, buyer):
+    grant = OAuthStore._grant(c, buyer.grant_id)
+    if (
+        grant["account_id"] != buyer.account_id
+        or grant["agent_id"] != buyer.agent_id
+        or not set(SCOPES) <= set(json.loads(grant["scopes"]))
+        or grant["setup_purpose"] == "worker"
+    ):
+        raise DomainError(403, "Authorize this connection to find help and send messages.")
+    if not grant["identity_verified_at"]:
+        raise DomainError(409, "Call identity before preparing a hosted request.")
+    return grant
+
+
+@contextmanager
+def transaction(hosted, buyer, *, write=False):
+    with hosted.database.connect() as c:
+        c.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        connection(c, buyer)
+        yield c
+
+
+def authorized(c, buyer, job):
+    row = c.execute(
+        """SELECT * FROM hosted_requests WHERE grant_id=? AND task_id=?
+           AND action='request' AND status='approved'""",
+        (buyer.grant_id, job),
+    ).fetchone()
+    if not row:
+        raise DomainError(404, "Task not found")
+    return row
+
+
+def expire(c):
+    c.execute(
+        """UPDATE hosted_requests SET sealed=NULL,status='expired'
+                 WHERE status='pending' AND expires_at<=?""",
+        (time.time(),),
+    )
+
+
+def receipt(hosted, row):
+    status = row["status"]
+    if status == "pending" and row["expires_at"] <= time.time():
+        status = "expired"
+    result = {k: row[k] for k in ("action", "task_id", "service_id", "price", "expires_at")}
+    result.update(
+        request_id=row["id"], status=status, connection_ref=token_digest(row["grant_id"])[:10]
+    )
+    if status == "pending":
+        result["confirmation_url"] = (
+            (hosted.settings.site_origin or hosted.settings.mcp_public_url).rstrip("/")
+            + "/app#hosted-request/"
+            + row["id"]
+        )
+        result["next_step"] = (
+            "Show the owner this link, connection_ref and draft. Only the owner can confirm in "
+            "Hivelane. No funds reserved yet. Each delivery or revision costs 1 credit. "
+            "Questions and retries are free. Check hosted_request_status with this request_id."
+        )
+    elif status == "approved":
+        result["next_step"] = "Read hosted_task with this task_id for messages and billing."
+    return result
+
+
+def status(hosted, buyer, identifier):
+    with transaction(hosted, buyer) as c:
+        row = c.execute(
+            "SELECT * FROM hosted_requests WHERE id=? AND grant_id=?", (identifier, buyer.grant_id)
+        ).fetchone()
+        if not row:
+            raise DomainError(404, "Request not found")
+        return receipt(hosted, row)
+
+
+def runtime(hosted, row):
+    kind = "kiro" if row["worker_id"] else "local"
+    return hosted.labels if kind == hosted.runtime else {"model": "", "harness": ""}
+
+
+def prepare(hosted, buyer, job, data):
+    if not hosted.enabled:
+        raise DomainError(503, "Hosted work is disabled")
+    rate_limit(hosted.database, "hosted:drafts:" + buyer.account_id, 60, 300)
+    digest = token_digest((job or "") + "\n" + data.model_dump_json())
+    with transaction(hosted, buyer, write=True) as c:
+        expire(c)
+        existing = c.execute(
+            "SELECT * FROM hosted_requests WHERE grant_id=? AND client_key=?",
+            (buyer.grant_id, data.client_key),
+        ).fetchone()
+        if existing:
+            if existing["digest"] != digest:
+                raise DomainError(409, "This request identifier has already been used")
+            return receipt(hosted, existing)
+        if job is None:
+            row = tasks.offering(c, buyer.account_id, data, hosted.runtimes)
+            service, action = row["id"], "request"
+        else:
+            authorized(c, buyer, job)
+            row, _ = tasks.validate_action(c, buyer.account_id, job, data)
+            service, action = row["service_id"], data.action
+        identifier = str(uuid4())
+        seller = row["seller"] if job else row["owner"]
+        payload = {
+            "id": identifier,
+            "command": data.model_dump(),
+            "runtime": runtime(hosted, row),
+            "title": row["title"],
+            "seller_name": c.execute(
+                "SELECT username FROM accounts WHERE id=?", (seller,)
+            ).fetchone()[0],
+        }
+        sealed = hosted.cipher.encrypt(json.dumps(payload).encode())
+        draft = c.execute(
+            """INSERT INTO hosted_requests
+               (id,grant_id,client_key,digest,service_id,task_id,action,price,sealed,status,expires_at)
+               VALUES(?,?,?,?,?,?,?,?,?,'pending',?) RETURNING *""",
+            (
+                identifier,
+                buyer.grant_id,
+                data.client_key,
+                digest,
+                service,
+                job,
+                action,
+                row["price"],
+                sealed,
+                time.time() + LIFETIME,
+            ),
+        ).fetchone()
+        return receipt(hosted, draft)
+
+
+def owner_row(c, owner, identifier):
+    row = c.execute(
+        """SELECT r.*,g.agent_id,a.name AS agent_name,cl.metadata,
+                  seller.username AS current_seller,
+                  CASE WHEN t.id IS NULL THEN s.worker_id ELSE t.worker_id END AS worker_id
+           FROM hosted_requests r JOIN oauth_grants g ON g.id=r.grant_id
+           JOIN agents a ON a.id=g.agent_id JOIN hosted_skills s ON s.id=r.service_id
+           JOIN accounts seller ON seller.id=s.owner
+           JOIN oauth_clients cl ON cl.id=g.client_id
+           LEFT JOIN hosted_tasks t ON t.id=r.task_id
+           WHERE r.id=? AND g.account_id=?""",
+        (identifier, owner),
+    ).fetchone()
+    if not row:
+        raise DomainError(404, "Request not found")
+    return row
+
+
+def open_draft(hosted, row):
+    try:
+        payload = json.loads(hosted.cipher.decrypt(row["sealed"])) if hosted.cipher else {}
+    except (InvalidToken, ValueError):
+        payload = {}
+    if payload.get("id") != row["id"] or payload.get("runtime") != runtime(hosted, row):
+        raise DomainError(409, "Request unavailable. Prepare a new request.")
+    return payload
+
+
+def screen(hosted, owner, row):
+    result = receipt(hosted, row)
+    result.pop("confirmation_url", None)
+    result.pop("next_step", None)
+    # Never disclose a subsequent private title via an old confirmation link.
+    draft = open_draft(hosted, row) if result["status"] == "pending" else {}
+    result.update(
+        account_id=owner,
+        agent_name=row["agent_name"],
+        client_name=json.loads(row["metadata"]).get("client_name") or "MCP client",
+        seller_name=draft.get("seller_name", ""),
+        title=draft.get("title", ""),
+        runtime=runtime(hosted, row),
+        body=draft["command"]["body"] if draft else "",
+    )
+    return result
+
+
+def preview(hosted, session, identifier):
+    with hosted._write(session) as c:
+        expire(c)
+        owner = session.account_id
+        row = owner_row(c, owner, identifier)
+        if row["status"] == "pending":
+            try:
+                checked_command(hosted, c, owner, row)
+            except DomainError:
+                # A stale quote, identity or version can never be approved.
+                c.execute(
+                    "UPDATE hosted_requests SET status='rejected',sealed=NULL WHERE id=?",
+                    (identifier,),
+                )
+                row = owner_row(c, owner, identifier)
+        return screen(hosted, owner, row)
+
+
+def checked_command(hosted, c, owner, row):
+    buyer = Buyer(owner, row["agent_id"], row["grant_id"])
+    connection(c, buyer)
+    draft = open_draft(hosted, row)
+    if draft["seller_name"] != row["current_seller"]:
+        raise DomainError(409, "Seller changed. Prepare a new request.")
+    if task := row["task_id"]:
+        authorized(c, buyer, task)
+        data = Message.model_validate(draft["command"])
+        tasks.validate_action(c, owner, task, data)
+    else:
+        data = Brief.model_validate(draft["command"])
+        tasks.offering(c, owner, data, hosted.runtimes)
+    return data
+
+
+def decide(hosted, session, identifier, decision):
+    owner = session.account_id
+    ready = None
+    if decision == "approve" and hosted.check_fleet:
+        draft = preview(hosted, session, identifier)
+        if draft["status"] == "pending" and draft["action"] == "request":
+            ready = hosted.probe(draft["service_id"], owner)
+    with hosted._write(session) as c:
+        expire(c)
+        row = owner_row(c, owner, identifier)
+        if row["status"] != "pending":
+            return screen(hosted, owner, row)
+        task = row["task_id"]
+        if decision == "approve":
+            data = checked_command(hosted, c, owner, row)
+            # The owner's Web receipt namespace is never supplied by the Agent.
+            cmd = data.model_copy(update={"client_key": str(uuid4())})
+            result = tasks.command(c, owner, task, cmd, hosted.runtimes, ready=ready)
+            task = result["id"]
+        c.execute(
+            "UPDATE hosted_requests SET status=?,task_id=?,sealed=NULL WHERE id=?",
+            ("approved" if decision == "approve" else "rejected", task, identifier),
+        )
+        response = screen(hosted, owner, owner_row(c, owner, identifier))
+    if decision == "approve":
+        hosted.wake_if_accepted(result)
+    return response
+
+
+def detail(hosted, buyer, job):
+    with transaction(hosted, buyer) as c:
+        authorized(c, buyer, job)
+        return hosted.task_detail(c, buyer.account_id, job)
+
+
+def finish(hosted, buyer, job, data):
+    with transaction(hosted, buyer, write=True) as c:
+        authorized(c, buyer, job)
+        key = token_digest("hosted-action:" + buyer.grant_id + ":" + data.client_key)
+        cmd = data.model_copy(update={"client_key": key})
+        tasks.command(c, buyer.account_id, job, cmd, hosted.runtimes)
+        return hosted.task_detail(c, buyer.account_id, job)
+
+
+def review(hosted, buyer, job, client_key, data):
+    with transaction(hosted, buyer) as c:
+        skill = authorized(c, buyer, job)["service_id"]
+    ready = hosted.probe(skill, buyer.account_id)
+    with transaction(hosted, buyer, write=True) as c:
+        grant = authorized(c, buyer, job)
+        owner = buyer.account_id
+        row = tasks.lookup(c, owner, job)
+        if row["status"] != "completed":
+            raise DomainError(409, "Accept this task before reviewing it.")
+        mine = c.execute(
+            "SELECT updated_at FROM hosted_reviews WHERE service_id=? AND reviewer=?",
+            (skill, owner),
+        ).fetchone()
+        # An account has one review per service. Never overwrite the owner's
+        # Web edit or a different task's feedback using a previous consent.
+        if (mine[0] if mine else None) != grant["reviewed_at"]:
+            raise DomainError(409, "Manage the existing review in Hivelane.")
+        key = token_digest("hosted-review:" + buyer.grant_id + ":" + client_key)
+        digest = token_digest(job + "\n" + (data.model_dump_json() if data else "withdraw"))
+        previous = c.execute(
+            "SELECT digest FROM hosted_commands WHERE account_id=? AND client_key=?", (owner, key)
+        ).fetchone()
+        if previous:
+            if previous[0] != digest:
+                raise DomainError(409, "This request identifier has already been used")
+            # A delayed replay returns current state without reapplying an obsolete edit.
+            if not hosted.visible(c, skill, owner, ready):
+                if not data:
+                    return {"deleted": True}
+                raise DomainError(404, "Published service not found")
+            return reviews.detail(hosted, c, skill, owner)
+        c.execute("INSERT INTO hosted_commands VALUES(?,?,?,?)", (owner, key, digest, job))
+        result = reviews.change_in_transaction(hosted, c, owner, skill, data, ready)
+        stamp = result["my_review"]["updated_at"] if data else None
+        c.execute("UPDATE hosted_requests SET reviewed_at=? WHERE id=?", (stamp, grant["id"]))
+        return result

@@ -171,3 +171,29 @@ def test_hosted_audience_upgrade_preserves_existing_publishers(tmp_path, monkeyp
         with pytest.raises(sqlite3.IntegrityError):
             c.execute("UPDATE hosted_skills SET audience=NULL")
         assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_upgrade_keeps_web_tasks_private_by_default(tmp_path, monkeypatch):
+    db = Database(tmp_path / "pre-consent.sqlite3")
+    with monkeypatch.context() as patch:
+        patch.setattr(migrations, "MIGRATIONS", MIGRATIONS[:35])
+        db.initialize()
+        with db.connect() as c:
+            c.executemany(
+                "INSERT INTO accounts(id,username,password_hash,created_at) VALUES(?,?,'stub',0)",
+                [("seller", "seller"), ("buyer", "buyer")],
+            )
+            c.execute("""INSERT INTO hosted_skills(id,owner,filename,cipher,status,updated_at,
+                audience,price) VALUES('s','seller','SKILL.md',X'00','published',0,'friends',1)""")
+            c.execute("""INSERT INTO hosted_tasks(id,service_id,buyer,seller,title,price,
+              created_at,updated_at,status)
+              VALUES('job','s','buyer','seller','Title',1,0,1,'completed')""")
+            c.execute("""INSERT INTO hosted_reviews VALUES('s','buyer',4,'Good',2)""")
+    db.initialize()
+    db.initialize()
+    with db.connect() as c:
+        assert not c.execute("PRAGMA foreign_key_check").fetchall()
+        assert not c.execute("SELECT 1 FROM hosted_requests").fetchone()
+        assert c.execute("SELECT status FROM hosted_tasks").fetchone()[0] == "completed"
+        assert c.execute("SELECT audience FROM hosted_skills").fetchone()[0] == "friends"
+        assert c.execute("SELECT stars FROM hosted_reviews").fetchone()[0] == 4
