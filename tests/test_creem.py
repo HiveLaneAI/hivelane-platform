@@ -112,7 +112,26 @@ def sandbox(pilot, monkeypatch):
             calls.append((method, path, json.loads(body) if body else {}))
             response = wire.getresponse.return_value
             response.status = 200
-            if method == "GET":
+            if method == "GET" and path.startswith("/v1/checkouts?request_id="):
+                ref = path.removeprefix("/v1/checkouts?request_id=")
+                pending = [
+                    (n, payload)
+                    for n, (op, _, payload) in enumerate(calls, 1)
+                    if op == "POST" and payload["request_id"] == ref
+                ]
+                assert len(pending) == 1
+                n, payload = pending[0]
+                response.status = options.get("lookup_status", 200)
+                data = dict(
+                    id=f"ch_{n}",
+                    product=payload["product_id"],
+                    request_id=ref,
+                    status="pending",
+                    mode="prod" if options.get("live") else "test",
+                    units=1,
+                    checkout_url=f"https://checkout.creem.io/ch_{n}",
+                ) | options.get("lookup", {})
+            elif method == "GET":
                 product = path.removeprefix("/v1/products/")
                 pack = next(p for p in PACKS if "prod_" + p["id"] == product)
                 data = (
@@ -161,8 +180,7 @@ def sandbox(pilot, monkeypatch):
 
 
 def receipt(calls):
-    data = calls[-1][2]
-    num = len(calls)
+    num, data = [(n, data) for n, (op, _, data) in enumerate(calls, 1) if op == "POST"][-1]
     product = data["product_id"]
     cents = next(p["price_cents"] for p in PACKS if "prod_" + p["id"] == product)
     return dict(

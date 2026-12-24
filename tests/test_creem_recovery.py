@@ -14,7 +14,7 @@ from test_creem_refunds import _accounts
 
 from hivelane.db import Database
 from hivelane.infrastructure import migrations
-from hivelane.modules.commerce import topups, turns
+from hivelane.modules.commerce import creem, topups, turns
 
 
 def test_upgrade_preserves_receipts_and_marks_unbound_quotes_as_ambiguous(tmp_path, monkeypatch):
@@ -205,3 +205,108 @@ def test_reviewed_receipt_cannot_settle_again_on_another_account(sandbox, monkey
             c.execute("SELECT count(*) FROM credit_entries WHERE source='purchased'").fetchone()[0]
             == 1
         )
+
+
+@pytest.mark.parametrize("stall", ["GET", "POST"])
+def test_only_the_new_holder_can_finish_an_expired_creation_lease(sandbox, monkeypatch, stall):
+    client, db, calls, _ = sandbox
+    started, resume = Event(), Event()
+    request = creem._request
+
+    def slow(*args):
+        response = request(*args)
+        if args[1] == stall and not started.is_set():
+            started.set()
+            assert resume.wait(10)
+        return response
+
+    monkeypatch.setattr(creem, "_request", slow)
+    with ThreadPoolExecutor(1) as pool:
+        original = pool.submit(client.post, PAY, json=DATA)
+        try:
+            assert started.wait(5)
+            with db.connect() as c:
+                c.execute("PRAGMA busy_timeout=0")
+                c.execute("BEGIN IMMEDIATE")
+                ref = c.execute("SELECT id FROM creem_checkouts").fetchone()[0]
+            assert client.post(PAY, json=DATA).status_code == 409
+            advance(monkeypatch, 61)
+            assert client.post(PAY, json=DATA | {"pack_id": "plus"}).status_code == 409
+            recovered = client.post(PAY, json=DATA)
+            recovered.raise_for_status()
+        finally:
+            resume.set()
+        assert original.result().status_code == 409
+    assert client.post(PAY, json=DATA).json() == recovered.json()
+    assert [body["request_id"] for method, _, body in calls if method == "POST"] == [ref]
+    if stall == "POST":
+        assert calls[-1] == ("GET", "/v1/checkouts?request_id=" + ref, {})
+    with db.connect() as c:
+        assert not c.execute("SELECT * FROM creem_creation").fetchone()
+        assert (
+            c.execute("SELECT checkout_url FROM creem_checkouts").fetchone()[0]
+            == recovered.json()["checkout_url"]
+        )
+    send(client, receipt(calls)).raise_for_status()
+    with db.connect() as c:
+        assert (
+            c.execute("SELECT count(*) FROM credit_postings WHERE channel='creem'").fetchone()[0]
+            == 1
+        )
+
+
+def test_missing_provider_reply_recovers_only_a_verified_pending_page(sandbox, monkeypatch):
+    client, db, calls, options = sandbox
+    request = creem._request
+
+    def crash(*args):
+        response = request(*args)
+        if args[1] == "POST":
+            raise RuntimeError("interrupted after submission")
+        return response
+
+    with monkeypatch.context() as patch:
+        patch.setattr(creem, "_request", crash)
+        with pytest.raises(RuntimeError, match="interrupted after submission"):
+            client.post(PAY, json=DATA)
+    db.initialize()
+    advance(monkeypatch, 61)
+    options["lookup_status"] = 404
+    assert client.post(PAY, json=DATA).status_code == 502
+    options["lookup_status"] = 200
+    for invalid in (
+        dict(request_id=None),
+        dict(request_id="another"),
+        dict(mode="prod"),
+        dict(units=2),
+        dict(status="completed"),
+        dict(product="prod_plus"),
+        dict(checkout_url="https://invalid.example/ch_2"),
+    ):
+        options["lookup"] = invalid
+        assert client.post(PAY, json=DATA).status_code in (409, 502)
+    options["lookup"] = {}
+    assert client.post(PAY, json=DATA).json() == {"checkout_url": "https://checkout.creem.io/ch_2"}
+    assert len([op for op, _, _ in calls if op == "POST"]) == 1
+
+
+def test_verified_payment_before_provider_binding_goes_to_review(sandbox, monkeypatch):
+    client, db, calls, _ = sandbox
+    request = creem._request
+
+    def early_payment(*args):
+        response = request(*args)
+        if args[1] == "POST":
+            topups.record(db, receipt(calls))
+        return response
+
+    monkeypatch.setattr(creem, "_request", early_payment)
+    assert client.post(PAY, json=DATA).status_code == 409
+    assert client.post(PAY, json=DATA).status_code == 409
+    assert len(calls) == 2
+    send(client, receipt(calls)).raise_for_status()
+    with db.connect() as c:
+        assert not c.execute("SELECT * FROM creem_creation").fetchone()
+        assert c.execute("SELECT review FROM creem_receipts").fetchone()[0] == "unbound_checkout"
+        assert c.execute("SELECT checkout_url FROM creem_checkouts").fetchone()[0] is None
+        assert not c.execute("SELECT * FROM credit_postings WHERE channel='creem'").fetchone()

@@ -34,3 +34,41 @@ no automatic refund and never transfers a balance by username. A successful
 provider refund updates the result through its signed webhook. Preserve the
 receipt and refund records after reconciliation. Historical posted purchases
 are unchanged by the upgrade.
+
+## Interrupted checkout creation
+
+Each browser retry must reuse its original request ID, product and environment.
+The server pins the quote to the owner and sends a separate random reference to
+the provider. Repeating an already bound, unpaid request returns the original
+validated URL within 30 minutes of creation. Expiry ends local reuse only.
+Keep payment webhooks active even when new sales are paused.
+
+A creator holds a 60-second lease, capped by the local expiry. Other requests
+receive HTTP 409 during that lease. On retry after an interruption the server
+claims the same reference, then uses the persisted submission state.
+
+- Before a checkout POST is possible, the next holder can repeat the catalog
+  check and create the first provider page.
+- Before sending the POST, the holder records that subsequent attempts must
+  look up the original reference. This includes a crash between that write and
+  the network call. Upgrades conservatively apply the same rule to unbound
+  quotes from older versions.
+- Recovery attempts only `GET /v1/checkouts?request_id=<server-reference>`.
+  The response must contain a pending checkout with the exact reference, mode,
+  product, quantity and an allowed payment URL. Verify this lookup and response
+  shape for the provider environment before enabling sales. Unsupported lookup,
+  ambiguous results or a missing page leave the request unresolved. A 502
+  never establishes that a second submission is safe.
+- A stale holder cannot publish its URL or clear another holder's reservation.
+  A verified payment that arrives before binding goes to operator review.
+
+For an unresolved submission, identify the server reference on a private
+read-only copy, then check that reference in the provider environment. Do not
+ask the buyer to pay again while the original outcome remains uncertain.
+
+```sql
+SELECT q.id, q.mode, q.created_at, l.lease_until, l.needs_lookup
+FROM creem_checkouts q JOIN creem_creation l ON l.checkout_ref = q.id
+WHERE q.checkout_id IS NULL AND l.needs_lookup = 1
+ORDER BY q.created_at;
+```

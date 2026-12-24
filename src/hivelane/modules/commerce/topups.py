@@ -12,6 +12,7 @@ from hivelane.modules.commerce import creem, refunds, turns
 # Local limits on URL reuse and closure. Neither invalidates a provider page.
 CHECKOUT_WINDOW = 30 * 60
 RECENT_PAYMENT = 5 * 60
+CREATION_LEASE = 60
 
 PACKS = {
     "starter": (1000, 100),
@@ -36,8 +37,10 @@ def check_closure(c, account):
     """Serialize account closure with receipt posting under the account writer."""
     now = time.time()
     latest = c.execute(
-        """SELECT max(CASE WHEN paid_at IS NULL THEN created_at+? ELSE paid_at+? END)
-           FROM creem_checkouts q WHERE account_id=? AND NOT EXISTS
+        """SELECT max(CASE WHEN l.needs_lookup=0 THEN l.lease_until
+                           WHEN paid_at IS NULL THEN created_at+? ELSE paid_at+? END)
+           FROM creem_checkouts q LEFT JOIN creem_creation l ON l.checkout_ref=q.id
+           WHERE account_id=? AND NOT EXISTS
            (SELECT 1 FROM creem_payment_review WHERE checkout_ref=q.id)""",
         (CHECKOUT_WINDOW, RECENT_PAYMENT, account),
     ).fetchone()[0]
@@ -60,54 +63,106 @@ def checkout(owner, settings, pack_id, request_id, environment):
     rate_limit(owner.database, "creem:" + owner.id, 12, 300)
     price, credits = PACKS[pack_id]
     product = getattr(config, pack_id)
-    # Only the server-generated reference leaves the instance. Reserve the retry key
-    # under a writer lock, then release that lock before the provider calls.
-    ref = str(uuid4())
+    token = str(uuid4())
     with owner.database.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         owner.current(c)
-        prior = c.execute(
-            "SELECT * FROM creem_checkouts WHERE account_id=? AND request_key=?",
+        now = time.time()
+        quote = c.execute(
+            """SELECT q.*,r.reason AS review FROM creem_checkouts q
+               LEFT JOIN creem_payment_review r ON r.checkout_ref=q.id
+               WHERE q.account_id=? AND q.request_key=?""",
             (owner.id, request_id),
         ).fetchone()
-        if prior:
+        if quote:
             if (
-                prior["pack"] != pack_id
-                or prior["paid_at"] is not None
-                or prior["product"] != product
-                or prior["mode"] != environment
-                or prior["price_cents"] != price
-                or prior["credits"] != credits
+                quote["pack"] != pack_id
+                or quote["paid_at"] is not None
+                or quote["review"]
+                or quote["product"] != product
+                or quote["mode"] != environment
+                or quote["price_cents"] != price
+                or quote["credits"] != credits
             ):
                 raise DomainError(409, "This checkout request has already been used.")
-            if prior["created_at"] + CHECKOUT_WINDOW <= time.time():
+            ref, created = quote["id"], quote["created_at"]
+            if created + CHECKOUT_WINDOW <= now:
                 raise DomainError(409, "Checkout expired. Check your Credits before buying again.")
-            if not prior["checkout_id"]:
-                raise DomainError(409, "The checkout is being prepared.")
-            return {"checkout_url": prior["checkout_url"]}
-        c.execute(
-            """INSERT INTO creem_checkouts
-            (id,account_id,request_key,pack,product,price_cents,credits,created_at,mode)
-            VALUES (?,?,?,?,?,?,?,?,?)""",
-            (ref, owner.id, request_id, pack_id, product, price, credits, time.time(), environment),
-        )
-    try:
-        identifier, url = creem.create(config, product, price, ref, settings.site_origin)
-        with owner.database.connect() as c:
-            c.execute("BEGIN IMMEDIATE")
-            owner.current(c)
+            if quote["checkout_id"]:
+                return {"checkout_url": quote["checkout_url"]}
+        else:
+            ref, created = str(uuid4()), now
             c.execute(
-                "UPDATE creem_checkouts SET checkout_id=?,checkout_url=? WHERE id=?",
-                (identifier, url, ref),
+                """INSERT INTO creem_checkouts
+                   (id,account_id,request_key,pack,product,price_cents,credits,created_at,mode)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                (ref, owner.id, request_id, pack_id, product, price, credits, now, environment),
             )
+            c.execute("INSERT INTO creem_creation(checkout_ref) VALUES(?)", (ref,))
+        lease = c.execute(
+            """UPDATE creem_creation SET lease_token=?,lease_until=?
+               WHERE checkout_ref=? AND lease_until<=? RETURNING needs_lookup""",
+            (token, min(created + CHECKOUT_WINDOW, now + CREATION_LEASE), ref, now),
+        ).fetchone()
+        if not lease:
+            raise DomainError(409, "Checkout is being prepared. Retry with the same request ID.")
+
+    try:
+        if lease["needs_lookup"]:
+            identifier, url = creem.recover(config, product, price, ref)
+        else:
+            creem.check_product(config, product, price)
+            _mark_submission(owner, ref, token)
+            identifier, url = creem.create(config, product, price, ref, settings.site_origin)
+        _bind(owner, ref, token, identifier, url)
     except (DomainError, sqlite3.IntegrityError) as err:
-        # An unbound checkout has never been exposed to the browser and cannot settle.
+        # Preserve ambiguous submissions. Never clear another creator's lease.
         with owner.database.connect() as c:
-            c.execute("DELETE FROM creem_checkouts WHERE id=? AND checkout_id IS NULL", (ref,))
+            c.execute(
+                """UPDATE creem_creation SET lease_token=NULL,lease_until=0
+                   WHERE checkout_ref=? AND lease_token=?""",
+                (ref, token),
+            )
         if isinstance(err, sqlite3.IntegrityError):
             raise DomainError(409, "Conflicting checkout reference.") from None
         raise
     return {"checkout_url": url}
+
+
+def _lost_lease():
+    return DomainError(409, "Checkout state changed. Retry with the same request ID.")
+
+
+def _mark_submission(owner, ref, token):
+    # Commit before the provider POST. From here on any retry may only look up
+    # this reference, even if the first process dies before receiving a reply.
+    with owner.database.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        owner.current(c)
+        if not c.execute(
+            """UPDATE creem_creation SET needs_lookup=1 WHERE checkout_ref=? AND lease_token=?
+               AND lease_until>? AND needs_lookup=0""",
+            (ref, token, time.time()),
+        ).rowcount:
+            raise _lost_lease()
+
+
+def _bind(owner, ref, token, identifier, url):
+    with owner.database.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        owner.current(c)
+        if not c.execute(
+            """DELETE FROM creem_creation WHERE checkout_ref=? AND lease_token=?
+               AND lease_until>? AND needs_lookup=1""",
+            (ref, token, time.time()),
+        ).rowcount:
+            raise _lost_lease()
+        if not c.execute(
+            """UPDATE creem_checkouts SET checkout_id=?,checkout_url=?
+               WHERE id=? AND account_id=? AND checkout_id IS NULL""",
+            (identifier, url, ref, owner.id),
+        ).rowcount:
+            raise _lost_lease()
 
 
 def record(database, event, environment="test"):
