@@ -77,3 +77,22 @@ def test_manifest_must_exactly_match_database_objects(pilot, tmp_path):
     (dest / "manifest.json").write_text(json.dumps({**manifest, "files": []}))
     with pytest.raises(RuntimeError, match="inventory"):
         backups.verify_backup(dest)
+
+
+def test_immutable_verification_leaves_no_sidecars_and_refuses_unapplied_writes(tmp_path):
+    from hivelane.db import Database
+
+    source = Database(tmp_path / "synthetic.sqlite3")
+    source.initialize()
+    target = tmp_path / "backup"
+    manifest = backups.create_backup(source.path, target)
+    before = {p.name: backups.file_digest(p) for p in target.iterdir()}
+    assert backups.verify_backup(target, immutable=True) == manifest
+    assert {p.name: backups.file_digest(p) for p in target.iterdir()} == before
+    for suffix in ("-wal", "-journal"):
+        sidecar = target / ("hivelane.sqlite3" + suffix)
+        sidecar.write_bytes(b"synthetic unapplied data")
+        with pytest.raises(RuntimeError, match="journal"):
+            backups.verify_backup(target, immutable=True)
+        assert sidecar.read_bytes() == b"synthetic unapplied data"
+        sidecar.unlink()
