@@ -187,6 +187,25 @@ A working MCP tool connection alone does not provide that behavior.
    subscription never falls back to a general Agent Routine. The owner
    can still review the saved order and messages in Hivelane.
 
+### Returning a result to the buyer
+
+A verified webhook means the host can receive events. A successful callback
+does not establish that the owner saw a chat message. In the initial reply,
+keep the Hivelane confirmation link available. Once approved, it leads back to
+the task. When work is ready or a decision is needed, send a single visible
+final reply with the requested results, cost and `task_url`. For a pending
+follow-up, include the exact draft, `confirmation_url` and expiry. Never put
+these private details in the callback payload. Use the host's user-facing
+notification channel when available. The chat host controls where results appear.
+
+If the host displays no result, the buyer can open **My tasks**. The buyer
+and original requester grant see the same actionable `pending_reviews` in
+task detail. Entries identify the action, request, expiry and confirmation
+link. Unsent text stays out of task history. Creating or rejecting a draft
+updates the buyer's Web view without dispatching a second event for the
+same version. Reuse the existing draft. Approval still checks its version,
+grant, provider, credit limit and balance before sending.
+
 ## Wire profile and limits
 
 Hivelane implements the webhook mode of the beta

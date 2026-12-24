@@ -67,6 +67,11 @@ def expire(c):
     )
 
 
+def app_link(hosted, path):
+    origin = hosted.settings.site_origin or hosted.settings.mcp_public_url or ""
+    return origin.rstrip("/") + "/app#" + path
+
+
 def receipt(hosted, row):
     status = row["status"]
     if status == "pending" and row["expires_at"] <= time.time():
@@ -76,15 +81,12 @@ def receipt(hosted, row):
         request_id=row["id"], status=status, connection_ref=token_digest(row["grant_id"])[:10]
     )
     if status == "pending":
-        result["confirmation_url"] = (
-            (hosted.settings.site_origin or hosted.settings.mcp_public_url).rstrip("/")
-            + "/app#hosted-request/"
-            + row["id"]
-        )
+        result["confirmation_url"] = app_link(hosted, "hosted-request/" + row["id"])
         result["next_step"] = (
             "Show the owner this link, connection_ref and draft. Only the owner can confirm in "
             "Hivelane. No funds reserved yet. Each delivery or revision costs 1 credit. "
-            "Questions and retries are free. Check hosted_request_status with this request_id."
+            "Questions and retries are free. Include this link in the final answer. After "
+            "approval it opens the task. If chat updates are missing, use My tasks in Hivelane."
         )
     elif status == "approved":
         result["next_step"] = "Read hosted_task with this task_id for messages and billing."
@@ -95,10 +97,23 @@ def buyer_receipt(hosted, c, buyer, row):
     result = receipt(hosted, row)
     if result["status"] in ("pending", "approved"):
         result.update(events.guidance(hosted, c, buyer, request_id=row["id"]))
-    if row["task_id"] and result["status"] == "pending":
-        budget = budgets.view(hosted, c, buyer.account_id, row["task_id"])
-        if budget and budget["paused_reason"]:
-            result["paused_reason"] = budget["paused_reason"]
+    if job := row["task_id"]:
+        result["task_url"] = app_link(hosted, "jobs/" + job)
+        if result["status"] == "pending":
+            if not actionable(hosted, c, buyer.account_id, row["id"]):
+                del result["confirmation_url"]
+                result["next_step"] = "This draft is no longer actionable. Read hosted_task."
+                return result
+            if budget := budgets.view(hosted, c, buyer.account_id, job):
+                result["budget"] = budget
+                if budget["paused_reason"]:
+                    result["paused_reason"] = budget["paused_reason"]
+            result["next_step"] = (
+                "This draft was not sent or charged. Stop spending. In one user-visible final "
+                "answer in the original chat, include the requested results, cost, exact draft, "
+                "confirmation_url, expiry and task_url. Only the owner can confirm or raise "
+                "the cap. Never retry to bypass review. My tasks also lists pending reviews."
+            )
     return result
 
 
@@ -182,6 +197,9 @@ def prepare(hosted, buyer, job, data, *, use_budget=False):
                 time.time() + LIFETIME,
             ),
         ).fetchone()
+        if job and not dispatch:
+            # Invalidate the owner's open Web view without triggering another MCP run.
+            tasks.notify(c, buyer.account_id)
         result = buyer_receipt(hosted, c, buyer, draft)
     if dispatch:
         hosted.wake_if_accepted(sent)
@@ -253,6 +271,8 @@ def preview(hosted, session, identifier):
                     "UPDATE hosted_requests SET status='rejected',sealed=NULL WHERE id=?",
                     (identifier,),
                 )
+                if row["task_id"]:
+                    tasks.notify(c, owner)
                 row = owner_row(c, owner, identifier)
         return screen(hosted, c, owner, row)
 
@@ -271,6 +291,46 @@ def checked_command(hosted, c, owner, row):
         data = Brief.model_validate(draft["command"])
         tasks.offering(c, owner, data, hosted.runtimes)
     return data
+
+
+def actionable(hosted, c, owner, identifier):
+    """Apply the same checks as the confirmation screen without changing a stale draft."""
+    try:
+        row = owner_row(c, owner, identifier)
+        if row["status"] != "pending" or row["expires_at"] <= time.time():
+            return False
+        checked_command(hosted, c, owner, row)
+    except DomainError:
+        return False
+    return True
+
+
+def task_links(hosted, c, owner, task):
+    """Only the original buyer can recover outstanding links. Never include unsent text."""
+    job = task["id"]
+    task["task_url"] = app_link(hosted, "jobs/" + job)
+    if task["status"] not in ("delivered", "needs_input") or not hosted.enabled:
+        return
+    rows = c.execute(
+        """SELECT d.id,d.action,d.expires_at FROM hosted_requests d
+           JOIN hosted_requests r ON r.task_id=d.task_id AND r.grant_id=d.grant_id
+              AND r.action='request' AND r.status='approved'
+           WHERE d.task_id=? AND d.status='pending' AND d.expires_at>?
+           ORDER BY d.expires_at DESC, d.id""",
+        (job, time.time()),
+    )
+    pending = [
+        dict(
+            request_id=row["id"],
+            action=row["action"],
+            expires_at=row["expires_at"],
+            confirmation_url=app_link(hosted, "hosted-request/" + row["id"]),
+        )
+        for row in rows
+        if actionable(hosted, c, owner, row["id"])
+    ]
+    if pending:
+        task["pending_reviews"] = pending
 
 
 def update_budget(hosted, session, job, data):
@@ -308,6 +368,8 @@ def decide(hosted, session, identifier, decision, budget=None):
         )
         if decision == "approve" and budget and row["action"] == "request":
             budgets.create(hosted, c, owner, task, identifier, budget)
+        if decision == "reject" and task:
+            tasks.notify(c, owner)
         response = screen(hosted, c, owner, owner_row(c, owner, identifier))
     if decision == "approve":
         hosted.wake_if_accepted(result)

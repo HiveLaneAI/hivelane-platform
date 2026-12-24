@@ -159,6 +159,7 @@ tests = [
   "mcp_hosted_events::test_unsubscribe_while_hosted_receiver_is_verifying",
   "mcp_hosted_events::test_hosted_event_revocation_wins_over_claim",
   "mcp_hosted_events::test_racing_approval_catches_up_and_retries_same_version",
+  "hosted_reporting::test_recover_review_without_replaying_a_message",
   "mcp_hosted_events::test_new_reply_supersedes_attempt_and_web_reapproval_keeps_route",
   "mcp_events::test_events_disabled_by_default",
   "mcp_events::test_background_dispatch_after_reply",
@@ -183,6 +184,7 @@ tests = [
 [F4]
 name = "Social visibility never grants access to private tasks"
 tests = [
+  "hosted_reporting::test_only_executable_drafts_have_recovery_links",
   "mcp_hosted_events::test_hosted_event_consent_and_task_boundaries",
   "mcp_events::test_discovery_and_grant_bound_subscriptions",
   "mcp_events::test_cannot_redirect_routine",
