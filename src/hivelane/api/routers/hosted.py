@@ -5,7 +5,7 @@ import json
 import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
@@ -58,6 +58,20 @@ Writer = Annotated[OwnerSession, Depends(writer)]
 def directory(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     return request.app.state.hosted.directory()
+
+
+PageSize = Annotated[int, Query(ge=1, le=100)]
+PageOffset = Annotated[int, Query(ge=0, le=1000000)]
+
+
+@router.get("/tasks")
+def task_page(request: Request, owner: Owner, limit: PageSize = 50, offset: PageOffset = 0):
+    return request.app.state.hosted.page(owner, "tasks", limit, offset)
+
+
+@router.get("/activity")
+def ledger_page(request: Request, owner: Owner, limit: PageSize = 50, offset: PageOffset = 0):
+    return request.app.state.hosted.page(owner, "activity", limit, offset)
 
 
 @router.get("/workspace")

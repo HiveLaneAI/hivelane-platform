@@ -8,7 +8,8 @@ from hivelane.errors import DomainError
 from hivelane.modules.commerce import hosted_credits, turns
 from hivelane.modules.hosted import access, budgets
 
-TASKS = """SELECT t.*, a.username AS buyer_name, b.username AS seller_name
+TASKS = """SELECT t.*, EXISTS(SELECT 1 FROM hosted_holds h WHERE h.task_id=t.id) AS legacy,
+           a.username AS buyer_name, b.username AS seller_name
            FROM hosted_tasks t JOIN accounts a ON a.id=t.buyer JOIN accounts b ON b.id=t.seller"""
 ACTIONS = {
     "approve": ("seller", {"requested"}, "accepted"),
@@ -56,12 +57,26 @@ def listing(row):
     return {**result, "quote": quote(row)}
 
 
-def item(c, row, owner):
+def page(c, owner, limit=-1, offset=0):
+    rows = c.execute(
+        TASKS
+        + """ WHERE t.buyer=? OR t.seller=? ORDER BY t.updated_at DESC,t.id LIMIT ? OFFSET ?""",
+        (owner, owner, limit, offset),
+    ).fetchall()
+    bills = turns.skill_bills(c, [r["id"] for r in rows if not r["legacy"]])
+    return [item(c, row, owner, bills=bills) for row in rows]
+
+
+def item(c, row, owner, *, bills=None):
     side = "buy" if row["buyer"] == owner else "sell"
     peer = row["seller_name" if side == "buy" else "buyer_name"]
+    if bills is None:
+        bill = None if row["legacy"] else turns.billing(c, "skill", row["id"])
+    else:
+        bill = bills.get(row["id"])
     return {
         **{k: row[k] for k in ("id", "service_id", "title", "price", "status", "updated_at")},
-        **({"billing": turns.billing(c, "skill", row["id"])} if not legacy(c, row["id"]) else {}),
+        **({"billing": bill} if bill is not None else {}),
         "account_id": owner,
         "version": row["version"],
         "side": side,

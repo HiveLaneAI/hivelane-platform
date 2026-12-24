@@ -142,6 +142,34 @@ class Hosted:
                 available_credits=turns.summary(c, owner)["available"],
             )
 
+    def page(self, owner, collection, limit, offset):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            if collection == "tasks":
+                rows = tasks.page(c, owner, limit + 1, offset)
+            else:
+                # Fetch at most the prefix needed from each ledger before merging.
+                bound = offset + limit + 1
+                rows = turns.activity(c, owner, bound)
+                rows.extend(
+                    dict(r)
+                    for r in c.execute(
+                        """SELECT t.id,CASE WHEN t.buyer=? THEN 'buy' ELSE 'sell' END side,
+                           t.price,t.title,t.status,t.updated_at FROM hosted_tasks t
+                       JOIN hosted_holds h ON h.task_id=t.id WHERE t.buyer=? OR t.seller=?
+                       ORDER BY t.updated_at DESC,t.id LIMIT ?""",
+                        (owner, owner, owner, bound),
+                    )
+                )
+                rows.sort(key=lambda row: (-row["updated_at"], row["id"]))
+                rows = rows[offset:]
+            return {
+                "account_id": owner,
+                "revision": revision(c, owner),
+                collection: rows[:limit],
+                "next_offset": offset + limit if len(rows) > limit else None,
+            }
+
     def workspace(self, owner):
         with self.database.connect() as c:
             c.execute("BEGIN")
@@ -154,20 +182,14 @@ class Hosted:
                 )
             ]
             self.annotate(c, skills)
-            items = [
-                tasks.item(c, r, owner)
-                for r in c.execute(
-                    tasks.TASKS + " WHERE t.buyer=? OR t.seller=? ORDER BY t.updated_at DESC",
-                    (owner, owner),
-                )
-            ]
+            items = tasks.page(c, owner)
             wallet = turns.summary(c, owner)
             wallet["activity"] = turns.activity(c, owner) + [
                 {k: r[k] for k in ("id", "side", "price", "title", "status", "updated_at")}
                 for r in items
                 if "billing" not in r
             ]
-            wallet["activity"].sort(key=lambda row: row["updated_at"], reverse=True)
+            wallet["activity"].sort(key=lambda row: (-row["updated_at"], row["id"]))
             return dict(
                 account_id=owner,
                 enabled=self.enabled,
