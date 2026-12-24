@@ -36,3 +36,15 @@ Older records did not distinguish a generated random password from one chosen by
 A closure returns HTTP 409 while a service job, order or delivery is active, or the account holds an administrative, organization owner, Indexer provider or platform operator role. Complete or resolve active work and transfer responsibilities first.
 
 Closure signs the member out, revokes credentials, removes both webhook routes, withdraws listings and board requests, and clears the profile, invitations, friendships, source imports, grants and Google Contacts cache. Google token revocation is attempted after local deletion. Anonymous participant rows remain so other people's conversations, files, matching and financial history still reference valid records. Material already sent to another participant can contain identifying information. Existing recovery backups and data held by external providers have separate retention policies.
+
+### Recent Credit payments
+
+Close any Creem payment tabs and verify the wallet before closing the account.
+A pending checkout can delay closure for 30 minutes from its creation. A payment
+posted just before closure gives the owner five minutes to see the new balance.
+HTTP 409 includes the remaining wait rounded up to minutes. These windows apply
+to this instance. A provider page might still accept a payment later.
+
+A verified payment reaching the instance after closure goes to
+[operator review](CREEM-RECOVERY.md). The former member and any new holder of
+the same username receive no Credits from that payment.

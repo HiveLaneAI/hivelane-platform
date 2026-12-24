@@ -97,6 +97,11 @@ def drop_hosted_order_extensions(c):
     c.execute("DROP TRIGGER notify_revoked_buyer")
     c.execute("DROP TABLE hosted_decisions")
     c.execute("DROP INDEX oauth_limit_expiry")
+    c.execute("DROP VIEW creem_receipts")
+    c.execute("DROP TRIGGER protect_reviewed_checkout_INSERT")
+    c.execute("DROP TRIGGER protect_reviewed_checkout_UPDATE")
+    c.execute("DROP TABLE creem_payment_review")
+    c.execute("DROP TABLE creem_creation")
     for trigger in (
         "revoke_hosted_route",
         "retire_hosted_route",
