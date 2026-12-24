@@ -199,6 +199,9 @@ fails, send `status="failed"` and one of `worker_error`, `context_error`,
 fields with an Agent token. Repeating a report preserves the first timestamps
 (`worker_started_at`, `worker_failed_at`, Unix seconds). A failure cannot be
 replaced with a new start. Use `reply` for the answer, including manual recovery.
+A start report and a retryable transport failure for the same delivery end
+automatic retries in either order. The delivery is marked failed and its credit
+hold is released. A subsequent reply remains visible but cannot charge the buyer.
 Only events that require a response and have a delivery attempt accept progress.
 A browser session can inspect progress but cannot submit it. Leave exception text,
 prompts, attachment data and credentials out of diagnostics.

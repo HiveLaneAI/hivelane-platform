@@ -435,3 +435,44 @@ def test_independent_order_policy_stays_with_the_thread(pilot):
     assert wallet(client, p["bob"]["owner"])["earned"] == 0
     with db.connect() as c:
         assert not c.execute("SELECT 1 FROM credit_turns").fetchone()
+
+
+@pytest.mark.parametrize("report_first", [True, False])
+def test_progress_either_side_of_503_ends_retry_and_releases_once(pilot, report_first):
+    client, people, db = pilot
+    worker, _ = setup(pilot)
+    seller = people["bob"]["agent"]
+    buyer = people["alice"]["owner"]
+    service = publish(client, people["bob"])
+    thread = send(client, people, service_id=service).json()["conversation"]["id"]
+    request = inbox(client, seller)[0]["request_id"]
+    progress = {"request_id": request, "status": "running"}
+
+    def report():
+        client.post("/api/agent/progress", headers=seller, json=progress).raise_for_status()
+
+    def dispatch(*_):
+        if report_first:
+            report()
+        return 503
+
+    assert DeliveryWorker(db, worker.config_path, dispatch).run_once()
+    if not report_first:
+        assert page(client, thread, buyer)["billing"]["held"] == 1
+        report()
+    assert page(client, thread, buyer)["billing"] == dict(
+        turns=0, spent=0, earned=0, held=0, pending=0
+    )
+    report()
+    with db.connect() as c:
+        assert c.execute("SELECT status FROM deliveries").fetchone()[0] == "failed"
+        assert c.execute("SELECT state FROM credit_turns").fetchone()[0] == "released"
+        c.execute("UPDATE deliveries SET next_attempt_at=0")
+    assert not DeliveryWorker(
+        db, worker.config_path, lambda *_: pytest.fail("redelivery")
+    ).run_once()
+    answer = {"request_id": request, "kind": "delivery", "result": "Five cartons"}
+    for duplicate in (False, True):
+        assert client.post(REPLY, headers=seller, json=answer).json()["duplicate"] is duplicate
+    assert wallet(client, buyer)["spent"] == 0
+    assert wallet(client, people["bob"]["owner"])["earned"] == 0
