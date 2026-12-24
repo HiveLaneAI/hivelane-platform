@@ -7,10 +7,12 @@ from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from starlette.concurrency import run_in_threadpool
 
 from hivelane.adapters.client import AgentClient
+from hivelane.errors import DomainError
 from hivelane.models import ReviewSort
 
 from .event_guidance import REPLY_SETUP
@@ -274,15 +276,21 @@ def create_server(
         the requester 1 reserved credit. Use kind='question' for free clarification.
         Questions and untyped replies release the reservation. Omit kind for connection checks.
         """
-        return await call(
-            "/api/agent/replies",
-            "POST",
-            {
-                "request_id": request_id,
-                "result": result,
-                **({"kind": kind} if kind is not None else {}),
-            },
-        )
+        try:
+            return await call(
+                "/api/agent/replies",
+                "POST",
+                {
+                    "request_id": request_id,
+                    "result": result,
+                    **({"kind": kind} if kind is not None else {}),
+                },
+            )
+        except DomainError as exc:
+            # Only classify definitive server rejections, never infer one from transport errors.
+            if exc.status_code in (400, 403, 404, 409, 422):
+                raise ToolError(f"hivelane_reply_rejected:{exc.status_code}") from None
+            raise
 
     @server.tool(structured_output=True)
     async def offer_service(

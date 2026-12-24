@@ -5,7 +5,7 @@ import json
 import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
@@ -60,6 +60,20 @@ def directory(request: Request, response: Response):
     return request.app.state.hosted.directory()
 
 
+PageSize = Annotated[int, Query(ge=1, le=100)]
+PageOffset = Annotated[int, Query(ge=0, le=1000000)]
+
+
+@router.get("/tasks")
+def task_page(request: Request, owner: Owner, limit: PageSize = 50, offset: PageOffset = 0):
+    return request.app.state.hosted.page(owner, "tasks", limit, offset)
+
+
+@router.get("/activity")
+def ledger_page(request: Request, owner: Owner, limit: PageSize = 50, offset: PageOffset = 0):
+    return request.app.state.hosted.page(owner, "activity", limit, offset)
+
+
 @router.get("/workspace")
 def workspace(request: Request, owner: Owner):
     return request.app.state.hosted.workspace(owner)
@@ -83,6 +97,12 @@ def remove(request: Request, owner: Writer, identifier: str):
 @router.post("/tasks", status_code=201)
 def order(request: Request, owner: Writer, data: Brief):
     return request.app.state.hosted.command(owner, None, data)
+
+
+@router.get("/tasks/{identifier}/snapshot")
+def snapshot(request: Request, response: Response, owner: Owner, identifier: str):
+    response.headers["Cache-Control"] = "no-store"
+    return request.app.state.hosted.snapshot(owner, identifier)
 
 
 @router.get("/tasks/{identifier}")

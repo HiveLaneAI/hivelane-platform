@@ -38,6 +38,7 @@ from . import (
     v037_hosted_budgets,
     v038_hosted_events,
     v039_creem_recovery,
+    v040_hosted_integrity,
 )
 
 MIGRATIONS = (
@@ -80,6 +81,7 @@ MIGRATIONS = (
     v037_hosted_budgets,
     v038_hosted_events,
     v039_creem_recovery,
+    v040_hosted_integrity,
 )
 
 

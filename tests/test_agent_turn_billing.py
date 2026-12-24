@@ -52,7 +52,9 @@ def test_web_and_mcp_share_linked_turns_and_permission_checks(hosted):
         result = await sdk.call_tool("reply", args)
         assert result.structured_content["message"]["reply_kind"] == "question"
         assert (await sdk.call_tool("reply", args)).structured_content["duplicate"]
-        assert (await sdk.call_tool("reply", {**args, "kind": "delivery"})).is_error
+        conflict = await sdk.call_tool("reply", {**args, "kind": "delivery"})
+        assert conflict.is_error
+        assert conflict.content[0].text == "Error executing tool reply: hivelane_reply_rejected:409"
 
     asyncio.run(mcp_session(client, grants["bob"], worker))
     snapshot = page(client, thread, BROWSER)

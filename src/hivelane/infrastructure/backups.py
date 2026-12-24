@@ -62,6 +62,18 @@ def copy_database(source, target):
             src.backup(dest)
 
 
+def inventory(c, tables):
+    if "attachments" not in tables or "storage_key" not in tables["attachments"]["columns"]:
+        return []
+    return [
+        dict(zip(("key", "size_bytes", "sha256"), row, strict=True))
+        for row in c.execute(
+            "SELECT storage_key,size_bytes,sha256 FROM attachments "
+            "WHERE storage_key IS NOT NULL ORDER BY storage_key"
+        )
+    ]
+
+
 def create_backup(source: Path, destination: Path):
     if not source.is_file():
         raise FileNotFoundError("Source database does not exist")
@@ -77,15 +89,7 @@ def create_backup(source: Path, destination: Path):
             raise RuntimeError("Backup has invalid foreign keys")
         version = c.execute("SELECT value FROM schema_metadata WHERE key='version'").fetchone()[0]
         tables = table_fingerprints(c)
-        files = []
-        if "attachments" in tables and "storage_key" in tables["attachments"]["columns"]:
-            files = [
-                dict(zip(("key", "size_bytes", "sha256"), row, strict=True))
-                for row in c.execute(
-                    "SELECT storage_key,size_bytes,sha256 FROM attachments "
-                    "WHERE storage_key IS NOT NULL ORDER BY storage_key"
-                )
-            ]
+        files = inventory(c, tables)
     # Re-read the source only for validation when it is stopped by the caller.
     # Live snapshots use SQLite's backup transaction as their consistency boundary.
     for item in files:
@@ -128,6 +132,11 @@ def verify_backup(directory: Path):
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as c:
         if table_fingerprints(c) != manifest["tables"]:
             raise RuntimeError("Backup table verification failed")
+        schema = c.execute("SELECT value FROM schema_metadata WHERE key='version'").fetchone()
+        if not schema or schema[0] != manifest.get("schema"):
+            raise RuntimeError("Backup schema mismatch")
+        if inventory(c, manifest["tables"]) != manifest.get("files"):
+            raise RuntimeError("Backup attachment inventory mismatch")
     for item in manifest["files"]:
         if not re.fullmatch(r"[a-f0-9]{32}", item["key"]):
             raise RuntimeError("Invalid attachment storage key")
