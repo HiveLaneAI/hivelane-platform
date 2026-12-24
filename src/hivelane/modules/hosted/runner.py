@@ -144,6 +144,7 @@ def finish(database, row, lease, kind, body):
             "SELECT 1 FROM hosted_tasks WHERE id=? AND status='accepted' AND lease=?", (job, lease)
         ).fetchone():
             return  # Cancelled or reclaimed while inference ran.
+        c.execute("DELETE FROM hosted_busy WHERE task_id=?", (job,))
         if row["turn_key"]:
             if kind == "delivery":
                 if not turns.settle(c, row["turn_key"]):
@@ -207,11 +208,49 @@ def recover_disabled(database):
             tasks.notify(c, job["buyer"], job["seller"])
 
 
+def defer_busy(database, row, lease):
+    """Only a known unstarted turn may retain its hold for two bounded retries."""
+    with database.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if not c.execute(
+            "SELECT 1 FROM hosted_tasks WHERE id=? AND lease=? AND status='accepted'",
+            (row["id"], lease),
+        ).fetchone():
+            return True
+        attempts = c.execute(
+            "SELECT attempts FROM hosted_busy WHERE task_id=? AND version=?",
+            (row["id"], row["version"]),
+        ).fetchone()
+        n = (attempts[0] if attempts else 0) + 1
+        if n >= 3:
+            return False
+        due = time.time() + 2**n
+        c.execute(
+            "INSERT OR REPLACE INTO hosted_busy VALUES(?,?,?,?)",
+            (row["id"], row["version"], n, due),
+        )
+        c.execute("UPDATE hosted_tasks SET lease=NULL,lease_until=? WHERE id=?", (due, row["id"]))
+        return True
+
+
+def delay(database):
+    with database.connect() as c:
+        due = c.execute(
+            "SELECT min(lease_until) FROM hosted_tasks WHERE status='accepted'"
+        ).fetchone()[0]
+        return 30 if due is None else max(0.1, min(30, due - time.time()))
+
+
 def process(database, settings, cipher):
     work = claim(database)
     if not work:
         return False
     row, lease, history = work
+    if row["lease"] is not None:
+        # A previous process died or exceeded the lease. Its result is unknown.
+        # Fence the old response and release once instead of repeating inference.
+        finish(database, row, lease, "error", "")
+        return True
     try:
         payload = json.loads(cipher.decrypt(row["cipher"]))
         if payload["id"] != row["service_id"] or payload["owner"] != row["seller"]:
@@ -233,6 +272,10 @@ def process(database, settings, cipher):
                 k == "question" and question == normalized_question(text) for _, text, k in history
             ):
                 kind = "error"
+    except fleet.Busy:
+        if defer_busy(database, row, lease):
+            return True
+        kind, body = "error", ""
     except Exception:
         # Provider exceptions can embed private prompts. Never persist or log them.
         kind, body = "error", ""
@@ -245,25 +288,33 @@ async def run(service, stopped):
         return
     service.loop = asyncio.get_running_loop()
     service.wakeup = asyncio.Event()
+    try:
+        slots = service.settings.hosted_concurrency if service.settings.hosted_fleet_url else 1
+        await asyncio.gather(*(_drain(service, stopped) for _ in range(slots)))
+    finally:
+        service.loop = None
+
+
+async def _drain(service, stopped):
     shutdown = asyncio.create_task(stopped.wait())
     try:
         while not stopped.is_set():
             service.wakeup.clear()
+            timeout = 30
             try:
                 if await asyncio.to_thread(
                     process, service.database, service.settings, service.cipher
                 ):
                     continue
+                timeout = await asyncio.to_thread(delay, service.database)
             except sqlite3.Error:
                 logging.getLogger(__name__).warning("Hosted queue unavailable. Will retry.")
-            # Commits wake the runner. Also recover leases left behind by an interrupted process.
             ready = asyncio.create_task(service.wakeup.wait())
             try:
                 await asyncio.wait(
-                    {shutdown, ready}, timeout=30, return_when=asyncio.FIRST_COMPLETED
+                    {shutdown, ready}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED
                 )
             finally:
                 ready.cancel()
     finally:
-        service.loop = None
         shutdown.cancel()

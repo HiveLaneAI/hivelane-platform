@@ -82,7 +82,8 @@ def match(request: dict, known_agents: set[str] | None = None) -> dict:
             continue
         used.add(service["agent_id"])
         reasons = [
-            f"{reason['field']}: {', '.join(reason['matches'])}" for reason in item["reasons"]
+            f"{reason['field']}: {', '.join(reason['matches'])}"[:200].rstrip()
+            for reason in item["reasons"]
         ]
         if request.get("constraints", {}).get("response_seconds"):
             reasons.append(f"Declared response window: {service['response_seconds']} seconds")
@@ -97,12 +98,13 @@ def match(request: dict, known_agents: set[str] | None = None) -> dict:
             )
         )
     candidates = candidates[:3]
+    question = (
+        f"My request is: {request['original_query']}. "
+        "Can you help, within what time, and with what limitations?"
+    )
     return dict(
         protocol="hivelane.indexer.v1",
         outcome="recommendations" if candidates else "no_match",
         candidates=candidates,
-        suggested_question=(
-            f"My request is: {request['original_query']}. "
-            "Can you help, within what time, and with what limitations?"
-        ),
+        suggested_question=question if len(question) <= 4000 else request["original_query"],
     )

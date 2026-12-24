@@ -261,6 +261,8 @@ class Settings:
 
     billing: Billing = field(default_factory=Billing)
     creem: Creem = field(default_factory=Creem)
+    delivery_concurrency: int = 2
+    hosted_concurrency: int = 1
     hosted_fleet_url: str | None = None
     hosted_fleet_key: str | None = field(default=None, repr=False)
     hosted_model: str | None = None
@@ -276,6 +278,9 @@ class Settings:
     worker_verification_seconds: int = 7 * 86400
 
     def __post_init__(self):
+        for count in (self.delivery_concurrency, self.hosted_concurrency):
+            if type(count) is not int or not 1 <= count <= 8:
+                raise ValueError("Concurrency must be between 1 and 8")
         if self.worker_availability not in ("observe", "enforce"):
             raise ValueError("Use observe or enforce for worker availability")
         if (
@@ -416,6 +421,8 @@ class Settings:
             ),
             billing=Billing.from_environment(),
             creem=Creem.from_environment(),
+            delivery_concurrency=int(os.environ.get("HIVELANE_DELIVERY_CONCURRENCY", "2")),
+            hosted_concurrency=int(os.environ.get("HIVELANE_HOSTED_CONCURRENCY", "1")),
             hosted_fleet_url=os.environ.get("HIVELANE_HOSTED_FLEET_URL") or None,
             hosted_fleet_key=_fleet_key(),
             hosted_model=os.environ.get("HIVELANE_HOSTED_MODEL") or None,
@@ -432,3 +439,72 @@ class Settings:
     @property
     def database_path(self) -> Path:
         return self.data_dir / "hivelane.sqlite3"
+
+
+def _key_file_issues(path: Path, uid: int, gid: int | None, mode: int) -> list[str]:
+    """Inspect metadata only. Never open the key or expose its path on failure."""
+    import stat
+
+    if not path.is_absolute():
+        return ["relative_path"]
+    try:
+        info = path.lstat()
+    except (OSError, ValueError):
+        return ["unavailable"]
+    if stat.S_ISLNK(info.st_mode):
+        return ["symlink"]
+    if not stat.S_ISREG(info.st_mode):
+        return ["not_regular"]
+    issues = []
+    if info.st_uid != uid:
+        issues.append("owner")
+    if gid is not None and info.st_gid != gid:
+        issues.append("group")
+    if stat.S_IMODE(info.st_mode) != mode:
+        issues.append("permissions")
+    return issues
+
+
+def _main() -> int:
+    """Opt-in mount inspection, independent of Settings and service startup."""
+    import argparse
+
+    files = {
+        "events": ("HIVELANE_MCP_EVENT_KEY_FILE", 0o600),
+        "hosted": ("HIVELANE_HOSTED_KEY_FILE", 0o400),
+        "fleet": ("HIVELANE_HOSTED_FLEET_KEY_FILE", 0o600),
+    }
+    parser = argparse.ArgumentParser(
+        description="Check regular key files and ownership without reading key contents. "
+        "Expect Events and Fleet mode 0600 and Hosted mode 0400."
+    )
+    parser.add_argument("command", choices=["check-key-files"])
+    parser.add_argument("--uid", type=int, help="Expected owner UID (default effective UID)")
+    parser.add_argument("--gid", type=int, help="Expected Events group (default effective GID)")
+    parser.add_argument(
+        "--require", choices=files, nargs="+", default=(), help="Fail for absent file settings"
+    )
+    args = parser.parse_args()
+    if os.name != "posix":
+        parser.error("Key file checks require POSIX metadata.")
+    uid = os.geteuid() if args.uid is None else args.uid
+    gid = os.getegid() if args.gid is None else args.gid
+    if uid < 0 or gid < 0:
+        parser.error("Expected nonnegative numeric ownership IDs.")
+    failed = False
+    for role, (setting, mode) in files.items():
+        filename = os.getenv(setting)
+        if filename:
+            issues = _key_file_issues(Path(filename), uid, gid if role == "events" else None, mode)
+        elif role in args.require:
+            issues = ["missing"]
+        else:
+            print(role, "unconfigured")
+            continue
+        print(role, *(issues or ["ok"]))
+        failed |= bool(issues)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

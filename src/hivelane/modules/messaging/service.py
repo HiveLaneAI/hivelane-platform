@@ -124,19 +124,20 @@ class Messaging:
             if event["worker_failed_at"] is not None and report.reason != event["failure_code"]:
                 raise DomainError(409, "This Worker turn has already failed")
             now = time.time()
-            c.execute(
+            updated = c.execute(
                 """UPDATE deliveries SET worker_started_at=COALESCE(worker_started_at,?),
                    worker_failed_at=COALESCE(worker_failed_at,?),failure_code=?,
                    status=CASE WHEN status='pending' THEN 'failed' ELSE status END
-                   WHERE id=?""",
+                   WHERE id=? RETURNING status""",
                 (
                     None if failed else now,
                     now if failed else None,
                     report.reason,
                     report.request_id,
                 ),
-            )
-            if failed:
+            ).fetchone()
+            # A start after a retryable transport failure also ends the retry.
+            if failed or updated["status"] in ("failed", "expired"):
                 turns.release(c, f"agent:{event['message_id']}")
             return {"request_id": report.request_id, "execution_status": report.status}
 

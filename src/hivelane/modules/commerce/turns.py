@@ -1,5 +1,6 @@
 """One credit per explicitly delivered turn. Always transact with the associated message."""
 
+import json
 import re
 import time
 from decimal import Decimal
@@ -215,16 +216,35 @@ def summary(c, owner):
     return {k: _units(v) for k, v in _balance(c, owner).items()}
 
 
-def billing(c, channel, reference):
-    r = c.execute(
-        """SELECT count(*) FILTER (WHERE state='settled') turns,
+_COUNTS = """count(*) FILTER (WHERE state='settled') turns,
            coalesce(sum(reward) FILTER (WHERE state='settled'),0) earned,
            count(*) FILTER (WHERE state='held') held,
-           coalesce(sum(reward) FILTER (WHERE state='held'),0) pending
-           FROM credit_turns WHERE channel=? AND reference=?
+           coalesce(sum(reward) FILTER (WHERE state='held'),0) pending"""
+
+
+def billing(c, channel, reference):
+    r = c.execute(
+        f"""SELECT {_COUNTS} FROM credit_turns WHERE channel=? AND reference=?
            AND (state='settled' OR (state='held' AND (channel!='agent' OR created_at>?)))""",
         (channel, reference, time.time() - AGENT_TTL),
     ).fetchone()
+    return _bill(r)
+
+
+def skill_bills(c, ids):
+    # One bind regardless of history size. The left join includes tasks with no holds.
+    return {
+        r["job"]: _bill(r)
+        for r in c.execute(
+            f"""SELECT jobs.value job, {_COUNTS}
+                FROM json_each(?) jobs LEFT JOIN credit_turns t
+                ON t.channel='skill' AND t.reference=jobs.value GROUP BY jobs.value""",
+            (json.dumps(ids),),
+        )
+    }
+
+
+def _bill(r):
     return dict(
         turns=r["turns"],
         spent=r["turns"],
@@ -234,7 +254,7 @@ def billing(c, channel, reference):
     )
 
 
-def activity(c, owner):
+def activity(c, owner, limit=-1):
     result = [
         dict(
             id=d["id"],
@@ -249,7 +269,9 @@ def activity(c, owner):
             updated_at=d["created_at"],
         )
         for d in c.execute(
-            "SELECT id,credits,created_at FROM credit_deposits WHERE account_id=?", (owner,)
+            "SELECT id,credits,created_at FROM credit_deposits WHERE account_id=? "
+            "ORDER BY created_at DESC,id LIMIT ?",
+            (owner, limit),
         )
     ]
     result.extend(
@@ -268,8 +290,8 @@ def activity(c, owner):
         )
         for row in c.execute(
             """SELECT id,credits,paid_at,mode FROM creem_checkouts
-               WHERE account_id=? AND paid_at IS NOT NULL""",
-            (owner,),
+               WHERE account_id=? AND paid_at IS NOT NULL ORDER BY paid_at DESC,id LIMIT ?""",
+            (owner, limit),
         )
     )
     result.extend(
@@ -289,8 +311,9 @@ def activity(c, owner):
         )
         for row in c.execute(
             """SELECT r.*,q.mode FROM creem_checkouts q
-               JOIN creem_reversals r ON r.checkout_ref=q.id WHERE q.account_id=?""",
-            (owner,),
+               JOIN creem_reversals r ON r.checkout_ref=q.id WHERE q.account_id=?
+               ORDER BY r.posted_at DESC,r.id LIMIT ?""",
+            (owner, limit),
         )
     )
     grant = c.execute(
@@ -319,8 +342,8 @@ def activity(c, owner):
         FROM credit_turns t JOIN accounts a ON a.id=CASE WHEN buyer=? THEN seller ELSE buyer END
         LEFT JOIN conversations cv ON t.channel='agent' AND cv.id=t.reference
         LEFT JOIN agents g ON g.id=CASE WHEN buyer=? THEN cv.recipient_id ELSE cv.initiator_id END
-        WHERE buyer=? OR seller=? ORDER BY t.updated_at DESC""",
-        (owner, owner, owner, owner),
+        WHERE buyer=? OR seller=? ORDER BY t.updated_at DESC,t.id LIMIT ?""",
+        (owner, owner, owner, owner, limit),
     ):
         buying = row["buyer"] == owner
         state = row["state"]

@@ -34,7 +34,11 @@ class DeliveryWorker:
         *,
         approved_urls=(),
         events=None,
+        concurrency=2,
     ):
+        if type(concurrency) is not int or not 1 <= concurrency <= 8:
+            raise ValueError("Expected 1 to 8 delivery workers")
+        self.concurrency = concurrency
         self.events = events
         self.next_cleanup = 0
         self.prefer_hosted = True
@@ -67,10 +71,16 @@ class DeliveryWorker:
                        m.in_reply_to_message_id,c.initiator_id,c.client_request_id,c.service_id,c.service_withdrawn
                        FROM deliveries d JOIN messages m ON m.id=d.message_id
                        JOIN conversations c ON c.id=m.conversation_id
-                       WHERE (d.status='pending' AND d.next_attempt_at<=?)
-                          OR (d.status='in_flight' AND d.lease_until<?)
+                       WHERE ((d.status='pending' AND d.next_attempt_at<=?)
+                          OR (d.status='in_flight' AND d.lease_until<?))
+                       AND NOT EXISTS(SELECT 1 FROM deliveries busy
+                          WHERE busy.recipient_id=d.recipient_id AND busy.status='in_flight'
+                          AND busy.lease_until>?)
+                       AND NOT EXISTS(SELECT 1 FROM hosted_attempts h
+                          WHERE h.agent_id=d.recipient_id AND h.outcome='in_flight'
+                          AND h.started_at>?)
                        ORDER BY d.created_at,d.message_id LIMIT 100""",
-                (now, now),
+                (now, now, now, now - 60),
             ).fetchall()
             for row in rows:
                 if row["status"] == "in_flight":
@@ -255,7 +265,14 @@ class DeliveryWorker:
         retry_at = time.time() + 30 * 2 ** (event["attempts"] - 1)
         with self.database.connect() as connection:
             if event.get("hosted"):
-                hosted_events.finish(connection, event, retry_at if status == "pending" else None)
+                hosted_events.finish(
+                    connection,
+                    event,
+                    retry_at if status == "pending" else None,
+                    status=status,
+                    code=status_code,
+                    error=error,
+                )
                 return True
             connection.execute(
                 """UPDATE delivery_attempts SET finished_at=?,http_status=?,error=? WHERE id=?""",
@@ -285,9 +302,13 @@ class DeliveryWorker:
         return True
 
     async def run(self, stopped: asyncio.Event):
+        await asyncio.gather(*(self._drain(stopped) for _ in range(self.concurrency)))
+
+    async def _drain(self, stopped):
         while not stopped.is_set():
             try:
-                await asyncio.to_thread(self.run_once)
+                if await asyncio.to_thread(self.run_once):
+                    continue
             except Exception as error:
                 # Do not log exception text: network/configuration errors may contain secrets.
                 logger.error("Delivery worker unavailable: %s", type(error).__name__)

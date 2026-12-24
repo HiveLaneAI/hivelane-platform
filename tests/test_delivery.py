@@ -184,3 +184,45 @@ def test_webhook_worker_does_not_claim_other_adapters_events(pilot, tmp_path):
             (people["charlie"]["agent_id"],),
         ).fetchone()
         assert dict(row) == {"status": "inbox_only", "attempts": 0}
+
+
+def test_run_drains_while_busy_then_sleeps(pilot, tmp_path):
+    import asyncio
+
+    client, people, db = pilot
+    worker = DeliveryWorker(db, bot_config(tmp_path, people), concurrency=1)
+
+    async def exercise():
+        stopped = asyncio.Event()
+        calls = []
+        loop = asyncio.get_running_loop()
+
+        def fake():
+            calls.append(True)
+            if len(calls) == 4:
+                loop.call_soon_threadsafe(stopped.set)
+                return False
+            return True
+
+        worker.run_once = fake
+        await asyncio.wait_for(worker.run(stopped), 1)
+        assert len(calls) == 4
+
+    asyncio.run(exercise())
+
+
+def test_parallel_claim_skips_a_busy_recipient(pilot, tmp_path):
+    client, people, db = pilot
+    config = bot_config(tmp_path, people)
+    routes = json.loads(config.read_text())
+    endpoint = routes[people["bob"]["agent_id"]]
+    routes[people["charlie"]["agent_id"]] = {**endpoint, "url": endpoint["url"][:-1] + "1"}
+    config.write_text(json.dumps(routes))
+    start_job(client, people, "first")
+    start_job(client, people, "second")
+    start_job(client, {**people, "bob": people["charlie"]}, "independent")
+    worker = DeliveryWorker(db, config)
+    other = DeliveryWorker(db, config)
+    assert worker.claim()["recipient_id"] == people["bob"]["agent_id"]
+    assert other.claim()["recipient_id"] == people["charlie"]["agent_id"]
+    assert worker.claim() is None

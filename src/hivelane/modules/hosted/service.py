@@ -164,6 +164,34 @@ class Hosted:
                 available_credits=turns.summary(c, owner)["available"],
             )
 
+    def page(self, owner, collection, limit, offset):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            if collection == "tasks":
+                rows = tasks.page(c, owner, limit + 1, offset)
+            else:
+                # Fetch at most the prefix needed from each ledger before merging.
+                bound = offset + limit + 1
+                rows = turns.activity(c, owner, bound)
+                rows.extend(
+                    dict(r)
+                    for r in c.execute(
+                        """SELECT t.id,CASE WHEN t.buyer=? THEN 'buy' ELSE 'sell' END side,
+                           t.price,t.title,t.status,t.updated_at FROM hosted_tasks t
+                       JOIN hosted_holds h ON h.task_id=t.id WHERE t.buyer=? OR t.seller=?
+                       ORDER BY t.updated_at DESC,t.id LIMIT ?""",
+                        (owner, owner, owner, bound),
+                    )
+                )
+                rows.sort(key=lambda row: (-row["updated_at"], row["id"]))
+                rows = rows[offset:]
+            return {
+                "account_id": owner,
+                "revision": revision(c, owner),
+                collection: rows[:limit],
+                "next_offset": offset + limit if len(rows) > limit else None,
+            }
+
     def workspace(self, owner):
         with self.database.connect() as c:
             c.execute("BEGIN")
@@ -176,20 +204,14 @@ class Hosted:
                 )
             ]
             self.annotate(c, skills)
-            items = [
-                tasks.item(c, r, owner)
-                for r in c.execute(
-                    tasks.TASKS + " WHERE t.buyer=? OR t.seller=? ORDER BY t.updated_at DESC",
-                    (owner, owner),
-                )
-            ]
+            items = tasks.page(c, owner)
             wallet = turns.summary(c, owner)
             wallet["activity"] = turns.activity(c, owner) + [
                 {k: r[k] for k in ("id", "side", "price", "title", "status", "updated_at")}
                 for r in items
                 if "billing" not in r
             ]
-            wallet["activity"].sort(key=lambda row: row["updated_at"], reverse=True)
+            wallet["activity"].sort(key=lambda row: (-row["updated_at"], row["id"]))
             return dict(
                 account_id=owner,
                 enabled=self.enabled,
@@ -310,8 +332,22 @@ class Hosted:
             c.execute("BEGIN")
             return self.task_detail(c, owner, job)
 
+    def snapshot(self, owner, job):
+        with self.database.connect() as c:
+            c.execute("BEGIN")
+            return dict(
+                task=self.task_detail(c, owner, job),
+                account_id=owner,
+                revision=revision(c, owner),
+                enabled=self.enabled,
+                wallet={"available": turns.summary(c, owner)["available"]},
+            )
+
     def task_detail(self, c, owner, job):
-        task = tasks.detail(c, owner, job)
+        return self.project(c, owner, tasks.detail(c, owner, job))
+
+    def project(self, c, owner, task):
+        job = task["id"]
         if task["side"] == "buy":
             requests.task_links(self, c, owner, task)
             if budget := budgets.view(self, c, owner, job):
@@ -328,6 +364,10 @@ class Hosted:
                 and bool(access.permits_request(c, skill, owner))
                 and reviews.eligible(c, skill, owner)
             )
+            task["eligible_for_service_review"] = task["can_review"]
+            reason = requests.agent_review_block(self, c, owner, task)
+            task["can_review_via_agent"] = reason is None
+            task["agent_review_blocked_by"] = reason
         return task
 
     def command(self, session: OwnerSession, job, data):
@@ -345,6 +385,7 @@ class Hosted:
         # Revalidate session, quote, publication and exact assignment under the write lock.
         with self._write(session) as c:
             result = tasks.command(c, owner, job, data, self.runtimes, ready=ready)
+            result = self.project(c, owner, result)
         self.wake_if_accepted(result)
         return result
 

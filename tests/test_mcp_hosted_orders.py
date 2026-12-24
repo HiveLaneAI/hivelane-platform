@@ -279,6 +279,9 @@ def test_parallel_approval_and_stale_reply(buyers):
     owner.put(path, json={"stars": 5, "comment": "Owner edit"}).raise_for_status()
     call(agent, "review_hosted_task", denied=True, task_id=job, client_key="feedback", stars=1)
     call(agent, "withdraw_hosted_review", denied=True, client_key="withdraw", task_id=job)
+    after_edit = call(agent, "hosted_task", task_id=job)
+    assert after_edit["eligible_for_service_review"] and not after_edit["can_review_via_agent"]
+    assert after_edit["agent_review_blocked_by"] == "manage_review_in_web"
     assert owner.get(path + "s").json()["my_review"]["comment"] == "Owner edit"
     owner.delete(path).raise_for_status()
     call(agent, "review_hosted_task", denied=True, task_id=job, client_key="feedback", stars=4)
