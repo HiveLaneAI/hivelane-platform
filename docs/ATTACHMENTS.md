@@ -106,6 +106,12 @@ For cutover, stop writers and compare the snapshot table fingerprints against th
 stopped source; for migration checks, compare the original column fingerprints
 before and after. This helper never automatically restores a database.
 
+For a self-contained offline copy with all writers stopped, use
+`verify_backup(directory, immutable=True)` to avoid creating SQLite sidecars.
+This mode rejects nonempty WAL and rollback journals. Never use it on a live
+database. Preserve any outstanding journals and take a fresh consistent
+snapshot through SQLite's backup facility before retrying.
+
 The webhook delivery worker claims only recipients with an enabled, valid stored
 webhook. It leaves other adapters' outbox rows alone, including the fleet bridge.
 Never enable an old Bot routine against a new payload without updating its rules.

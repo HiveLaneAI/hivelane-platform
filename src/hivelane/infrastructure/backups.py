@@ -7,7 +7,8 @@ import os
 import re
 import shutil
 import sqlite3
-from contextlib import closing
+import stat
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 
@@ -122,14 +123,34 @@ def create_backup(source: Path, destination: Path):
     return manifest
 
 
-def verify_backup(directory: Path):
+@contextmanager
+def read_snapshot(database: Path, *, immutable: bool = False):
+    """Use immutable mode only for quiescent, self-contained copies without writers."""
+    database = database.resolve(strict=True)
+    uri = database.as_uri() + "?mode=ro"
+    if immutable:
+        # Ordinary read-only SQLite may create WAL sidecars. Immutable mode
+        # avoids these writes but ignores journals, so reject unfinished copies.
+        for suffix in ("-wal", "-journal"):
+            try:
+                info = database.with_name(database.name + suffix).lstat()
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(info.st_mode) or info.st_size:
+                raise RuntimeError("Offline snapshot has a pending SQLite journal")
+        uri += "&immutable=1"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        yield connection
+
+
+def verify_backup(directory: Path, *, immutable: bool = False):
     manifest = json.loads((directory / "manifest.json").read_text())
     if manifest.get("format") != "hivelane.backup.v1" or manifest.get("status") != "complete":
         raise RuntimeError("Backup was not completed")
     database = directory / "hivelane.sqlite3"
     if file_digest(database) != manifest["database_sha256"]:
         raise RuntimeError("Backup database checksum mismatch")
-    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as c:
+    with read_snapshot(database, immutable=immutable) as c:
         if table_fingerprints(c) != manifest["tables"]:
             raise RuntimeError("Backup table verification failed")
         schema = c.execute("SELECT value FROM schema_metadata WHERE key='version'").fetchone()
@@ -152,7 +173,7 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     arguments = parser.parse_args()
     create_backup(arguments.source, arguments.destination)
-    verified = verify_backup(arguments.destination)
+    verified = verify_backup(arguments.destination, immutable=True)
     print(
         json.dumps(
             {
