@@ -94,6 +94,9 @@ def start_job(client, people, key="test-request"):
 
 
 def drop_hosted_order_extensions(c):
+    c.execute("DROP TRIGGER replace_hosted_notice")
+    c.execute("DROP TRIGGER remove_hosted_notice")
+    c.execute("DROP TRIGGER remove_request_route")
     c.execute("DROP TABLE hosted_attempts")
     c.execute("DROP TABLE hosted_busy")
     c.execute("DROP INDEX active_recipient")

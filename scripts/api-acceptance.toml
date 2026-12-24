@@ -160,6 +160,8 @@ tests = [
   "delivery::test_run_drains_while_busy_then_sleeps",
   "delivery::test_parallel_claim_skips_a_busy_recipient",
   "mcp_hosted_events::test_hosted_attempt_receipts_survive_restart_without_replaying",
+  "mcp_hosted_events::test_retiring_queued_version_closes_one_receipt",
+  "mcp_hosted_events::test_seller_closure_keeps_undelivered_final_version_receipt",
   "job_event_lifecycle::test_owner_can_identify_and_revoke_the_expired_job_grant",
   "job_event_lifecycle::test_capacity_cut_before_dispatch_keeps_the_oldest_admission",
   "job_event_lifecycle::test_closing_job_subscription_preserves_task_replies",
