@@ -14,7 +14,7 @@ def _conflict():
 
 def _payment(c, mode, transaction_id, order_id):
     row = c.execute(
-        "SELECT * FROM creem_checkouts WHERE transaction_id=? OR order_id=?",
+        "SELECT * FROM creem_receipts WHERE transaction_id=? OR order_id=?",
         (transaction_id, order_id),
     ).fetchone()
     if row and (
@@ -62,7 +62,7 @@ def record(c, *, mode, event_id, refund_id, transaction_id, amount, total, curre
     payment = _payment(c, mode, transaction_id, order_id)
     if payment:
         _verify_total(payment, total, currency, order_id)
-    if c.execute("SELECT 1 FROM creem_checkouts WHERE event_id=?", (event_id,)).fetchone():
+    if c.execute("SELECT 1 FROM creem_receipts WHERE event_id=?", (event_id,)).fetchone():
         raise _conflict()
 
     # A redelivery may have a new event ID. Only one credit reversal per refund ID.
@@ -122,6 +122,10 @@ def apply_pending(c, *, mode, order_id, transaction_id):
         ):
             raise _conflict()
         _verify_total(payment, r["total"], r["currency"], r["order_id"])
+        # A payment held for review never funded the wallet. Validate and
+        # retain each refund without creating a compensating wallet debit.
+        if payment["review"]:
+            continue
         refunded += r["amount"]
         if r["hundredths"] is not None:
             debited += r["hundredths"]
