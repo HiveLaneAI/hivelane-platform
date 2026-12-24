@@ -4,6 +4,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from threading import Lock
 from uuid import uuid4
 
 from hivelane.adapters.delivery.grok import ConfigurationError, load_endpoint, send_webhook
@@ -38,6 +39,10 @@ class DeliveryWorker:
     ):
         if type(concurrency) is not int or not 1 <= concurrency <= 8:
             raise ValueError("Expected 1 to 8 delivery workers")
+        # SQLite still admits a single writer. Queue sibling slots in process to
+        # avoid busy-handler sleeps and serialize updates to the fairness cursor.
+        # Keep authorization reads and external calls outside this lock.
+        self._writes = Lock()
         self.concurrency = concurrency
         self.events = events
         self.next_cleanup = 0
@@ -50,9 +55,9 @@ class DeliveryWorker:
     def claim(self):
         if self.config_path is None:
             return None
-        now = time.time()
-        with self.database.connect() as connection:
+        with self._writes, self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = time.time()
             if self.events and now >= self.next_cleanup:
                 self.events.purge(connection, now)
                 self.next_cleanup = now + 60
@@ -263,7 +268,7 @@ class DeliveryWorker:
             else "failed"
         )
         retry_at = time.time() + 30 * 2 ** (event["attempts"] - 1)
-        with self.database.connect() as connection:
+        with self._writes, self.database.connect() as connection:
             if event.get("hosted"):
                 hosted_events.finish(
                     connection,
