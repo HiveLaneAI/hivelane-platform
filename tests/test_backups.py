@@ -59,3 +59,21 @@ def test_snapshot_detects_missing_or_tampered_files(pilot, tmp_path):
     file.write_bytes(b"changed")
     with pytest.raises(RuntimeError):
         backups.verify_backup(target)
+
+
+def test_manifest_must_exactly_match_database_objects(pilot, tmp_path):
+    import json
+
+    client, people, database = pilot
+    upload(client, people, start_conversation(client, people))
+    dest = tmp_path / "snapshot"
+    manifest = backups.create_backup(database.path, dest)
+    files = manifest["files"]
+    for changed in [files + files, [], [{**files[0], "size_bytes": 42}]]:
+        (dest / "manifest.json").write_text(json.dumps({**manifest, "files": changed}))
+        with pytest.raises(RuntimeError, match="inventory"):
+            backups.verify_backup(dest)
+    (dest / "attachments" / files[0]["key"]).unlink()
+    (dest / "manifest.json").write_text(json.dumps({**manifest, "files": []}))
+    with pytest.raises(RuntimeError, match="inventory"):
+        backups.verify_backup(dest)
