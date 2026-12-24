@@ -91,7 +91,7 @@ def test_verified_reviews_are_private_to_write_and_scoped_to_one_skill(market):
     assert [workspace(client)["wallet"] for client in (author, first, second)] == wallets
 
 
-def test_review_access_rechecked_and_withdrawal_survives_scope_changes(market):
+def test_review_access_rechecked_and_withdrawal_survives_scope_changes(market, monkeypatch):
     author, buyer, _, _ = market
     skill = publish(author)
     path = f"{ROOT}/skills/{skill}"
@@ -108,13 +108,20 @@ def test_review_access_rechecked_and_withdrawal_survives_scope_changes(market):
     assert buyer.put(review, json=dict(stars=1)).status_code == 404
     hidden = buyer.get(task).json()
     assert hidden["has_review"] and not hidden["can_review"]
+    assert hidden["eligible_for_service_review"] and not hidden["can_review_via_agent"]
     assert buyer.delete(review).json() == {"deleted": True}
     assert not buyer.get(task).json()["has_review"]
     assert buyer.delete(review).status_code == 404
     assert author.put(path, json={**OFFER, "audience": "everyone"}).is_success
     _assert_rating(guest.get(public).json(), None, 0, 0, None)
     assert _listing(guest, skill)["accepted_count"] == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(author.app.state.hosted, "runtimes", dict(kiro=True, local=False))
+        inactive = buyer.get(task).json()
+        assert inactive["eligible_for_service_review"] and not inactive["can_review"]
     assert author.put(path, json={**OFFER, "status": "paused"}).is_success
+    paused = buyer.get(task).json()
+    assert paused["eligible_for_service_review"] and not paused["can_review"]
     assert guest.get(public).status_code == 404
     assert buyer.get(review + "s").status_code == 404
 

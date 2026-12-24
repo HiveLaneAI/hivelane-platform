@@ -11,7 +11,7 @@ from cryptography.fernet import InvalidToken
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.authorization.oauth import OAuthStore
-from hivelane.modules.hosted import access, budgets, events, reviews, tasks
+from hivelane.modules.hosted import budgets, events, reviews, tasks
 from hivelane.modules.hosted.commands import Brief, Message
 from hivelane.security import token_digest
 
@@ -445,14 +445,11 @@ def finish(hosted, buyer, job, data):
         return hosted.task_detail(c, buyer.account_id, job)
 
 
-def agent_review_block(hosted, c, owner, task):
+def agent_review_block(c, owner, task):
     """Connection eligibility only. Live availability is checked again before writing."""
     if task["status"] != "completed":
         return "accept_task_first"
-    if (
-        not task["eligible_for_service_review"]
-        or not access.published(c, owner, hosted.runtimes, task["service_id"]).fetchone()
-    ):
+    if not task["can_review"]:
         return "service_unavailable"
     row = c.execute(
         """SELECT r.grant_id,g.agent_id,r.reviewed_at,v.updated_at

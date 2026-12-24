@@ -359,13 +359,11 @@ class Hosted:
                     (skill, owner),
                 ).fetchone()
             )
-            task["can_review"] = (
-                self.enabled
-                and bool(access.permits_request(c, skill, owner))
-                and reviews.eligible(c, skill, owner)
+            task["eligible_for_service_review"] = reviews.eligible(c, skill, owner)
+            task["can_review"] = task["eligible_for_service_review"] and self.visible(
+                c, skill, owner, None
             )
-            task["eligible_for_service_review"] = task["can_review"]
-            reason = requests.agent_review_block(self, c, owner, task)
+            reason = requests.agent_review_block(c, owner, task)
             task["can_review_via_agent"] = reason is None
             task["agent_review_blocked_by"] = reason
         return task
