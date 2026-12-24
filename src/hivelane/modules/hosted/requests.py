@@ -276,7 +276,7 @@ def screen(hosted, c, owner, row):
     return result
 
 
-def preview(hosted, session, identifier):
+def preview(hosted, session, identifier, *, owner_view):
     with hosted._write(session) as c:
         expire(c)
         owner = session.account_id
@@ -285,7 +285,8 @@ def preview(hosted, session, identifier):
             try:
                 checked_command(hosted, c, owner, row)
                 draft = open_draft(hosted, row)
-                if "await_worker" in draft:
+                # An internal Fleet readiness check is never an owner preview.
+                if owner_view and "await_worker" in draft:
                     del draft["await_worker"]
                     sealed = hosted.cipher.encrypt(json.dumps(draft).encode())
                     c.execute(
@@ -389,7 +390,7 @@ def decide(hosted, session, identifier, decision, budget=None):
     owner = session.account_id
     ready = None
     if decision == "approve" and hosted.check_fleet:
-        draft = preview(hosted, session, identifier)
+        draft = preview(hosted, session, identifier, owner_view=False)
         if draft["status"] == "pending" and draft["action"] == "request":
             ready = hosted.probe(draft["service_id"], owner)
     with hosted._write(session) as c:

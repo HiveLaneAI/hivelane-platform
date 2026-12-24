@@ -67,7 +67,7 @@ class Decision(Input):
 
 @router.get("/requests/{identifier}")
 def preview(request: Request, owner: Owner, identifier: str):
-    return requests.preview(request.app.state.hosted, owner, identifier)
+    return requests.preview(request.app.state.hosted, owner, identifier, owner_view=True)
 
 
 @router.post("/requests/{identifier}")

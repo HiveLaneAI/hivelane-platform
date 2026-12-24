@@ -104,7 +104,8 @@ def test_only_executable_drafts_have_recovery_links(buyers, reason):
         assert not status["actionable"]
 
 
-def test_runtime_outage_is_reversible_without_exposing_the_draft(buyers, monkeypatch):
+@pytest.mark.parametrize("enforce", [False, True])
+def test_runtime_outage_is_reversible_without_exposing_the_draft(buyers, monkeypatch, enforce):
     owner, seller, stranger, token, _, call, _, db = buyers
     job = authorize(buyers)
     act(seller, job, "approve").raise_for_status()
@@ -125,14 +126,17 @@ def test_runtime_outage_is_reversible_without_exposing_the_draft(buyers, monkeyp
         assert "pending_reviews" not in call(token, "hosted_task", task_id=job)
         assert owner.get(link).status_code == decide(owner, a).status_code == 503
         assert stranger.get(link).status_code == 404
+    monkeypatch.setattr(service, "check_fleet", enforce)
     later = ROOT + "/requests/" + receipt["request_id"]
+    assert decide(owner, receipt).status_code == 409
+    # A repeated POST cannot substitute for the owner opening the new quote.
     assert decide(owner, receipt).status_code == 409
     deferred = owner.get(later).json()
     assert deferred["status"] == "pending" and deferred["runtime"] == service.labels
     assert call(token, "hosted_request_status", request_id=receipt["request_id"])["actionable"]
     assert owner.get(link).json()["status"] == "pending"
     assert call(token, "prepare_hosted_message", **params)["actionable"]
-    assert decide(owner, a).json()["status"] == "approved"
+    assert decide(owner, receipt).json()["status"] == "approved"
 
 
 def test_task_snapshot_review_and_consent_history(buyers):
