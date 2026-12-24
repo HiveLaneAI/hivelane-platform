@@ -88,7 +88,24 @@ The [buyer tools](MCP-SETUP.md#order-a-hosted-skill-from-a-link) let an Agent
 prepare an order without access to the buyer’s wallet, other tasks or Skill
 files. A draft creates no task, reservation or Worker call. A buyer signs in,
 reviews the service, the proposed message and the per-delivery cost, and
-approves or rejects it. Each reply or revision needs a new decision.
+approves or rejects it. The first approval offers a total limit of 3 credits,
+adjustable from 1 to 999 whole credits. The owner can require manual review
+of every follow-up or authorize the original connection to reply and revise
+within this task. The initial order counts towards the limit. Only the next
+turn is reserved, so a limit of 3 still works with 1 available credit.
+
+The buyer can change the limit or disable automation in **My tasks**. The
+limit covers both browser and Agent messages. It cannot fall below credits
+spent plus credits currently reserved. Disabling automation leaves work
+already sent intact. An over-limit follow-up stays a draft until the owner
+explicitly increases the total and sends it. A low wallet balance, changed
+runtime terms, a failed revision or three consecutive clarifications also pause automatic
+sending. A manual reply or delivery resets the clarification count.
+
+Schemas 37 and 38 add task budgets and [signed notifications](MCP-EVENTS.md).
+Old orders and approvals that omit the budget remain manual. A notification
+only tells the host to fetch the latest state. It cannot raise the limit,
+authorize a review or grant another connection access.
 
 Schema 36 stores per-connection receipts and encrypted pending drafts. A
 decision clears the draft. Expired drafts are unreadable and cleared on the

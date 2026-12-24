@@ -173,10 +173,11 @@ def test_hosted_audience_upgrade_preserves_existing_publishers(tmp_path, monkeyp
         assert c.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_upgrade_keeps_web_tasks_private_by_default(tmp_path, monkeypatch):
+@pytest.mark.parametrize("previous", [35, 36])
+def test_upgrade_keeps_web_tasks_private_by_default(tmp_path, monkeypatch, previous):
     db = Database(tmp_path / "pre-consent.sqlite3")
     with monkeypatch.context() as patch:
-        patch.setattr(migrations, "MIGRATIONS", MIGRATIONS[:35])
+        patch.setattr(migrations, "MIGRATIONS", MIGRATIONS[:previous])
         db.initialize()
         with db.connect() as c:
             c.executemany(
@@ -194,6 +195,8 @@ def test_upgrade_keeps_web_tasks_private_by_default(tmp_path, monkeypatch):
     with db.connect() as c:
         assert not c.execute("PRAGMA foreign_key_check").fetchall()
         assert not c.execute("SELECT 1 FROM hosted_requests").fetchone()
+        assert not c.execute("SELECT 1 FROM hosted_budgets").fetchone()
+        assert not c.execute("SELECT 1 FROM mcp_hosted_routes").fetchone()
         assert c.execute("SELECT status FROM hosted_tasks").fetchone()[0] == "completed"
         assert c.execute("SELECT audience FROM hosted_skills").fetchone()[0] == "friends"
         assert c.execute("SELECT stars FROM hosted_reviews").fetchone()[0] == 4

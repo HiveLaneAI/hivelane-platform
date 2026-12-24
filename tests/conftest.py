@@ -93,7 +93,22 @@ def start_job(client, people, key="test-request"):
     return start_conversation(client, people, key, service_id=publish_job(client, people["bob"]))
 
 
+def drop_hosted_order_extensions(c):
+    for trigger in (
+        "revoke_hosted_route",
+        "retire_hosted_route",
+        "stop_hosted_route",
+        "close_hosted_route",
+        "approved_hosted_event",
+        "reply_hosted_event",
+    ):
+        c.execute("DROP TRIGGER " + trigger)
+    c.execute("DROP TABLE mcp_hosted_routes")
+    c.execute("DROP TABLE hosted_budgets")
+
+
 def restore_pre_service_schema(c):
+    drop_hosted_order_extensions(c)
     c.execute("DROP TRIGGER revoke_hosted_requests")
     c.execute("DROP TABLE hosted_requests")
     c.execute("DROP TRIGGER remember_job_receiver")

@@ -99,7 +99,17 @@ session can call the following endpoints under `/api/v1/hosted`.
 | Method and path | Effect |
 | --- | --- |
 | `GET /requests/{request_id}` | Read the pending draft or a terminal receipt. No task or credit mutation. |
-| `POST /requests/{request_id}` | Send only `{"action":"approve"}` or `{"action":"reject"}` and the expected `X-Hivelane-Account`. Approval commits the task command and decision together. |
+| `POST /requests/{request_id}` | Send `{"action":"approve"}` or `{"action":"reject"}`. Approval may include a `budget` object and commits the task command and decision together. |
+| `PUT /tasks/{task_id}/budget` | Update an existing buyer budget using its latest version. Returns the buyer’s task detail. |
+
+Send the expected `X-Hivelane-Account` on writes. A first approval can use
+`{"action":"approve","budget":{"limit":3,"automatic":true,"version":0}}`.
+The initial GET only suggests values. Omitting the budget keeps new orders
+manual. For a PUT send the inner object with the current budget version.
+The integer limit (1–999) includes all spent and held credits on this task.
+A stale version or a limit below that sum returns 409. Refetch before editing.
+Only buyer task details include the budget. The MCP connection can read it
+and request an in-budget send but cannot edit or create it.
 
 Check `status` on every response. A retried decision can return the prior
 result. The four values are `pending`, `approved`, `rejected` and `expired`.

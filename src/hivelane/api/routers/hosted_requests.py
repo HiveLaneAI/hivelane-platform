@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
+from pydantic import Field
 
 from hivelane.api.dependencies import Actor
 from hivelane.api.routers.hosted import Writer
@@ -32,7 +33,7 @@ def connection(request: Request, actor: Actor):
 
 Owner = Annotated[OwnerSession, Depends(browser)]
 Buyer = Annotated[requests.Buyer, Depends(connection)]
-router = APIRouter(prefix="/v1/hosted/requests", dependencies=[Depends(no_cache)])
+router = APIRouter(prefix="/v1/hosted", dependencies=[Depends(no_cache)])
 agent_router = APIRouter(prefix="/v1/hosted/buyer", dependencies=[Depends(no_cache)])
 
 
@@ -44,18 +45,34 @@ class Removal(Input):
     client_key: ClientID
 
 
+class Budget(Input):
+    limit: int = Field(strict=True, ge=1, le=999)
+    automatic: bool = Field(strict=True)
+    version: int = Field(strict=True, ge=0)
+
+
+class FollowUp(Message):
+    use_budget: bool = Field(default=False, strict=True)
+
+
+@router.put("/tasks/{identifier}/budget")
+def update_budget(request: Request, owner: Owner, identifier: str, data: Budget):
+    return requests.update_budget(request.app.state.hosted, owner, identifier, data)
+
+
 class Decision(Input):
+    budget: Budget | None = None
     action: Literal["approve", "reject"]
 
 
-@router.get("/{identifier}")
+@router.get("/requests/{identifier}")
 def preview(request: Request, owner: Owner, identifier: str):
     return requests.preview(request.app.state.hosted, owner, identifier)
 
 
-@router.post("/{identifier}")
+@router.post("/requests/{identifier}")
 def decide(request: Request, owner: Owner, identifier: str, data: Decision):
-    return requests.decide(request.app.state.hosted, owner, identifier, data.action)
+    return requests.decide(request.app.state.hosted, owner, identifier, data.action, data.budget)
 
 
 @agent_router.post("/requests")
@@ -74,8 +91,11 @@ def detail(request: Request, buyer: Buyer, job: str):
 
 
 @agent_router.post("/tasks/{job}/messages")
-def message(request: Request, buyer: Buyer, job: str, data: Message):
-    return requests.prepare(request.app.state.hosted, buyer, job, data)
+def message(request: Request, buyer: Buyer, job: str, data: FollowUp):
+    message = Message.model_validate(data.model_dump(exclude={"use_budget"}))
+    return requests.prepare(
+        request.app.state.hosted, buyer, job, message, use_budget=data.use_budget
+    )
 
 
 @agent_router.post("/tasks/{job}/actions")

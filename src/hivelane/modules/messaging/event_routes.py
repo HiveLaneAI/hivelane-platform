@@ -3,6 +3,7 @@
 import time
 
 from hivelane.errors import DomainError
+from hivelane.modules.hosted import events as hosted_events
 
 EVENT_PREFIX = "mcp-event:"
 
@@ -158,4 +159,13 @@ def task_subscription_count(c, agent_id, grant_id=None):
            WHERE g.agent_id=? AND (? IS NULL OR g.id=?) AND r.expires_at>?""",
         (agent_id, grant_id, grant_id, time.time()),
     )
-    return sum(permitted(c, r[0], r[1], agent_id) for r in rows)
+    hosted = c.execute(
+        """SELECT h.request_id,r.grant_id FROM mcp_hosted_routes h
+           JOIN hosted_requests r ON r.id=h.request_id
+           JOIN oauth_grants g ON g.id=r.grant_id
+           WHERE g.agent_id=? AND (? IS NULL OR g.id=?) AND h.expires_at>?""",
+        (agent_id, grant_id, grant_id, time.time()),
+    )
+    return sum(permitted(c, r[0], r[1], agent_id) for r in rows) + sum(
+        hosted_events.permitted(c, r[1], agent_id, request_id=r[0]) is not None for r in hosted
+    )

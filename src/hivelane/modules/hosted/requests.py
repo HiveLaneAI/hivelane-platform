@@ -1,4 +1,4 @@
-"""Paid turns require a fresh browser decision. A connection never inherits all buyer tasks."""
+"""The owner approves each order. Only an explicit task budget can delegate later messages."""
 
 import json
 import time
@@ -11,7 +11,7 @@ from cryptography.fernet import InvalidToken
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.authorization.oauth import OAuthStore
-from hivelane.modules.hosted import reviews, tasks
+from hivelane.modules.hosted import budgets, events, reviews, tasks
 from hivelane.modules.hosted.commands import Brief, Message
 from hivelane.security import token_digest
 
@@ -91,6 +91,17 @@ def receipt(hosted, row):
     return result
 
 
+def buyer_receipt(hosted, c, buyer, row):
+    result = receipt(hosted, row)
+    if result["status"] in ("pending", "approved"):
+        result.update(events.guidance(hosted, c, buyer, request_id=row["id"]))
+    if row["task_id"] and result["status"] == "pending":
+        budget = budgets.view(hosted, c, buyer.account_id, row["task_id"])
+        if budget and budget["paused_reason"]:
+            result["paused_reason"] = budget["paused_reason"]
+    return result
+
+
 def status(hosted, buyer, identifier):
     with transaction(hosted, buyer) as c:
         row = c.execute(
@@ -98,7 +109,7 @@ def status(hosted, buyer, identifier):
         ).fetchone()
         if not row:
             raise DomainError(404, "Request not found")
-        return receipt(hosted, row)
+        return buyer_receipt(hosted, c, buyer, row)
 
 
 def runtime(hosted, row):
@@ -106,11 +117,15 @@ def runtime(hosted, row):
     return hosted.labels if kind == hosted.runtime else {"model": "", "harness": ""}
 
 
-def prepare(hosted, buyer, job, data):
+def prepare(hosted, buyer, job, data, *, use_budget=False):
     if not hosted.enabled:
         raise DomainError(503, "Hosted work is disabled")
     rate_limit(hosted.database, "hosted:drafts:" + buyer.account_id, 60, 300)
-    digest = token_digest((job or "") + "\n" + data.model_dump_json())
+    # Preserve the digest of existing prepare-only calls. A replay must never
+    # turn an earlier draft into a send by changing a flag.
+    digest = token_digest(
+        ("auto:" if use_budget else "") + (job or "") + "\n" + data.model_dump_json()
+    )
     with transaction(hosted, buyer, write=True) as c:
         expire(c)
         existing = c.execute(
@@ -120,7 +135,7 @@ def prepare(hosted, buyer, job, data):
         if existing:
             if existing["digest"] != digest:
                 raise DomainError(409, "This request identifier has already been used")
-            return receipt(hosted, existing)
+            return buyer_receipt(hosted, c, buyer, existing)
         if job is None:
             row = tasks.offering(c, buyer.account_id, data, hosted.runtimes)
             service, action = row["id"], "request"
@@ -129,21 +144,30 @@ def prepare(hosted, buyer, job, data):
             row, _ = tasks.validate_action(c, buyer.account_id, job, data)
             service, action = row["service_id"], data.action
         identifier = str(uuid4())
-        seller = row["seller"] if job else row["owner"]
-        payload = {
-            "id": identifier,
-            "command": data.model_dump(),
-            "runtime": runtime(hosted, row),
-            "title": row["title"],
-            "seller_name": c.execute(
-                "SELECT username FROM accounts WHERE id=?", (seller,)
-            ).fetchone()[0],
-        }
-        sealed = hosted.cipher.encrypt(json.dumps(payload).encode())
+        budget = budgets.view(hosted, c, buyer.account_id, job) if job else None
+        dispatch = use_budget and budget is not None and budget["paused_reason"] is None
+        if dispatch:
+            # Grant, task version, consent, remaining budget, wallet, hold and
+            # idempotent result all belong to this one writer transaction.
+            command = data.model_copy(update={"client_key": str(uuid4())})
+            sent = tasks.command(c, buyer.account_id, job, command, hosted.runtimes, automated=True)
+            sealed = None
+        else:
+            seller = row["seller"] if job else row["owner"]
+            payload = {
+                "id": identifier,
+                "command": data.model_dump(),
+                "runtime": runtime(hosted, row),
+                "title": row["title"],
+                "seller_name": c.execute(
+                    "SELECT username FROM accounts WHERE id=?", (seller,)
+                ).fetchone()[0],
+            }
+            sealed = hosted.cipher.encrypt(json.dumps(payload).encode())
         draft = c.execute(
             """INSERT INTO hosted_requests
                (id,grant_id,client_key,digest,service_id,task_id,action,price,sealed,status,expires_at)
-               VALUES(?,?,?,?,?,?,?,?,?,'pending',?) RETURNING *""",
+               VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING *""",
             (
                 identifier,
                 buyer.grant_id,
@@ -154,10 +178,14 @@ def prepare(hosted, buyer, job, data):
                 action,
                 row["price"],
                 sealed,
+                "approved" if dispatch else "pending",
                 time.time() + LIFETIME,
             ),
         ).fetchone()
-        return receipt(hosted, draft)
+        result = buyer_receipt(hosted, c, buyer, draft)
+    if dispatch:
+        hosted.wake_if_accepted(sent)
+    return result
 
 
 def owner_row(c, owner, identifier):
@@ -188,10 +216,15 @@ def open_draft(hosted, row):
     return payload
 
 
-def screen(hosted, owner, row):
+def screen(hosted, c, owner, row):
     result = receipt(hosted, row)
     result.pop("confirmation_url", None)
     result.pop("next_step", None)
+    if row["task_id"]:
+        if budget := budgets.view(hosted, c, owner, row["task_id"]):
+            result["budget"] = budget
+    elif result["status"] == "pending":
+        result["budget"] = budgets.suggestion()
     # Never disclose a subsequent private title via an old confirmation link.
     draft = open_draft(hosted, row) if result["status"] == "pending" else {}
     result.update(
@@ -221,7 +254,7 @@ def preview(hosted, session, identifier):
                     (identifier,),
                 )
                 row = owner_row(c, owner, identifier)
-        return screen(hosted, owner, row)
+        return screen(hosted, c, owner, row)
 
 
 def checked_command(hosted, c, owner, row):
@@ -240,7 +273,15 @@ def checked_command(hosted, c, owner, row):
     return data
 
 
-def decide(hosted, session, identifier, decision):
+def update_budget(hosted, session, job, data):
+    owner = session.account_id
+    with hosted._write(session) as c:
+        budgets.change(hosted, c, owner, job, data)
+        tasks.notify(c, owner)
+        return hosted.task_detail(c, owner, job)
+
+
+def decide(hosted, session, identifier, decision, budget=None):
     owner = session.account_id
     ready = None
     if decision == "approve" and hosted.check_fleet:
@@ -251,10 +292,12 @@ def decide(hosted, session, identifier, decision):
         expire(c)
         row = owner_row(c, owner, identifier)
         if row["status"] != "pending":
-            return screen(hosted, owner, row)
+            return screen(hosted, c, owner, row)
         task = row["task_id"]
         if decision == "approve":
             data = checked_command(hosted, c, owner, row)
+            if task and budget:
+                budgets.change(hosted, c, owner, task, budget)
             # The owner's Web receipt namespace is never supplied by the Agent.
             cmd = data.model_copy(update={"client_key": str(uuid4())})
             result = tasks.command(c, owner, task, cmd, hosted.runtimes, ready=ready)
@@ -263,7 +306,9 @@ def decide(hosted, session, identifier, decision):
             "UPDATE hosted_requests SET status=?,task_id=?,sealed=NULL WHERE id=?",
             ("approved" if decision == "approve" else "rejected", task, identifier),
         )
-        response = screen(hosted, owner, owner_row(c, owner, identifier))
+        if decision == "approve" and budget and row["action"] == "request":
+            budgets.create(hosted, c, owner, task, identifier, budget)
+        response = screen(hosted, c, owner, owner_row(c, owner, identifier))
     if decision == "approve":
         hosted.wake_if_accepted(result)
     return response

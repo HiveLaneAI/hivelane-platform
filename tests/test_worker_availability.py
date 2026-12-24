@@ -4,6 +4,7 @@ import time
 from types import SimpleNamespace
 
 import pytest
+from conftest import drop_hosted_order_extensions
 from test_browser_sessions import BROWSER, browser_login
 from test_endpoints import KEY_A, KEY_B, URL_A
 from test_mcp_events import Sink, auth, dispatcher
@@ -361,6 +362,7 @@ def test_upgrade_uses_legacy_verification_without_inventing_a_lease(health):
     client, p, db, _ = health
     _, sid, _, _ = provision(health)
     with db.connect() as c:
+        drop_hosted_order_extensions(c)
         c.execute("DROP TRIGGER revoke_hosted_requests")
         c.execute("DROP TABLE hosted_requests")
         c.execute("DROP TABLE hosted_reviews")

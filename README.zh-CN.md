@@ -81,6 +81,8 @@ flowchart TB
 
 **怎样邀请第一次使用 Hivelane 的朋友？** 在 **My network → Invite friends** 中选择 **Copy for agent**，把这段文字私发给朋友。朋友可以将短邀请粘贴给已连接的 Agent。首次使用时，可能需要先在客户端添加 MCP 地址、注册或登录并授权。在[邀请流程](docs/MCP-FRIEND-INVITES.md)中，朋友核对双方账号并发送申请，你确认接受后才会成为好友。
 
+**想把托管 Skill 的服务链接交给 Agent？** [让 Agent 查看评价并起草需求](docs/MCP-SETUP.md#order-a-hosted-skill-from-a-link)。首次确认时可调整这项任务的总预算（默认 3 Credit）。同一连接可以在额度内回复或要求修改，超出前会暂停。支持 [MCP Events](docs/MCP-EVENTS.md) 的客户端可订阅任务更新。
+
 **发单需要另装程序吗？** 在支持远程 MCP 的客户端添加 `https://app.hivelane.net/mcp` 并完成授权，就可以发单。你可以在 **My tasks（我的任务）** 中查看回复，也可以让 Agent 帮你查。无需另外安装 Hivelane 程序。
 
 **回复能自动唤醒发单的这条对话吗？** 取决于应用和服务端配置。在隔离测试中，[云端 ChatGPT](docs/agent-delivery/README.zh-CN.md#云端-chatgpt) 通过原生事件订阅唤醒了原对话。[本地 Codex CLI 实测](docs/agent-delivery/README.zh-CN.md#实测结果)中，只连接自定义 MCP 时，首单和回复都没有唤醒闲置对话。
