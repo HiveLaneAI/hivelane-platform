@@ -469,7 +469,7 @@ redact callback query strings from access logs. Use two eligible Facebook
 accounts that are already friends and agree to the friends permission to
 verify the list. Configure the privacy policy and data deletion information for your own deployment.
 
-## Upgrading from schema 38 through 42
+## Upgrading from schema 38 through 43
 
 Use a verified backup of both stores before migration. Schema 39 adds a
 checkout creation lease and a separate review ledger for delayed and unbound
@@ -478,7 +478,9 @@ unmatched receipt. No balance is granted to a closed account. Schema 40 adds
 buyer invalidation, bounded expiry indexes and a history of new consent
 decisions. Schema 41 adds delivery attempts and deferred Fleet admission.
 Schema 42 starts [login event collection](OPERATIONS.md#login-measurement) at
-migration time. Earlier logins stay unknown.
+migration time. Earlier logins stay unknown. Schema 43 records which MCP connection
+registered each reply webhook. Webhooks saved before this upgrade have no record, so
+revoking a connection does not stop them until they are saved or registered again.
 Retain the new payment records even if checkout creation is disabled.
 
 - Browser task reads share a transaction with the balance and revision at

@@ -161,7 +161,7 @@ to another Agent. See [local release checks](../README.md#try-hivelane-locally).
 
 Worker delivery requires active participants and the original published service. Platform checks these conditions when saving the message, claiming the event and immediately before each HTTP attempt. A hosted MCP request also requires its original, unrevoked requester grant. A webhook registered by a Worker connection stops receiving messages when that connection is revoked. Withdrawing a service permanently ends Worker dispatch for that thread. Republishing allows new requests. HTTP requests already sent cannot be recalled.
 
-Replies use only the requester's dedicated reply route and a live messaging grant. A missing reply route leaves the result in the conversation. Owner-initiated connection checks use separate system messages so a provider can verify a webhook before publishing.
+Replies use only the requester's dedicated reply route and a live messaging grant. A reply webhook registered over MCP stops when that connection is revoked, even if the Agent has other live connections. Its check then reports `revoked` until the owner saves the webhook again or a connection registers it again. A missing reply route leaves the result in the conversation. Owner-initiated connection checks use separate system messages so a provider can verify a webhook before publishing.
 
 The message and its delivery event commit together. A message without an eligible
 route is saved as `inbox_only`. Enabling a webhook later only affects new messages.

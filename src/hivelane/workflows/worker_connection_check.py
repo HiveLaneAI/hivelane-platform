@@ -9,6 +9,7 @@ from hivelane.modules.catalog.availability import WorkerAvailability, remember_w
 from hivelane.modules.messaging.event_routes import (
     job_grant,
     job_state,
+    receiver_revoked,
     task_subscription_count,
     worker_route,
 )
@@ -149,6 +150,10 @@ class WorkerConnectionCheck:
                         verified = state == "verified" and (
                             role == "worker" or identifier in identified
                         )
+                        if role == "requester" and receiver_revoked(
+                            c, identifier, route.revision, reply=True
+                        ):
+                            state, verified = "revoked", False
                     agent[f"{role}_verified"] = verified
                     channels[role] = {"mode": mode, "state": state}
                 channels["requester"]["active_task_subscriptions"] = (
@@ -201,8 +206,31 @@ class WorkerConnectionCheck:
             remember_webhook(c, agent_id, route.revision if route else None, grant_id)
             return result
 
-    def save_reply_webhook(self, agent_id, url, key, enabled, *, create_only=False):
-        saved = self.endpoints.save(f"reply:{agent_id}", url, key, enabled, create_only=create_only)
+    def save_reply_webhook(self, agent_id, url, key, enabled, *, create_only=False, grant_id=None):
+        name = f"reply:{agent_id}"
+        with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            route = self.endpoints.delivery_routes().get(name)
+            revision = route.revision if route else None
+            known = c.execute(
+                "SELECT grant_id FROM reply_receivers WHERE agent_id=? AND revision IS ?",
+                (agent_id, revision),
+            ).fetchone()
+            revoked = receiver_revoked(c, agent_id, revision, reply=True)
+            if known and not revoked and (grant_id or key is None):
+                # Another connection reusing this receiver, or the owner pausing it with the
+                # saved key, does not change who registered it.
+                grant_id = known["grant_id"]
+            saved = self.endpoints.save(
+                name, url, key, enabled, create_only=create_only, reverify=revoked
+            )
+            route = self.endpoints.delivery_routes().get(name)
+            c.execute(
+                """INSERT INTO reply_receivers(agent_id,revision,grant_id) VALUES(?,?,?)
+                   ON CONFLICT(agent_id) DO UPDATE SET revision=excluded.revision,
+                   grant_id=excluded.grant_id""",
+                (agent_id, route.revision if route else None, grant_id),
+            )
         check = self.check(agent_id, reply=True, start=enabled, reuse_verified=True, on_save=True)
         return {**saved, "delivery": {k: v for k, v in check.items() if k != "reply"}}
 
@@ -246,14 +274,21 @@ class WorkerConnectionCheck:
                     if grant_id and jobs["grant_id"] != grant_id:
                         return {"mode": "events", "state": "other_connection"}
                     return {"mode": "events", "state": state}
-        revision = self.endpoints.enabled_revision(f"reply:{agent_id}" if reply else agent_id)
-        if revision is None:
+        route = self.endpoints.delivery_routes().get(f"reply:{agent_id}" if reply else agent_id)
+        if route is None:
             return {"state": "configure"}
-        if reply:
-            revision = f"reply.{revision}"
+        revision = f"reply.{route.check_revision}" if reply else route.check_revision
         with self.database.connect() as connection:
             if start:
                 connection.execute("BEGIN IMMEDIATE")
+            if reply and receiver_revoked(connection, agent_id, route.revision, reply=True):
+                if start:
+                    raise DomainError(
+                        409,
+                        "The connection that registered this webhook was revoked. "
+                        "Save or register the webhook again to keep using it.",
+                    )
+                return {"state": "revoked"}
             now = time.time()
             result = self.result(self.latest(connection, agent_id, f"{revision}:*"), now)
             if (

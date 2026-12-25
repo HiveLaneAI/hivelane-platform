@@ -107,6 +107,13 @@ def add_notification_tools(server, client):
             )
         elif not status["enabled"]:
             step = "The owner paused this endpoint. Show setup_url to resume it."
+        elif check["state"] == "revoked":
+            step = (
+                "The connection that registered this webhook was revoked, so it no longer "
+                "receives replies. Ask the owner whether to keep using the same Routine. If so, "
+                "use register_reply_webhook with its current URL and key if can_configure, or "
+                "have the owner save it again at setup_url. Either way starts a new test."
+            )
         elif ready:
             step = (
                 "The last linked reply test passed. Confirm the matching reply Routine still "
@@ -349,9 +356,11 @@ def add_notification_tools(server, client):
         of chat, tool arguments and traces. If the host cannot transfer them, report that.
         Existing settings can be reused. Changes to them require the owner's settings page.
         """
-        agent = managed_reply_grant()["agent_id"]
+        row = managed_reply_grant()
         url, key = private_endpoint(ctx, "reply")
-        return state.worker_check.save_reply_webhook(agent, url, key, True, create_only=True)
+        return state.worker_check.save_reply_webhook(
+            row["agent_id"], url, key, True, create_only=True, grant_id=row["grant_id"]
+        )
 
     @server.tool(structured_output=True)
     @notification_errors()

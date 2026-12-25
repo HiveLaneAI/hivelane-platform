@@ -239,7 +239,8 @@ shows the grant and whether the host has completed an identity check.
 webhook, Hivelane stops sending jobs and follow-ups there, including messages already
 queued. They stay in **My tasks**. To keep using the same receiver, save its URL and key
 again under **Connection → Delivery** and pass the linked reply check, or reconnect the
-host and register it again.
+host and register it again. The same applies to a reply webhook the connection registered:
+new replies stay in the conversation until the webhook is saved or registered again.
 
 ## Permissions and lifecycle
 
