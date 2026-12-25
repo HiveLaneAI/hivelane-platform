@@ -162,6 +162,38 @@ def test_invalid_or_cancelled_consent_has_no_side_effects(hosted):
     assert not client.get("/api/auth/connections", headers=BROWSER).json()["connections"]
 
 
+def test_only_completed_password_consent_logins_count(hosted):
+    client, _, db, _ = hosted
+    client.app.state.store.create_account("newbie", PASSWORD, "Initial setup")
+    ticket, _ = begin(client, register(client))
+
+    def login(username):
+        return client.post(
+            "/oauth/login",
+            headers=HEADERS,
+            json={**ticket, "username": username, "password": PASSWORD},
+        )
+
+    with db.connect() as c:
+        baseline = c.execute("SELECT count(*) FROM login_event").fetchone()[0]
+    assert login("newbie").status_code == 403  # Required password reset
+    assert login("unknown").status_code == 401
+    assert login("alice").is_success
+    assert browser_login(client, "bob", PASSWORD).is_success
+    for _ in range(2):
+        assert client.post("/api/auth/consent-session", headers=HEADERS, json=ticket).is_success
+    with db.connect() as c:
+        events = c.execute(
+            """SELECT username,kind,method FROM login_event e JOIN accounts a ON e.account_id=a.id
+               ORDER BY e.rowid LIMIT -1 OFFSET ?""",
+            (baseline,),
+        )
+        assert [tuple(r) for r in events] == [
+            ("alice", "login", "password"),
+            ("bob", "login", "password"),
+        ]
+
+
 def test_omitting_scopes_never_silently_enables_worker_registration(hosted):
     client, _, _, _ = hosted
     registration = register(client, scope=WORKER + " " + SETUP)

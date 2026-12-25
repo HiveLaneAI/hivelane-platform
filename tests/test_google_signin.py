@@ -134,6 +134,17 @@ def test_signin_is_browser_bound_and_existing_accounts_require_explicit_link(tmp
         assert client.delete("/api/auth/session").status_code == 204
         assert client.post(complete, json=start()).status_code == 200
         assert client.get("/api/me").json()["account_id"] == pilot
+        # Replayed callbacks, password rotation and linking do not start sessions.
+        with app.state.auth.database.connect() as c:
+            assert [
+                tuple(r)
+                for r in c.execute("SELECT account_id,kind,method FROM login_event ORDER BY rowid")
+            ] == [
+                (account["account_id"], "registration_session", "google"),
+                (account["account_id"], "login", "google"),
+                (pilot, "login", "password"),
+                (pilot, "login", "google"),
+            ]
 
 
 @pytest.mark.parametrize(

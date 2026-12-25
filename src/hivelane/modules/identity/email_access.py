@@ -150,7 +150,7 @@ class EmailAccess:
                     connection.execute(
                         "UPDATE email_challenges SET expires_at=0 WHERE id=?", (identifier,)
                     )
-                    result = {"session": Auth.issue(connection, owner[0], "owner")}
+                    result = {"session": Auth.start_session(connection, owner[0], method="email")}
                 else:
                     verified = secrets.token_urlsafe(32)
                     connection.execute(
@@ -188,4 +188,4 @@ class EmailAccess:
                 "UPDATE email_challenges SET expires_at=0,verified_hash=NULL WHERE id=?",
                 (claim["id"],),
             )
-            return Auth.issue(connection, account_id, "owner")
+            return Auth.start_session(connection, account_id, method="email", registered=True)

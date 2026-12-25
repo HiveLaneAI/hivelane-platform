@@ -9,6 +9,7 @@ from hivelane.contracts.data_v1 import AgentCreate
 from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.catalog.service import Catalog
+from hivelane.modules.identity import login_events
 from hivelane.security import token_digest
 
 SCOPES = {
@@ -182,7 +183,7 @@ class OAuthStore:
                 "UPDATE oauth_requests SET account_id=NULL WHERE request_hash=?",
                 (token_digest(ticket),),
             )
-        result = auth.login(username, password)
+        result = auth.login(username, password, for_consent=True)
         try:
             owner = auth.authenticate(result["access_token"])
             if owner.must_change_password:
@@ -201,6 +202,8 @@ class OAuthStore:
                 "UPDATE oauth_requests SET account_id=?,params=? WHERE request_hash=?",
                 (owner.account_id, json.dumps(params), token_digest(ticket)),
             )
+            if fixed_scope_login:
+                login_events.record(c, owner.account_id, "password")
             agents = [
                 dict(row)
                 for row in c.execute(

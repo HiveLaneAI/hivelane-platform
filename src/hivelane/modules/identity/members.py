@@ -52,4 +52,4 @@ def register_password(database, settings, username, password, peer):
         account_id = create_member(
             connection, username, username, None, password_hash=password_hash
         )
-        return Auth.issue(connection, account_id, "owner")
+        return Auth.start_session(connection, account_id, method="password", registered=True)
