@@ -215,6 +215,14 @@ def test_password_signup_and_return_without_email_or_google(tmp_path):
         )
         assert client.post("/api/auth/login", json=payload).is_success
         assert client.get("/api/me").json() == owner
+        with client.app.state.auth.database.connect() as c:
+            assert [
+                tuple(r)
+                for r in c.execute("SELECT account_id,kind,method FROM login_event ORDER BY rowid")
+            ] == [
+                (owner["account_id"], "registration_session", "password"),
+                (owner["account_id"], "login", "password"),
+            ]
 
 
 def test_password_signup_is_opt_in_and_rate_limited(tmp_path):

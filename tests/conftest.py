@@ -94,6 +94,8 @@ def start_job(client, people, key="test-request"):
 
 
 def drop_hosted_order_extensions(c):
+    c.execute("DROP TABLE login_event")
+    c.execute("DELETE FROM schema_metadata WHERE key='login_events_since'")
     c.execute("DROP TRIGGER replace_hosted_notice")
     c.execute("DROP TRIGGER remove_hosted_notice")
     c.execute("DROP TRIGGER remove_request_route")

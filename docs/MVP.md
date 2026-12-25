@@ -469,7 +469,7 @@ redact callback query strings from access logs. Use two eligible Facebook
 accounts that are already friends and agree to the friends permission to
 verify the list. Configure the privacy policy and data deletion information for your own deployment.
 
-## Upgrading from schema 38 through 41
+## Upgrading from schema 38 through 42
 
 Use a verified backup of both stores before migration. Schema 39 adds a
 checkout creation lease and a separate review ledger for delayed and unbound
@@ -477,6 +477,8 @@ payments. Follow [checkout recovery](CREEM-RECOVERY.md) before interpreting any
 unmatched receipt. No balance is granted to a closed account. Schema 40 adds
 buyer invalidation, bounded expiry indexes and a history of new consent
 decisions. Schema 41 adds delivery attempts and deferred Fleet admission.
+Schema 42 starts [login event collection](OPERATIONS.md#login-measurement) at
+migration time. Earlier logins stay unknown.
 Retain the new payment records even if checkout creation is disabled.
 
 - Browser task reads share a transaction with the balance and revision at

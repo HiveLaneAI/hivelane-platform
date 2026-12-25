@@ -5,6 +5,7 @@ from threading import BoundedSemaphore
 
 from hivelane.db import Database
 from hivelane.errors import DomainError
+from hivelane.modules.identity import login_events
 from hivelane.security import DUMMY_PASSWORD, PASSWORDS, token_digest
 
 # Bound memory-intensive password checks per process independently of SQLite.
@@ -41,7 +42,14 @@ class Auth:
         )
         return {"access_token": token, "token_type": "bearer", "expires_at": expires, "kind": kind}
 
-    def login(self, username: str, password: str) -> dict:
+    @classmethod
+    def start_session(cls, connection, account_id, *, method, registered=False):
+        """A fresh owner sign-in or sign-up, excluding credential rotation."""
+        session = cls.issue(connection, account_id, "owner")
+        login_events.record(connection, account_id, method, registered=registered)
+        return session
+
+    def login(self, username: str, password: str, *, for_consent=False) -> dict:
         # Count in-flight attempts, including unknown usernames. If the process
         # stops before verification, this reservation ages out like a failure.
         with self.database.connect() as connection:
@@ -84,8 +92,15 @@ class Auth:
                 "DELETE FROM login_attempts WHERE username=? AND rowid<=? AND attempted_at<=?",
                 (username, slot, now),
             )
+            # The short-lived OAuth credential is only an intermediate check.
+            # Its successful login is recorded when the browser ticket is bound.
+            session = (
+                self.issue(connection, account["id"], "owner")
+                if for_consent
+                else self.start_session(connection, account["id"], method="password")
+            )
             return {
-                **self.issue(connection, account["id"], "owner"),
+                **session,
                 "must_change_password": bool(current["must_change_password"]),
             }
 

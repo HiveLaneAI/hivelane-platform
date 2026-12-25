@@ -89,7 +89,9 @@ class GoogleSignIn:
             self.fill_profile_defaults(connection, member, name, photo)
             if account_id:
                 return None
-            return Auth.issue(connection, member, "owner"), created
+            return Auth.start_session(
+                connection, member, method="google", registered=created
+            ), created
 
     @staticmethod
     def fill_profile_defaults(connection, account_id, name, photo):

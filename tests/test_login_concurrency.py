@@ -58,11 +58,13 @@ def test_settlement_can_commit_and_credentials_are_rechecked_during_login(
         client.post("/api/account/" + change, json=CONFIRM | fields[change]).raise_for_status()
         with db.connect() as c:
             credentials = c.execute("SELECT count(*) FROM credentials").fetchone()[0]
+            events = c.execute("SELECT count(*) FROM login_event").fetchone()[0]
     with pytest.raises(DomainError) as error:
         pending.result()
     assert error.value.status_code == 401
     with db.connect() as c:
         assert c.execute("SELECT count(*) FROM credentials").fetchone()[0] == credentials
+        assert c.execute("SELECT count(*) FROM login_event").fetchone()[0] == events
         assert turns.summary(c, ids["alice"])["spent"] == 1
 
 

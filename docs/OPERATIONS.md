@@ -21,6 +21,50 @@ To allow username and password registration, set `HIVELANE_PASSWORD_SIGNUP_ENABL
 
 To enable email registration or external sign-in, configure the corresponding SMTP or OAuth settings. Verify the callback URLs and review the instance's privacy notice before enabling contact imports. Each operator manages its OAuth clients, consent screen and data retention.
 
+## Login measurement
+
+Schema 42 records each new owner login in the same SQLite transaction as the
+owner credential. A password login on the MCP consent page instead records
+success when the account binds to the browser ticket. An existing browser
+session can authorize a connector without another login. Grant approval and
+token refresh do not count as logins.
+
+The operator-only `login_event` table stores a random event ID, the internal
+account ID, UTC Unix time in seconds (`at`), `method` (`password`, `google` or
+`email`) and `kind`. Count `login` for successful sign-ins, including browser
+and owner API sign-ins. Count `registration_session` separately for the first
+session created at sign-up. Provisioning an account without a session, failed
+attempts, linking an identity, rotating credentials and reusing a cookie add
+no events. Logout preserves the event. Closure removes the profile and leaves
+the account ID on historical events. Keep this data and snapshots private.
+Web and MCP clients have no endpoint to query these records.
+
+Run the following with a read-only operator connection to the live database.
+The example counts distinct accounts over one UTC interval of 24 hours.
+
+```python
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+
+from hivelane.modules.identity.login_events import summary
+
+end = time.time()
+uri = Path("/private/data/hivelane.sqlite3").as_uri() + "?mode=ro"
+with closing(sqlite3.connect(uri, uri=True)) as connection:
+    print(summary(connection, end - 86400, end))
+```
+
+Use `account_id=` to scope the query to one member. The time interval includes
+its start and excludes its end. The `login_events_since` key in
+`schema_metadata` marks the migration time. An earlier window
+returns `not_collected` and null counts. An overlapping window returns
+`partial` and counts only observed time. A fully measured window can return
+zero. Do not infer earlier successes from live sessions or login attempts.
+For snapshots, end the query at or before the capture time. Preserve any
+known gaps separately when aggregating across restores.
+
 ## Browser hosting
 
 Platform can run headless. To enable browser sign-in, account-link callbacks and the workspace on this listener, set `HIVELANE_WEB_DIR` to the absolute path of a [Reference Web](https://github.com/HiveLaneAI/hivelane-reference-web) checkout's `public/` directory. On an upgrade from the bundled frontend, provision that directory and set the variable before switching the backend. Record both revisions for rollback. A separate same-origin web server can instead serve those pages and forward the API and MCP authorization routes. Use the external web origin for provider redirects and HTTPS.
