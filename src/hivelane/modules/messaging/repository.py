@@ -13,6 +13,7 @@ from hivelane.modules.messaging.event_routes import (
     job_check_key,
     job_state,
     live_worker,
+    receiver_revoked,
     worker_route,
 )
 
@@ -77,6 +78,8 @@ def delivery_binding(
     ).fetchone():
         return None
     if not reply:
+        if not jobs and receiver_revoked(connection, recipient, route.revision):
+            return None
         # A direct message, board post or old conversation is never a job. Recheck
         # the same listing and sender at enqueue and at every delivery attempt.
         if conversation["service_withdrawn"] or not can_request(

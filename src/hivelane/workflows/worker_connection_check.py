@@ -186,12 +186,14 @@ class WorkerConnectionCheck:
                 "SELECT grant_id FROM worker_receivers WHERE agent_id=?", (agent_id,)
             ).fetchone()
             reverify = False
-            if grant_id and previous and previous[0] and previous[0] != grant_id:
+            if previous and previous[0] and previous[0] != grant_id:
                 # A reconnect may claim the same receiver only after the original
                 # connection loses its authority. Always require a fresh challenge.
-                if job_grant(c, agent_id, previous[0]) or not job_grant(c, agent_id, grant_id):
+                live = job_grant(c, agent_id, previous[0])
+                if grant_id and (live or not job_grant(c, agent_id, grant_id)):
                     raise DomainError(409, "Review the original Worker connection in Hivelane.")
-                reverify = True
+                # The owner can keep the same receiver by saving it again in the browser.
+                reverify = not live
             result = self.endpoints.save(
                 agent_id, url, key, enabled, create_only=create_only, reverify=reverify
             )

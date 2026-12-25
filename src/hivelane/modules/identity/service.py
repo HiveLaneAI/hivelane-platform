@@ -122,6 +122,21 @@ class Auth:
             raise DomainError(401, "Invalid or expired token")
         return Principal(**{**dict(row), "must_change_password": bool(row["must_change_password"])})
 
+    @classmethod
+    def require_owner_session(cls, connection, account_id: str, token: str) -> None:
+        """Call after BEGIN IMMEDIATE, before issuing a credential or binding consent.
+
+        The request was authenticated on an earlier snapshot. A password change, logout or
+        session revocation may have committed while it waited for the write lock.
+        """
+        current = cls.authenticate_digest(connection, token_digest(token))
+        if (
+            current.kind != "owner"
+            or current.account_id != account_id
+            or current.must_change_password
+        ):
+            raise DomainError(401, "Sign in again to continue.")
+
     def change_password(self, principal: Principal, current: str, new: str) -> dict:
         if current == new:
             raise DomainError(400, "The new password must differ from the current password")
@@ -163,9 +178,10 @@ class Auth:
         cls.revoke_all(connection, account_id)
         return cls.issue(connection, account_id, "owner")
 
-    def rotate_agent_token(self, principal: Principal) -> dict:
+    def rotate_agent_token(self, principal: Principal, token: str) -> dict:
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            self.require_owner_session(connection, principal.account_id, token)
             connection.execute(
                 "DELETE FROM credentials WHERE account_id=? AND kind='agent' AND agent_id=?",
                 (principal.account_id, principal.agent_id),
@@ -176,8 +192,10 @@ class Auth:
         with self.database.connect() as connection:
             connection.execute("DELETE FROM credentials WHERE token_hash=?", (token_digest(token),))
 
-    def select_agent(self, principal, agent_id):
+    def select_agent(self, principal, agent_id, token):
         with self.database.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            self.require_owner_session(c, principal.account_id, token)
             if not c.execute(
                 "SELECT 1 FROM agents WHERE id=? AND account_id=? AND active=1",
                 (agent_id, principal.account_id),

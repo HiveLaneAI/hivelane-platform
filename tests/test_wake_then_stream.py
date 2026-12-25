@@ -54,7 +54,7 @@ def create_identity(app, username):
     owner = auth.authenticate(auth.login(username, password)["access_token"])
     changed = auth.change_password(owner, password, secrets.token_urlsafe(24))
     owner = auth.authenticate(changed["access_token"])
-    token = auth.rotate_agent_token(owner)["access_token"]
+    token = auth.rotate_agent_token(owner, changed["access_token"])["access_token"]
     return account["agent_id"], {"Authorization": f"Bearer {token}"}
 
 
