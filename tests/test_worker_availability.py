@@ -654,3 +654,54 @@ def test_only_revocation_of_the_current_receiver_stops_delivery(health, monkeypa
     follow_up(health, thread, "Count them in dozens").raise_for_status()
     assert worker.run_once()
     assert events[-1]["request"] == "Count them in dozens"
+
+
+@pytest.mark.parametrize("mode", ["observe", "enforce"])
+def test_pausing_a_receiver_keeps_its_connection(health, monkeypatch, mode):
+    client, p, db, _ = health
+    token, sid, worker, events = provision(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", mode)
+    after = time.time() + 20
+    monkeypatch.setattr(time, "time", lambda: after)
+    owner = p["bob"]["owner"]
+    with db.connect() as c:
+        grant = c.execute("SELECT grant_id FROM worker_receivers").fetchone()[0]
+    # The settings page leaves the key out to keep the saved one.
+    for on in (False, True):
+        client.put(WEBHOOK, headers=owner, json={"url": URL_A, "enabled": on}).raise_for_status()
+    client.post(WEBHOOK + "/check", headers=owner).raise_for_status()
+    assert worker.run_once()
+    tool(health, token, "reply", request_id=events[-1]["request_id"], result="Connection received.")
+    assert listed(health) and state(health)["state"] == "ready"
+    order = send(client, p, service_id=sid)
+    order.raise_for_status()
+    assert worker.run_once()
+    request = events[-1]["request_id"]
+    tool(health, token, "reply", request_id=request, kind="question", result="Which units?")
+    delivered = len(events)
+    client.delete(f"/api/auth/connections/{grant}", headers=owner).raise_for_status()
+    follow_up(health, order.json()["conversation"]["id"], "Later private detail").raise_for_status()
+    worker.run_once()
+    assert events[delivered:] == []
+
+
+@pytest.mark.parametrize("case", ["key_entered", "route_replaced"])
+def test_receiver_chosen_by_the_owner_does_not_belong_to_the_connection(health, monkeypatch, case):
+    client, p, db, _ = health
+    _, worker, events, thread = open_job(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", "observe")
+    owner, agent = p["bob"]["owner"], p["bob"]["agent_id"]
+    with db.connect() as c:
+        grant = c.execute("SELECT grant_id FROM worker_receivers").fetchone()[0]
+    body = {"url": URL_A, "enabled": True}
+    if case == "key_entered":
+        client.put(WEBHOOK, headers=owner, json=body | {"token": KEY_B}).raise_for_status()
+    else:
+        # The operator replaced the route in the file, then the owner paused and resumed it.
+        client.app.state.endpoints.save(agent, URL_A, KEY_B, True)
+        for on in (False, True):
+            client.put(WEBHOOK, headers=owner, json=body | {"enabled": on}).raise_for_status()
+    client.delete(f"/api/auth/connections/{grant}", headers=owner).raise_for_status()
+    follow_up(health, thread, "Count them in dozens").raise_for_status()
+    assert worker.run_once()
+    assert events[-1]["request"] == "Count them in dozens"

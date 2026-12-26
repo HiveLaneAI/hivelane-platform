@@ -187,8 +187,9 @@ class WorkerConnectionCheck:
             c.execute("BEGIN IMMEDIATE")
             if worker_route(c, agent_id):
                 raise DomainError(409, "Unsubscribe from job events before configuring a Routine.")
+            route = self.endpoints.delivery_routes().get(agent_id)
             previous = c.execute(
-                "SELECT grant_id FROM worker_receivers WHERE agent_id=?", (agent_id,)
+                "SELECT grant_id,revision FROM worker_receivers WHERE agent_id=?", (agent_id,)
             ).fetchone()
             reverify = False
             if previous and previous[0] and previous[0] != grant_id:
@@ -199,6 +200,9 @@ class WorkerConnectionCheck:
                     raise DomainError(409, "Review the original Worker connection in Hivelane.")
                 # The owner can keep the same receiver by saving it again in the browser.
                 reverify = not live
+                if live and key is None and previous[1] == (route.revision if route else None):
+                    # Pausing it with the saved key does not change who registered it.
+                    grant_id = previous[0]
             result = self.endpoints.save(
                 agent_id, url, key, enabled, create_only=create_only, reverify=reverify
             )
