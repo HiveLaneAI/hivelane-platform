@@ -95,6 +95,24 @@ def job_grant(c, agent_id, grant_id):
     )
 
 
+def receiver_revoked(c, agent_id, revision, *, reply=False):
+    """The connection that registered this webhook was revoked, so it gets no more messages.
+
+    An expired refresh token is not a revocation. A route saved by the owner or operator has
+    no grant, or a revision this record does not describe.
+    """
+    receivers = "reply_receivers" if reply else "worker_receivers"
+    return bool(
+        c.execute(
+            f"""SELECT 1 FROM {receivers} r WHERE r.agent_id=? AND r.revision IS ?
+               AND r.grant_id IS NOT NULL AND NOT EXISTS (
+                 SELECT 1 FROM oauth_grants g WHERE g.id=r.grant_id AND g.revoked_at IS NULL
+               )""",
+            (agent_id, revision),
+        ).fetchone()
+    )
+
+
 def worker_route(c, agent_id):
     return c.execute("SELECT * FROM mcp_worker_routes WHERE agent_id=?", (agent_id,)).fetchone()
 

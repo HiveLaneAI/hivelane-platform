@@ -32,7 +32,11 @@ def seed(directory: Path):
         login = auth.login(username, initial)
         changed = auth.change_password(auth.authenticate(login["access_token"]), initial, password)
         owner = auth.authenticate(changed["access_token"])
-        token = auth.rotate_agent_token(owner)["access_token"] if name else None
+        token = (
+            auth.rotate_agent_token(owner, changed["access_token"])["access_token"]
+            if name
+            else None
+        )
         result[username] = {
             "username": username,
             "password": password,

@@ -10,6 +10,7 @@ from hivelane.errors import DomainError
 from hivelane.infrastructure.rate_limits import rate_limit
 from hivelane.modules.catalog.service import Catalog
 from hivelane.modules.identity import login_events
+from hivelane.modules.identity.service import Auth
 from hivelane.security import token_digest
 
 SCOPES = {
@@ -188,13 +189,16 @@ class OAuthStore:
             owner = auth.authenticate(result["access_token"])
             if owner.must_change_password:
                 raise DomainError(403, "Change your initial password in Hivelane before connecting")
-            return self.bind_account(ticket, browser_token, owner, fixed_scope_login=True)
+            return self.bind_account(
+                ticket, browser_token, owner, result["access_token"], fixed_scope_login=True
+            )
         finally:
             auth.logout(result["access_token"])
 
-    def bind_account(self, ticket, browser_token, owner, *, fixed_scope_login=False):
+    def bind_account(self, ticket, browser_token, owner, token, *, fixed_scope_login=False):
         with self.database.connect() as c:
             c.execute("BEGIN IMMEDIATE")
+            Auth.require_owner_session(c, owner.account_id, token)
             row = self._browser(c, ticket, browser_token)
             params = json.loads(row["params"])
             params["fixed_scope_login"] = fixed_scope_login

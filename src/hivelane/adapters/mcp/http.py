@@ -242,7 +242,7 @@ def install(application, database, configuration):
         if not browser or credentials.scheme != "session" or request.headers.get("origin") != base:
             raise DomainError(403, "Use the Hivelane authorization page")
         return JSONResponse(
-            store.bind_account(data.request_id, data.csrf, owner),
+            store.bind_account(data.request_id, data.csrf, owner, credentials.credentials),
             headers=SECURE_HEADERS,
         )
 

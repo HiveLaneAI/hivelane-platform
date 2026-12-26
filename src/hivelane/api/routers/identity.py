@@ -270,8 +270,8 @@ def change_password(
 
 
 @router.post("/auth/agent-token")
-def agent_token(request: Request, value: Owner):
-    return request.app.state.auth.rotate_agent_token(value)
+def agent_token(request: Request, value: Owner, credentials: Credentials):
+    return request.app.state.auth.rotate_agent_token(value, credentials.credentials)
 
 
 @router.delete("/auth/session", status_code=204)

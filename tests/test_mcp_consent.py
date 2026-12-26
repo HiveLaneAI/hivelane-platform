@@ -228,3 +228,33 @@ def test_cached_requester_client_cannot_elevate_at_authorization(hosted):
     redirect = urlsplit(response.headers["location"])
     assert redirect.netloc == urlsplit(CALLBACK).netloc
     assert parse_qs(redirect.query)["error"] == ["invalid_scope"]
+
+
+def test_password_change_stops_a_consent_waiting_behind_it(hosted, monkeypatch):
+    """A stolen browser session must not leave an OAuth grant behind."""
+    client, people, database, _ = hosted
+    ticket, _ = begin(client, register(client), REQUESTER)
+    assert browser_login(client, "alice", PASSWORD).is_success
+    store = client.app.state.oauth
+    bind = store.bind_account
+
+    def password_first(*args, **kwargs):
+        client.post(
+            "/api/auth/password",
+            headers=people["alice"]["owner"],
+            json={"current_password": PASSWORD, "new_password": "replacement-password"},
+        ).raise_for_status()
+        return bind(*args, **kwargs)
+
+    monkeypatch.setattr(store, "bind_account", password_first)
+    response = client.post("/api/auth/consent-session", headers=HEADERS, json=ticket)
+    assert response.status_code == 401
+    approval = {
+        **ticket,
+        "allow": True,
+        "agent_id": people["alice"]["agent_id"],
+        "purpose": "requester",
+    }
+    assert client.post("/oauth/approve", headers=HEADERS, json=approval).status_code == 401
+    with database.connect() as c:
+        assert not c.execute("SELECT 1 FROM oauth_grants").fetchone()

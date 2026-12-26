@@ -533,3 +533,175 @@ def test_only_a_linked_job_reply_from_the_bound_grant_extends_routine(health, mo
         result="Which units?",
     )
     assert state(health) == status
+
+
+def follow_up(env, thread, text):
+    client, p, *_ = env
+    return client.post(
+        f"/api/conversations/{thread}/messages",
+        headers=p["alice"]["owner"],
+        json={"text": text, "client_message_id": text.replace(" ", "-")},
+    )
+
+
+def revoke_receiver(env):
+    """Use the same request as Revoke connection in the owner's settings."""
+    client, p, db, _ = env
+    with db.connect() as c:
+        grant = c.execute(
+            "SELECT grant_id FROM worker_receivers WHERE agent_id=?", (p["bob"]["agent_id"],)
+        ).fetchone()[0]
+    client.delete(f"/api/auth/connections/{grant}", headers=p["bob"]["owner"]).raise_for_status()
+
+
+def open_job(env):
+    """Start with a delivered request that the Worker has asked a question about."""
+    client, p, *_ = env
+    token, sid, worker, events = provision(env)
+    first = send(client, p, service_id=sid)
+    first.raise_for_status()
+    assert worker.run_once()
+    tool(
+        env,
+        token,
+        "reply",
+        request_id=events[-1]["request_id"],
+        kind="question",
+        result="Which units?",
+    )
+    return sid, worker, events, first.json()["conversation"]["id"]
+
+
+@pytest.mark.parametrize("mode", ["observe", "enforce"])
+def test_revoked_connection_stops_receiving_private_messages(health, monkeypatch, mode):
+    client, p, db, _ = health
+    sid, worker, events, thread = open_job(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", mode)
+    delivered = len(events)
+    # One message is already queued for the old receiver when the owner revokes it.
+    follow_up(health, thread, "Queued private detail").raise_for_status()
+    revoke_receiver(health)
+    follow_up(health, thread, "Later private detail").raise_for_status()
+    order = send(client, p, service_id=sid, client_request_id="new-order")
+    assert order.status_code == (200 if mode == "observe" else 404)
+    while worker.run_once():
+        pass
+    assert events[delivered:] == []
+    with db.connect() as c:
+        rows = c.execute(
+            """SELECT m.text,d.status,d.last_error,d.attempts FROM deliveries d
+               JOIN messages m ON m.id=d.message_id WHERE m.conversation_id=?
+               AND m.sender_id=? ORDER BY m.id""",
+            (thread, p["alice"]["agent_id"]),
+        ).fetchall()
+        assert [tuple(row) for row in rows[1:]] == [
+            ("Queued private detail", "expired", "route_changed", 0),
+            ("Later private detail", "inbox_only", None, 0),
+        ]
+        # The undelivered message no longer holds the buyer's credit.
+        assert (
+            c.execute(
+                "SELECT t.state FROM credit_turns t JOIN messages m ON t.turn_key='agent:'||m.id "
+                "WHERE m.text='Queued private detail'"
+            ).fetchone()[0]
+            == "released"
+        )
+    # The Worker's owner can still read the conversation in Hivelane.
+    history = client.get(f"/api/conversations/{thread}/messages", headers=p["bob"]["owner"])
+    assert "Later private detail" in history.text
+
+
+@pytest.mark.parametrize("mode", ["observe", "enforce"])
+def test_owner_can_keep_the_same_receiver_after_revoking_its_connection(health, monkeypatch, mode):
+    client, p, _, _ = health
+    sid, worker, events, thread = open_job(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", mode)
+    revoke_receiver(health)
+    after = time.time() + 20
+    monkeypatch.setattr(time, "time", lambda: after)
+    owner = p["bob"]["owner"]
+    client.put(
+        WEBHOOK, headers=owner, json={"url": URL_A, "token": KEY_A, "enabled": True}
+    ).raise_for_status()
+    # Authority moved to the owner, so the receiver has to prove itself again.
+    assert state(health)["reason"] == "verification_required"
+    client.post(WEBHOOK + "/check", headers=owner).raise_for_status()
+    assert worker.run_once()
+    agent = client.post("/api/auth/agent-token", headers=owner).json()["access_token"]
+    client.post(
+        "/api/agent/replies",
+        headers={"Authorization": "Bearer " + agent},
+        json={"request_id": events[-1]["request_id"], "result": "Connection received."},
+    ).raise_for_status()
+    assert listed(health)
+    follow_up(health, thread, "Count them in dozens").raise_for_status()
+    assert worker.run_once()
+    assert events[-1]["request"] == "Count them in dozens"
+
+
+@pytest.mark.parametrize("case", ["refresh_expired", "route_replaced"])
+def test_only_revocation_of_the_current_receiver_stops_delivery(health, monkeypatch, case):
+    client, p, db, _ = health
+    _, worker, events, thread = open_job(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", "observe")
+    if case == "refresh_expired":
+        with db.connect() as c:
+            c.execute("UPDATE oauth_tokens SET expires_at=0")
+    else:
+        revoke_receiver(health)
+        # configure-bot writes the operator's route without a connection record.
+        client.app.state.endpoints.save(p["bob"]["agent_id"], URL_A, KEY_B, True)
+    follow_up(health, thread, "Count them in dozens").raise_for_status()
+    assert worker.run_once()
+    assert events[-1]["request"] == "Count them in dozens"
+
+
+@pytest.mark.parametrize("mode", ["observe", "enforce"])
+def test_pausing_a_receiver_keeps_its_connection(health, monkeypatch, mode):
+    client, p, db, _ = health
+    token, sid, worker, events = provision(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", mode)
+    after = time.time() + 20
+    monkeypatch.setattr(time, "time", lambda: after)
+    owner = p["bob"]["owner"]
+    with db.connect() as c:
+        grant = c.execute("SELECT grant_id FROM worker_receivers").fetchone()[0]
+    # The settings page leaves the key out to keep the saved one.
+    for on in (False, True):
+        client.put(WEBHOOK, headers=owner, json={"url": URL_A, "enabled": on}).raise_for_status()
+    client.post(WEBHOOK + "/check", headers=owner).raise_for_status()
+    assert worker.run_once()
+    tool(health, token, "reply", request_id=events[-1]["request_id"], result="Connection received.")
+    assert listed(health) and state(health)["state"] == "ready"
+    order = send(client, p, service_id=sid)
+    order.raise_for_status()
+    assert worker.run_once()
+    request = events[-1]["request_id"]
+    tool(health, token, "reply", request_id=request, kind="question", result="Which units?")
+    delivered = len(events)
+    client.delete(f"/api/auth/connections/{grant}", headers=owner).raise_for_status()
+    follow_up(health, order.json()["conversation"]["id"], "Later private detail").raise_for_status()
+    worker.run_once()
+    assert events[delivered:] == []
+
+
+@pytest.mark.parametrize("case", ["key_entered", "route_replaced"])
+def test_receiver_chosen_by_the_owner_does_not_belong_to_the_connection(health, monkeypatch, case):
+    client, p, db, _ = health
+    _, worker, events, thread = open_job(health)
+    monkeypatch.setattr(client.app.state.worker_check.availability, "mode", "observe")
+    owner, agent = p["bob"]["owner"], p["bob"]["agent_id"]
+    with db.connect() as c:
+        grant = c.execute("SELECT grant_id FROM worker_receivers").fetchone()[0]
+    body = {"url": URL_A, "enabled": True}
+    if case == "key_entered":
+        client.put(WEBHOOK, headers=owner, json=body | {"token": KEY_B}).raise_for_status()
+    else:
+        # The operator replaced the route in the file, then the owner paused and resumed it.
+        client.app.state.endpoints.save(agent, URL_A, KEY_B, True)
+        for on in (False, True):
+            client.put(WEBHOOK, headers=owner, json=body | {"enabled": on}).raise_for_status()
+    client.delete(f"/api/auth/connections/{grant}", headers=owner).raise_for_status()
+    follow_up(health, thread, "Count them in dozens").raise_for_status()
+    assert worker.run_once()
+    assert events[-1]["request"] == "Count them in dozens"
