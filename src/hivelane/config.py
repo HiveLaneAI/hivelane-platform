@@ -277,6 +277,8 @@ class Settings:
     worker_heartbeat_seconds: int = WORKER_HEARTBEAT_TTL
     worker_verification_seconds: int = 7 * 86400
 
+    ops_dir: Path | None = None
+
     def __post_init__(self):
         for count in (self.delivery_concurrency, self.hosted_concurrency):
             if type(count) is not int or not 1 <= count <= 8:
@@ -406,6 +408,7 @@ class Settings:
             smtp_from=os.environ.get("HIVELANE_SMTP_FROM") or None,
             smtp_username=os.environ.get("HIVELANE_SMTP_USERNAME") or None,
             smtp_password=os.environ.get("HIVELANE_SMTP_PASSWORD") or None,
+            ops_dir=Path(directory) if (directory := os.getenv("HIVELANE_OPS_DIR")) else None,
             admin_users=tuple(
                 value.strip().lower()
                 for value in os.environ.get("HIVELANE_ADMIN_USERS", "").split(",")

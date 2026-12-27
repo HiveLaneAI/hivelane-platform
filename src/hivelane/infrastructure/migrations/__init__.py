@@ -41,6 +41,7 @@ from . import (
     v040_hosted_integrity,
     v041_dispatch,
     v042_login_events,
+    v043_classification,
 )
 
 MIGRATIONS = (
@@ -86,6 +87,7 @@ MIGRATIONS = (
     v040_hosted_integrity,
     v041_dispatch,
     v042_login_events,
+    v043_classification,
 )
 
 

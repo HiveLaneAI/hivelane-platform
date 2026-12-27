@@ -39,6 +39,8 @@ jobs:
       - run: uv sync --frozen --group dev --extra mcp
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Verify owner isolation, audited labels, growth cohorts and cost attribution
+        run: uv run --frozen --extra mcp pytest tests/test_ops_accounts.py tests/test_ops_growth.py tests/test_ops_summary.py
       - run: uv run --extra mcp pytest
       - run: uv run --frozen python scripts/release_rehearsal.py
       - run: uv run --frozen --extra mcp python scripts/mcp_source_demo.py
