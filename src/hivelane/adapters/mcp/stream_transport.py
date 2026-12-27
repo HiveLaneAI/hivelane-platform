@@ -120,11 +120,17 @@ def route_streams(json_app, stream_app):
 class EventStream:
     """Write notifications only on the originating POST's response stream."""
 
-    def __init__(self, ctx, heartbeat_ms=None):
+    def __init__(self, ctx, heartbeat_ms=None, cursor=None):
         if ctx.protocol_version != VERSION or ctx.method != METHOD or ctx.request_id is None:
             raise MCPError(-32601, "Method not found")
-        # Positions expire with the POST. Never use a cursor as routing authority.
-        self.cursor = secrets.token_urlsafe(18)
+        # The random continuity tag identifies a reconnect. A fresh position starts
+        # on every POST. Neither part confers any grant or delivery permission.
+        self.channel = (
+            cursor.split(".")[0]
+            if re.fullmatch(r"[a-f0-9]{48}\.[a-f0-9]{32}", cursor or "")
+            else secrets.token_hex(24)
+        )
+        self.cursor = self.channel + "." + secrets.token_hex(16)
         self.ctx = ctx
         self.meta = {SUBSCRIPTION: ctx.request_id}
         self.heartbeat_ms = 30_000 if heartbeat_ms is None else max(1000, min(30_000, heartbeat_ms))
@@ -157,7 +163,7 @@ class EventStream:
         receipt = writes.expect(occurrence.get("eventId"), self.ctx.request_id)
         try:
             async with asyncio.timeout(WRITE_TIMEOUT):
-                self.cursor = secrets.token_urlsafe(18)
+                self.cursor = self.channel + "." + secrets.token_hex(16)
                 await self._notify("event", {**occurrence, "cursor": self.cursor})
                 if not await receipt:
                     raise OSError("Event stream closed before delivery")

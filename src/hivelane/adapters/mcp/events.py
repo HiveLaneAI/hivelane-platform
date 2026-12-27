@@ -199,10 +199,12 @@ class DeliveryEvents(Extension):
                 raise MCPError(-32020, "Mcp-Name must match event name")
         try:
             if ctx.method == "events/stream":
-                if not beta:
-                    raise MCPError(-32026, "Negotiate the Events extension", {"feature": "events"})
                 return await self.streams.listen(ctx, params)
-            return await run_in_threadpool(self._handle, ctx.method, params, beta)
+            # A modern client MAY declare Events. Do not require the optional
+            # signal for push or infer the legacy webhook signature from push.
+            return await run_in_threadpool(
+                self._handle, ctx.method, params, beta, ctx.protocol_version == "2026-07-28"
+            )
         except DomainError as exc:
             if exc.status_code == 429:
                 raise MCPError(
@@ -244,7 +246,7 @@ class DeliveryEvents(Extension):
             raise MCPError(-32023, "Event not found", {"kind": "event"})
         return row
 
-    def _handle(self, method, params, beta):
+    def _handle(self, method, params, beta, modern=False):
         if method == "events/list":
             row = self.client.grant()
             if params.cursor is not None:
@@ -255,7 +257,7 @@ class DeliveryEvents(Extension):
             if jobs_allowed(row):
                 choices.append(JOB_DESCRIPTOR)
             modes = ["webhook"] if self.cipher else []
-            if self.streams and beta:
+            if self.streams and modern:
                 modes.append("push")
             return {"events": [dict(d, delivery=modes) for d in choices] if modes else []}
         row = self.subscription_grant(params)

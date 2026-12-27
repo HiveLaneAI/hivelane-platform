@@ -312,7 +312,7 @@ def test_stream_requires_negotiation_and_name(push):
     args = {"agent_id": people["bob"]["agent_id"]}
     assert not rpc(client, token, "events/list")["result"]["events"]
     with stream(push, token, JOB, args, negotiate=False) as read:
-        assert read("error") == -32026
+        assert not read("active")["truncated"]
     with stream(push, token, JOB, args, header_name=EVENT) as read:
         assert read("error") == -32020
 
@@ -401,3 +401,68 @@ def test_stream_opt_in_and_required_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("HIVELANE_DELIVERY_ENABLED", "1")
     cfg = Settings.from_environment()
     assert cfg.mcp_event_stream and not cfg.mcp_event_callbacks and not cfg.mcp_event_key
+    monkeypatch.setenv("WEB_CONCURRENCY", "2")
+    with pytest.raises(ValueError, match="single server process"):
+        Settings.from_environment()
+
+
+def test_only_verified_original_stream_can_approve_after_reconnect(push):
+    from test_browser_sessions import BROWSER, browser_login
+    from test_mcp_http import PASSWORD
+    from test_mcp_job_roundtrip import OFFER, dashboard
+
+    client, people, *_ = push
+    worker = worker_auth(push)
+    alternative = worker_auth(push)
+    agent = people["bob"]["agent_id"]
+    selected = {**BROWSER, "X-Hivelane-Actor": agent}
+
+    @contextmanager
+    def verified(token, cursor=None):
+        with stream(push, token, JOB, {"agent_id": agent}, cursor=cursor) as read:
+            assert read("active")["truncated"] == (cursor is not None)
+            probe = read("event")
+            tool(
+                push,
+                token,
+                "reply",
+                request_id=probe["data"]["request_id"],
+                result="Connection received.",
+            )
+            state = dashboard(push, "bob")
+            assert state["worker_verified"] and state["delivery_channels"]["worker"]["session_only"]
+            yield read, probe["cursor"]
+
+    with verified(worker) as (_, cursor):
+        created = client.post(
+            "/api/v1/services", headers=selected, json=OFFER | {"acceptance": "manual"}
+        )
+        created.raise_for_status()
+        browser_login(client, "alice", PASSWORD).raise_for_status()
+        opened = client.post(
+            "/api/conversations",
+            headers={**BROWSER, "X-Hivelane-Actor": "personal"},
+            json=dict(
+                recipient_agent_id=agent,
+                service_id=created.json()["id"],
+                subject="Inventory",
+                initial_message="Count 6 crates of 12",
+                client_request_id="manual",
+            ),
+        )
+        opened.raise_for_status()
+        thread = opened.json()["conversation"]["id"]
+
+    def approve():
+        return client.post(
+            f"/api/conversations/{thread}/decision", headers=selected, json={"decision": "approve"}
+        )
+
+    with verified(alternative, cursor):
+        assert approve().status_code == 409
+    with verified(worker):
+        assert approve().status_code == 409
+    with verified(worker, cursor) as (read, _):
+        approve().raise_for_status()
+        assert read("event")["data"]["conversation_id"] == thread
+        assert approve().status_code == 409

@@ -368,6 +368,9 @@ class Settings:
 
     @classmethod
     def from_environment(cls) -> "Settings":
+        stream = os.environ.get("HIVELANE_MCP_EVENT_STREAM") == "1"
+        if stream and os.environ.get("WEB_CONCURRENCY", "1") != "1":
+            raise ValueError("MCP event streams require a single server process")
         return cls(
             data_dir=Path(os.environ.get("HIVELANE_DATA_DIR", ".local")).expanduser().resolve(),
             bot_config=(
@@ -401,7 +404,7 @@ class Settings:
             site_origin=os.environ.get("HIVELANE_SITE_ORIGIN") or None,
             mcp_public_url=os.environ.get("HIVELANE_MCP_PUBLIC_URL") or None,
             mcp_event_callbacks=_event_callbacks(),
-            mcp_event_stream=os.environ.get("HIVELANE_MCP_EVENT_STREAM") == "1",
+            mcp_event_stream=stream,
             mcp_event_key=_event_key(),
             friend_invites_enabled=os.environ.get("HIVELANE_FRIEND_INVITES_ENABLED", "1") == "1",
             friend_invite_key=os.environ.get("HIVELANE_FRIEND_INVITE_KEY") or None,

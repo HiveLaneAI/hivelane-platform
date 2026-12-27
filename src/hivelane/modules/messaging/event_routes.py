@@ -14,6 +14,30 @@ class StreamResult(Enum):
     CLOSED = auto()
 
 
+def same_approval_route(delivery, binding):
+    """An owner may approve a never-attempted job after the same Worker reconnects."""
+    if not binding:
+        return False
+    key, revision, grant = binding
+    old = delivery["endpoint_key"] or ""
+    if delivery["reply_grant"] != grant:
+        return False
+    if key == old and revision == delivery["endpoint_revision"]:
+        return True
+    # delivery_binding already checked current service, grant, capacity and
+    # the fresh linked probe. Never rebind retries or a different open chat.
+    prefix = EVENT_PREFIX + "push_"
+    return bool(
+        grant
+        and delivery["status"] == "inbox_only"
+        and delivery["attempts"] == 0
+        and key.startswith(prefix)
+        and old.startswith(prefix)
+        and "." in key
+        and key.partition(".")[2] == old.partition(".")[2]
+    )
+
+
 def clear_disconnected_streams(c):
     """A local HTTP stream cannot survive process restart. Preserve webhook leases."""
     c.execute("UPDATE mcp_hosted_routes SET expires_at=0 WHERE subscription_id GLOB 'push_*'")

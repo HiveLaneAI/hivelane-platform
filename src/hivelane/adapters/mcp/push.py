@@ -18,6 +18,7 @@ from hivelane.modules.messaging.event_routes import (
     permitted,
     worker_route,
 )
+from hivelane.security import token_digest
 
 from . import hosted_events
 from .stream_transport import EventStream
@@ -30,9 +31,9 @@ class PushStreams:
         self.lock = Lock()
 
     async def listen(self, ctx, params):
-        stream = EventStream(ctx, params.heartbeat_ms)
+        stream = EventStream(ctx, params.heartbeat_ms, params.cursor)
         row = await run_in_threadpool(self.events.subscription_grant, params)
-        lease = StreamLease(self.events, row, params, stream.heartbeat_ms)
+        lease = StreamLease(self.events, row, params, stream)
         loop = asyncio.get_running_loop()
         queue = asyncio.Queue(maxsize=1)
         with self.lock:
@@ -62,7 +63,12 @@ class PushStreams:
                     finally:
                         if not ack.done():
                             ack.set_result(StreamResult.CLOSED)
-            await stream.terminated()
+            if time.time() >= lease.until:
+                await stream.terminated(
+                    message="Access expired. Refresh OAuth and reopen this stream."
+                )
+            else:
+                await stream.terminated(message="Subscription closed or access withdrawn.")
             return stream.result()
         except OSError:
             # A broken response stream must never become an accepted delivery.
@@ -104,7 +110,7 @@ class PushStreams:
 class StreamLease:
     """Claim exactly one destination while this OAuth request remains open."""
 
-    def __init__(self, events, row, params, heartbeat_ms):
+    def __init__(self, events, row, params, stream):
         self.events = events
         self.grant = row["grant_id"]
         self.agent = row["agent_id"]
@@ -113,8 +119,12 @@ class StreamLease:
         self.order = None
         self.token = row["token_hash"]
         self.until = row["expires_at"]
-        self.duration = max(30, 4 * heartbeat_ms / 1000)
+        self.duration = max(30, 4 * stream.heartbeat_ms / 1000)
+        # Fresh key per POST, including when two clients race with the same cursor.
+        # Store only a fingerprint of the Worker session for owner-approved recovery.
         self.key = "push_" + secrets.token_hex(24)
+        if not self.hosted and not self.thread:
+            self.key += "." + token_digest(stream.channel)
         self.revision = secrets.token_hex(16)
 
     def expires(self):

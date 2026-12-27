@@ -153,6 +153,8 @@ tests = [
   "mcp_hosted_events::test_hosted_terminal_notice_replaces_unread_approval",
   "mcp_hosted_events::test_signed_hosted_budget_roundtrip_without_polling",
   "mcp_stream::test_stream_three_rounds_and_isolation",
+  "mcp_stream::test_only_verified_original_stream_can_approve_after_reconnect",
+  "mcp_stream_socket::test_real_socket",
   "mcp_hosted_events::test_hosted_stream_bound_to_one_buyer_and_order",
   "mcp_stream::test_two_streams_same_grant_never_exchange_replies",
   "mcp_stream::test_stream_opt_in_and_required_settings",
