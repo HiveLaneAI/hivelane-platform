@@ -56,6 +56,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         database.initialize()
         if not application.state.hosted.enabled:
             recover_disabled(database)
+        if configuration.mcp_public_url and configuration.delivery_enabled:
+            from hivelane.modules.messaging.event_routes import clear_disconnected_streams
+
+            with database.connect() as c:
+                clear_disconnected_streams(c)
         sync = application.state.google_import.sync
         sync.initialize()
         sync.sweep()
@@ -79,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with AsyncExitStack() as stack:
             if configuration.mcp_public_url:
                 await stack.enter_async_context(application.state.mcp_server.session_manager.run())
+                if configuration.mcp_event_stream:
+                    await stack.enter_async_context(application.state.mcp_stream_manager.run())
             try:
                 yield
             finally:
@@ -139,7 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         database,
         application.state.endpoints,
         configuration.delivery_enabled,
-        events_enabled=bool(configuration.mcp_event_callbacks),
+        events_enabled=bool(configuration.mcp_event_callbacks or configuration.mcp_event_stream),
     )
     availability = application.state.worker_check.availability
     availability.mode = configuration.worker_availability
@@ -249,4 +256,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from hivelane.adapters.mcp.http import install
 
         install(application, database, configuration)
+        if configuration.mcp_event_stream:
+            from hivelane.adapters.mcp.stream_transport import ConfirmEventWrites
+
+            application.add_middleware(ConfirmEventWrites)
     return application

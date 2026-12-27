@@ -183,13 +183,20 @@ def add_notification_tools(server, client):
             step = {
                 "verified": "Job delivery verified. Renew from this host before expiry.",
                 "other_connection": "Another connection receives jobs. Check that host.",
-                "pending": "Wait for the signed test, then reply to its request_id.",
+                "pending": "Wait for the test event, then reply to its request_id.",
                 "accepted": "Reply to the test request_id on this connection.",
                 "delivery_disabled": "Event delivery is unavailable on this server.",
             }.get(
                 delivery["state"],
                 "Have this host renew job.requested to repeat the linked reply check.",
             )
+            if delivery.get("session_only"):
+                if verified:
+                    step = "Job delivery verified."
+                step += (
+                    " Jobs can reach you only while this session stays open."
+                    " Reconnect to verify again."
+                )
             step += " Review existing jobs manually in My tasks."
         elif delivery["state"] == "delivery_disabled":
             step = "Webhook delivery is unavailable on this server."

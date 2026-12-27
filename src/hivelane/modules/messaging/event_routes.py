@@ -1,11 +1,24 @@
 """Authorization shared by MCP subscriptions and the message outbox."""
 
 import time
+from enum import Enum, auto
 
 from hivelane.errors import DomainError
 from hivelane.modules.hosted import events as hosted_events
 
 EVENT_PREFIX = "mcp-event:"
+
+
+class StreamResult(Enum):
+    WRITTEN = auto()
+    CLOSED = auto()
+
+
+def clear_disconnected_streams(c):
+    """A local HTTP stream cannot survive process restart. Preserve webhook leases."""
+    c.execute("UPDATE mcp_hosted_routes SET expires_at=0 WHERE subscription_id GLOB 'push_*'")
+    c.execute("DELETE FROM mcp_worker_routes WHERE subscription_id GLOB 'push_*'")
+    c.execute("UPDATE mcp_reply_routes SET expires_at=0 WHERE subscription_id GLOB 'push_*'")
 
 
 def permitted(c, thread, grant_id, agent_id):
@@ -23,6 +36,8 @@ def permitted(c, thread, grant_id, agent_id):
            WHERE t.id=:thread AND t.initiator_id=:agent AND d.requester_grant=g.id
              AND g.revoked_at IS NULL AND a.active=1 AND u.must_change_password=0
              AND g.manage_reply_notifications=1 AND g.setup_purpose IN ('requester','both')
+             AND EXISTS (SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:messages')
+             AND EXISTS (SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:discover')
              AND j.state NOT IN ('declined','completed') AND t.service_withdrawn=0
              AND EXISTS (SELECT 1 FROM oauth_tokens k
                  WHERE k.grant_id=g.id AND k.kind='refresh' AND k.consumed_at IS NULL
@@ -102,7 +117,7 @@ def worker_route(c, agent_id):
 def live_worker(c, route):
     return bool(
         route
-        and route["sealed_target"]
+        and (route["sealed_target"] or route["subscription_id"].startswith("push_"))
         and route["expires_at"] > time.time()
         and job_grant(c, route["agent_id"], route["grant_id"])
     )
@@ -120,7 +135,7 @@ def job_state(c, route, now):
     if not live_worker(c, route):
         return "expired"
     check = c.execute(
-        """SELECT d.status, d.worker_failed_at, d.created_at, a.http_status, a.error,
+        """SELECT d.status, d.worker_failed_at, d.created_at, a.http_status, a.error, a.finished_at,
                   r.created_at AS replied_at
            FROM conversations t JOIN messages m ON t.id=m.conversation_id
            JOIN deliveries d ON d.message_id=m.id AND d.recipient_id=t.recipient_id
@@ -136,7 +151,11 @@ def job_state(c, route, now):
     deadline = check["created_at"] + 300
     if (
         check["status"] == "replied"
-        and 200 <= (check["http_status"] or 0) < 300
+        and (
+            check["finished_at"] and check["error"] is None
+            if route["subscription_id"].startswith("push_")
+            else 200 <= (check["http_status"] or 0) < 300
+        )
         and check["replied_at"]
         and check["replied_at"] <= deadline
     ):

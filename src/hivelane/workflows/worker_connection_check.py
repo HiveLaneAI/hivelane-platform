@@ -151,6 +151,8 @@ class WorkerConnectionCheck:
                         )
                     agent[f"{role}_verified"] = verified
                     channels[role] = {"mode": mode, "state": state}
+                    if jobs and jobs["subscription_id"].startswith("push_"):
+                        channels[role]["session_only"] = True
                 channels["requester"]["active_task_subscriptions"] = (
                     task_subscription_count(c, identifier) if self.events_enabled else 0
                 )
@@ -243,6 +245,8 @@ class WorkerConnectionCheck:
                     )
                     if grant_id and jobs["grant_id"] != grant_id:
                         return {"mode": "events", "state": "other_connection"}
+                    if jobs["subscription_id"].startswith("push_"):
+                        return {"mode": "events", "state": state, "session_only": True}
                     return {"mode": "events", "state": state}
         revision = self.endpoints.enabled_revision(f"reply:{agent_id}" if reply else agent_id)
         if revision is None:

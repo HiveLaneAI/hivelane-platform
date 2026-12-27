@@ -38,6 +38,8 @@ def buyers(hosted, monkeypatch):
 
         def web(name):
             browser = TestClient(client.app, base_url=BASE, headers=BROWSER)
+            # Keep the application lifespan portal available for concurrent SSE requests.
+            browser.lifespan_client = client
             browser_login(browser, name, PASSWORD).raise_for_status()
             browser.headers["X-Hivelane-Account"] = browser.get("/api/me").json()["account_id"]
             return browser

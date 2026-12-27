@@ -93,11 +93,13 @@ class Messaging:
                 ):
                     raise DomainError(409, "The original service or delivery route is unavailable")
                 now = time.time()
-                c.execute(
+                updated = c.execute(
                     """UPDATE deliveries SET status='pending',created_at=?,next_attempt_at=?
                        WHERE id=? AND status='inbox_only' AND attempts=0""",
                     (now, now, delivery["id"]),
                 )
+                if updated.rowcount:
+                    c.mark_delivery(delivery["message_id"])
             return {"job_status": state}
 
     def progress(self, agent_id, report):

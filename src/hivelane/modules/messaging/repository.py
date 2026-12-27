@@ -327,6 +327,8 @@ class MessagingRepository:
                     grant_id,
                 ),
             )
+            if binding:
+                connection.mark_delivery(cursor.lastrowid)
         return {
             **message_dict(
                 connection.execute(

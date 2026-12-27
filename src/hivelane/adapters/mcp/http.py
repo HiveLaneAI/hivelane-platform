@@ -40,6 +40,7 @@ from .oauth import HashedClientAuthenticator, Provider
 from .reply_notifications import add_notification_tools
 from .server import create_server
 from .setup import explain_challenge, setup_steps
+from .stream_transport import route_streams
 
 WEB = Path(__file__).parent / "web"
 SECURE_HEADERS = {
@@ -93,7 +94,7 @@ def install(application, database, configuration):
     )
     client = HostedClient(application, store)
     extensions = []
-    if configuration.mcp_event_callbacks:
+    if configuration.mcp_event_callbacks or configuration.mcp_event_stream:
         from .events import DeliveryEvents
 
         events = DeliveryEvents(client, configuration)
@@ -119,16 +120,28 @@ def install(application, database, configuration):
     if extensions:
         server.middleware.append(events.advertise)
     host = urlsplit(base).netloc
-    http_app = server.streamable_http_app(
-        stateless_http=True,
-        json_response=True,
-        max_request_body_size=65536,
-        transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=True,
-            allowed_hosts=[host],
-            allowed_origins=[base],
-        ),
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[host],
+        allowed_origins=[base],
     )
+
+    def transport(*, json_response):
+        return server.streamable_http_app(
+            stateless_http=True,
+            json_response=json_response,
+            max_request_body_size=65536,
+            transport_security=security,
+        )
+
+    # The SDK's JSON mode drops notifications. Retain both managers because
+    # each call to streamable_http_app replaces server.session_manager.
+    if configuration.mcp_event_stream:
+        stream_app = transport(json_response=False)
+        application.state.mcp_stream_manager = server.session_manager
+    http_app = transport(json_response=True)
+    if configuration.mcp_event_stream:
+        http_app = route_streams(http_app, stream_app)
     application.state.oauth = store
     application.state.mcp_server = server
 

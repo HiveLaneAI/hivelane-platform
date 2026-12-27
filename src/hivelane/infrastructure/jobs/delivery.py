@@ -3,6 +3,7 @@ import logging
 import time
 import urllib.error
 import urllib.request
+from contextlib import suppress
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -14,7 +15,7 @@ from hivelane.infrastructure.secrets import EndpointStore
 from hivelane.modules.commerce import turns
 from hivelane.modules.hosted import events as hosted_events
 from hivelane.modules.messaging import turn_billing
-from hivelane.modules.messaging.event_routes import EVENT_PREFIX
+from hivelane.modules.messaging.event_routes import EVENT_PREFIX, StreamResult
 from hivelane.modules.messaging.repository import attachment_metadata, delivery_binding
 
 logger = logging.getLogger(__name__)
@@ -239,8 +240,16 @@ class DeliveryWorker:
                 if event.get("hosted")
                 else self._dispatch(event, is_event)
             )
-            accepted = 200 <= status_code < 300 if is_event else status_code == 200
-            error = None if accepted else f"http_{status_code}"
+            if status_code is StreamResult.WRITTEN:
+                status_code = None  # ASGI send completed. There is no HTTP response per event.
+            elif status_code is StreamResult.CLOSED:
+                status_code = None
+                raise DispatchCancelled
+            elif status_code is None:
+                error = "network_error"
+            else:
+                accepted = 200 <= status_code < 300 if is_event else status_code == 200
+                error = None if accepted else f"http_{status_code}"
         except DispatchCancelled:
             error = "route_changed"
         except ConfigurationError:
@@ -306,7 +315,65 @@ class DeliveryWorker:
                 turns.release(connection, f"agent:{event['message_id']}")
         return True
 
+    def _next_deadline(self):
+        if self.config_path is None:
+            return None
+        with self.database.connect() as c:
+            due = c.execute(
+                """SELECT MIN(due) FROM (
+                     SELECT MIN(next_attempt_at) AS due FROM deliveries WHERE status='pending'
+                     UNION ALL
+                     SELECT MIN(lease_until) FROM deliveries WHERE status='in_flight'
+                     UNION ALL
+                     SELECT MIN(next_attempt_at) FROM mcp_hosted_routes
+                       WHERE next_attempt_at IS NOT NULL
+                   )"""
+            ).fetchone()[0]
+            # A due row may be blocked behind another slot on this recipient.
+            return max(time.time() + 0.1, due) if due is not None else None
+
+    def _purge_expired(self):
+        with self.database.connect() as c:
+            self.events.purge(c, time.time())
+        self.next_cleanup = time.time() + 60
+
+    async def _wait_for_delivery(self, ready, deadline):
+        while not ready.is_set():
+            now = time.time()
+            if deadline is not None and deadline <= now:
+                return
+            if self.next_cleanup <= now:
+                # Expire stored credentials independently of outbox activity.
+                await asyncio.to_thread(self._purge_expired)
+                continue
+            wake = self.next_cleanup if deadline is None else min(deadline, self.next_cleanup)
+            with suppress(TimeoutError):
+                await asyncio.wait_for(ready.wait(), timeout=wake - now)
+
+    async def _on_commit(self, stopped, ready):
+        while not stopped.is_set():
+            # Arm before claiming so a concurrent commit cannot get lost.
+            ready.clear()
+            try:
+                if await asyncio.to_thread(self.run_once):
+                    continue
+                deadline = await asyncio.to_thread(self._next_deadline)
+                if not stopped.is_set():
+                    await self._wait_for_delivery(ready, deadline)
+            except Exception as error:
+                logger.error("Delivery worker unavailable: %s", type(error).__name__)
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(stopped.wait(), timeout=1)
+
     async def run(self, stopped: asyncio.Event):
+        if getattr(self.events, "streams", None) is not None:
+            with self.database.delivery_notifications() as ready:
+                async with asyncio.TaskGroup() as group:
+                    for _ in range(self.concurrency):
+                        group.create_task(self._on_commit(stopped, ready))
+                    await stopped.wait()
+                    ready.set()
+            return
         await asyncio.gather(*(self._drain(stopped) for _ in range(self.concurrency)))
 
     async def _drain(self, stopped):

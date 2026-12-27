@@ -38,7 +38,7 @@ def evidence(c, agent, revision, *, jobs=None, grant=None):
     # The setup reply is bound at write time. For a real job, a reply sent
     # manually or from a different connector must not refresh this lease.
     rows = c.execute(
-        """SELECT d.status, d.created_at, d.worker_failed_at, a.http_status, a.error,
+        """SELECT d.status, d.created_at, d.worker_failed_at, a.http_status, a.error, a.finished_at,
                  t.initiator_id='hivelane-connection-check' AS probe,
                  (SELECT MIN(r.created_at) FROM messages r
                   LEFT JOIN deliveries answer ON answer.message_id=r.id
@@ -73,7 +73,13 @@ def evidence(c, agent, revision, *, jobs=None, grant=None):
             and row["replied"] is not None
             and row["worker_failed_at"] is None
             and not row["error"]
-            and (200 <= (row["http_status"] or 0) < 300 if jobs else row["http_status"] == 200)
+            and (
+                row["finished_at"] is not None
+                if jobs and jobs["subscription_id"].startswith("push_")
+                else 200 <= (row["http_status"] or 0) < 300
+                if jobs
+                else row["http_status"] == 200
+            )
         )
         if valid and (not row["probe"] or row["replied"] <= row["created_at"] + 300):
             last = max(last or 0, row["replied"])
@@ -143,6 +149,8 @@ class WorkerAvailability:
             if failures >= 2:
                 return report("disconnected", "delivery_failures", last)
             expires = jobs["expires_at"]
+            if jobs["subscription_id"].startswith("push_"):
+                return report("ready", "events", last, expires)
             if expires - now < min(3600, (expires - jobs["verified_at"]) / 5):
                 return report("warning", "events_expiring", last, expires)
             return report("ready", "events", last, expires)
