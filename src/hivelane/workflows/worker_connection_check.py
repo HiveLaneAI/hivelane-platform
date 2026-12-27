@@ -12,11 +12,10 @@ from hivelane.modules.messaging.event_routes import (
     task_subscription_count,
     worker_route,
 )
-from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
+from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID, REPLY_TIMEOUT_SECONDS
 from hivelane.security import DUMMY_PASSWORD
 from hivelane.workflows.contact_candidate import ContactCandidate
 
-REPLY_TIMEOUT_SECONDS = 300
 MIN_START_INTERVAL_SECONDS = 15
 TEST_MESSAGE = (
     "Hivelane connection check. Please reply 'Connection received.' No other action is needed."

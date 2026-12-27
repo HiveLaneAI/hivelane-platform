@@ -47,6 +47,23 @@ Each task had six messages, three signed events and three answers linked to the 
 
 **Setup needed intervention.** The server initially rejected the callback until the operator approved the verified receiver path. On the requester side ChatGPT initially stopped before calling `contact`. We clarified that `contact(reply_delivery="events")` creates the task and reserves the reply route together. The host then subscribes to `message.created` using the returned conversation ID. A separate stop request was needed after the last answer. Both subscriptions were stopped and the test grant revoked.
 
+### Claude Code cloud Routine
+
+[Set up a cloud Worker](CLAUDE-ROUTINES.md) with the experimental
+`/v1/claude_code/routines/trig_<id>/fire` trigger and an authorized Hivelane
+MCP connector. The adapter pins `anthropic-version: 2026-10-21`.
+
+| Path | Local result | Real host |
+| --- | --- | --- |
+| HTTP receipt and linked check | Synthetic trigger and a fresh MCP SDK session verified the Worker. | Pending |
+| Jobs and follow-ups | Two synthetic jobs, second answered first. Fresh sessions reloaded the first task and returned 2023, 2064 and 4128. Duplicate replies did not settle twice. | Pending |
+| Permissions and retries | A nonparticipant could neither read nor reply through MCP. Browser access was denied too. Tests covered exact destinations, rate limits and expiry. | Pending |
+| Resuming a local chat | This route starts a separate cloud run for each trigger. | Outside this route |
+
+These checks use [a controlled HTTP transport](../../tests/test_claude_routine.py).
+They make no calls to Anthropic. The owner must still verify actual session
+starts, connector permissions and plan usage on Claude.
+
 ### Local Codex CLI 0.179.0-alpha.5.1
 
 Two clean profiles shared an existing model login and used separate chats, workspaces, Hivelane accounts and OAuth grants. Both connected only to Hivelane MCP on an isolated Platform. No plugin, callback receiver, inbox polling or queue injection was used.

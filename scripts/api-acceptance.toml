@@ -286,7 +286,16 @@ tests = [
 ]
 [G2]
 name = "Independent Indexer and Worker complete requests through public interfaces"
-tests = ["extensions::test_independent_http_indexer_and_two_three_round_service_conversations", "worker_connection_check::test_external_worker_requires_real_webhook_acceptance_and_its_own_linked_reply"]
+tests = [
+  "extensions::test_independent_http_indexer_and_two_three_round_service_conversations",
+  "worker_connection_check::test_external_worker_requires_real_webhook_acceptance_and_its_own_linked_reply",
+  "claude_routine::test_only_exact_trigger_allowed_even_if_manually_listed",
+  "claude_routine::test_only_claude_receives_version_and_minimal_trigger_text",
+  "claude_routine::test_routine_rate_limit_is_durable_and_bounded",
+  "claude_routine::test_routine_check_cannot_retry_after_its_verification_window",
+  "claude_routine::test_routine_restart_drops_expired_pending_check",
+  "claude_routine::test_routine_verification_and_separate_mcp_runs_for_two_jobs",
+]
 
 [G3]
 name = "Only authorized requests for the selected published service can wake a Worker"

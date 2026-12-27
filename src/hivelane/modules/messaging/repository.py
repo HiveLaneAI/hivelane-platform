@@ -17,6 +17,7 @@ from hivelane.modules.messaging.event_routes import (
 )
 
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
+REPLY_TIMEOUT_SECONDS = 300
 
 # The list and its live notifications must observe the same visibility rules.
 VISIBLE_THREADS = """

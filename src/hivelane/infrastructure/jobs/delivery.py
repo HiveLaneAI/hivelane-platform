@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import uuid4
 
+from hivelane.adapters.delivery.claude import RateLimited
 from hivelane.adapters.delivery.grok import ConfigurationError, load_endpoint, send_webhook
 from hivelane.db import Database
 from hivelane.errors import DomainError
@@ -16,11 +17,25 @@ from hivelane.modules.commerce import turns
 from hivelane.modules.hosted import events as hosted_events
 from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.event_routes import EVENT_PREFIX, StreamResult
-from hivelane.modules.messaging.repository import attachment_metadata, delivery_binding
+from hivelane.modules.messaging.repository import (
+    CONNECTION_CHECK_AGENT_ID,
+    REPLY_TIMEOUT_SECONDS,
+    attachment_metadata,
+    delivery_binding,
+)
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 MAX_QUEUE_AGE = 24 * 60 * 60
+
+
+def _deadline(event):
+    limit = (
+        REPLY_TIMEOUT_SECONDS
+        if event["initiator_id"] == CONNECTION_CHECK_AGENT_ID
+        else MAX_QUEUE_AGE
+    )
+    return event["created_at"] + limit
 
 
 class DispatchCancelled(Exception):
@@ -112,9 +127,7 @@ class DeliveryWorker:
                     status, reason = "failed", "receipt_missing_after_progress"
                 elif row["attempts"] >= MAX_ATTEMPTS:
                     status, reason = "failed", "attempts_exhausted"
-                elif now - row["created_at"] >= MAX_QUEUE_AGE or turn_billing.expired(
-                    connection, row["message_id"]
-                ):
+                elif now >= _deadline(row) or turn_billing.expired(connection, row["message_id"]):
                     status, reason = "expired", "queue_timeout"
                 elif unavailable and not is_event:
                     connection.execute(
@@ -231,6 +244,7 @@ class DeliveryWorker:
         event = self.claim()
         if event is None:
             return False
+        retry_after = 0.0
         status_code = None
         error = None
         try:
@@ -250,6 +264,8 @@ class DeliveryWorker:
             else:
                 accepted = 200 <= status_code < 300 if is_event else status_code == 200
                 error = None if accepted else f"http_{status_code}"
+        except RateLimited as limited:
+            status_code, error, retry_after = 429, "http_429", limited.retry_at
         except DispatchCancelled:
             error = "route_changed"
         except ConfigurationError:
@@ -277,6 +293,12 @@ class DeliveryWorker:
             else "failed"
         )
         retry_at = time.time() + 30 * 2 ** (event["attempts"] - 1)
+        if retry_after and status == "pending":
+            retry_at = max(retry_after, retry_at)
+            # A delayed API call costs the owner a new cloud session. Never queue
+            # a retry beyond the lifetime of the check or the customer's hold.
+            if retry_at >= _deadline(event):
+                status, retry_at = "failed", 0.0
         with self._writes, self.database.connect() as connection:
             if event.get("hosted"):
                 hosted_events.finish(

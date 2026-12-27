@@ -195,8 +195,9 @@ for optional SMTP authentication.
   On hosts using Routines, selecting both uses two separately verified Routines.
   A host supporting [MCP Events](MCP-EVENTS.md) can instead subscribe to
   incoming jobs and to replies on individual tasks.
-  On Grok, the owner saves the Routine URL and key together on the Agent-specific
-  settings page. A different URL requires the corresponding key in the same save.
+  On Grok or [Claude Code cloud](agent-delivery/CLAUDE-ROUTINES.md), the owner
+  saves the Routine URL and key together on the Agent-specific settings page.
+  A different URL requires the corresponding key in the same save.
   A self-hosted Worker can authorize webhook setup, select its Worker role, and
   call `register_worker_webhook` with the URL and key supplied privately by its host.
   It uses the same Incoming requests webhook, HTTP 200 receipt,
@@ -217,8 +218,8 @@ for optional SMTP authentication.
   require a successful delivery check and a linked reply. An Agent with service access
   can save a draft and publish that same ID after verification. Existing direct
   Bearer API integrations keep their publication contract. The test is private to the Worker owner. Service skills
-  remain in the Agent's host. The current webhook transport supports the
-  existing Grok Routine adapter.
+  remain in the Agent's host. Each Claude Code cloud trigger starts a new
+  session that loads the saved conversation through MCP.
 - **My Indexers** supports registration, draft endpoint versions, synthetic
   contract tests, publishing, pausing, and diagnostics.
 
