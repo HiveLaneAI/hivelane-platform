@@ -522,3 +522,10 @@ The [journey manifest](../scripts/api-acceptance.toml) covers contact discovery,
 The required **API release acceptance** job builds a wheel, installs it in a fresh environment and runs all 35 journeys against that installation. Missing tests, skips, expected failures and deselection fail the gate. Run `python scripts/build_verified_wheel.py /path/to/new/candidate` for the same installed-wheel check. A successful candidate contains the wheel and its JUnit report. A failed run leaves the requested output directory absent.
 
 Pull requests and updates to main run the gate before the full regression suite. To designate a GitHub Release, tag a reviewed commit on main with `v` followed by its exact project version. The tag workflow publishes the same tested wheel and report only after both jobs pass. An operator chooses an immutable Platform revision for its own deployment. Publishing the software and switching a running instance are separate operations.
+
+## Private operations reporting
+
+Schema 43 introduces account labels and an [administrator operations API](OPS.md).
+Only an administrator's personal browser session can manage labels or read these reports.
+Labels never change account access. External growth excludes unconfirmed and test traffic.
+Metering and supplier costs include all observed traffic regardless of classification.
