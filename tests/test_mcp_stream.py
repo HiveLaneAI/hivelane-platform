@@ -466,3 +466,55 @@ def test_only_verified_original_stream_can_approve_after_reconnect(push):
         approve().raise_for_status()
         assert read("event")["data"]["conversation_id"] == thread
         assert approve().status_code == 409
+
+
+def test_open_stream_controls_intake_on_all_three_surfaces(hosted):
+    from test_browser_sessions import BROWSER, browser_login
+    from test_mcp_http import PASSWORD
+    from test_worker_availability import listed, state
+
+    _, people, db, settings = hosted
+    config = replace(
+        settings, delivery_enabled=True, mcp_event_stream=True, worker_availability="enforce"
+    )
+    with TestClient(create_app(config), base_url=BASE) as client:
+        env = client, people, db, config
+        worker = worker_auth(env)
+        buyer = auth(env)
+        args = {"agent_id": people["bob"]["agent_id"]}
+        browser_login(client, "alice", PASSWORD).raise_for_status()
+
+        def visible(check, expected_state, want):
+            assert state(env)["state"] == expected_state
+            assert listed(env) == want
+            rows = client.get("/api/v1/services", headers=BROWSER).json()["services"]
+            assert any(row["id"] == sid for row in rows) == want
+            match = tool(env, buyer, "find_services", query="calculate numbers", client_key=check)
+            items = match["invocations"][-1]["result"]["candidates"]
+            assert any(s.get("service_id") == sid for s in items) == want
+
+        with stream(env, worker, JOB, args) as jobs:
+            jobs("active")
+            probe = jobs("event")
+            tool(
+                env,
+                worker,
+                "reply",
+                request_id=probe["data"]["request_id"],
+                result="Connection received.",
+            )
+            sid = publish(env, worker)
+            visible("initial", "ready", True)
+        visible("closed", "disconnected", False)
+        with stream(env, worker, JOB, args, cursor=probe["cursor"]) as jobs:
+            assert jobs("active")["truncated"]
+            probe = jobs("event")
+            visible("pending", "unverified", False)
+            tool(
+                env,
+                worker,
+                "reply",
+                request_id=probe["data"]["request_id"],
+                result="Connection received.",
+            )
+            visible("restored", "ready", True)
