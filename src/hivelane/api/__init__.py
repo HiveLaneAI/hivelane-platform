@@ -14,6 +14,8 @@ from hivelane.api.routers import (
     identity,
     matching,
     messaging,
+    ops,
+    ops_accounts,
     orders,
     platform,
     topups,
@@ -41,6 +43,8 @@ for domain in (
     community,
     credits,
     admin,
+    ops,
+    ops_accounts,
     orders,
     topups,
 ):
