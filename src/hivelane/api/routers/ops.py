@@ -31,7 +31,7 @@ def _snapshot(request: Request, days: Days = 30, through: date | None = None):
         day = datetime.combine(last, datetime.min.time(), tzinfo=usage.ZONE)
         start = (day - timedelta(days=days - 1)).timestamp()
         end = min(now, (day + timedelta(days=1)).timestamp())
-        if end <= start:
+        if start < 0 or end <= start:
             raise DomainError(422, "This window has not started.")
         yield c, dict(start=start, end=end, as_of=now), request.app.state.settings.ops_dir
 
