@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -73,41 +73,90 @@ class Usage:
         )
 
 
-def _daily(db, start, end):
-    """Daily invoices are a separate source, never an increment to attributed cost."""
+def _daily(db, start, end, captured):
+    """Compare observed calls with closed days in this single-provider projection."""
     out = []
-
-    def day(v):
-        return datetime.fromtimestamp(v, ZONE).date().isoformat()
-
+    stop = min(end, captured)
+    first = datetime.fromtimestamp(start, ZONE).date().isoformat()
+    last = datetime.fromtimestamp(stop, ZONE).date().isoformat()
     for b in db.execute(
-        "SELECT * FROM obs.bills WHERE day>=? AND day<? ORDER BY day,model", (day(start), day(end))
+        """SELECT day,model,input_tokens,output_tokens,cached_tokens,
+                  amount_nanos,currency,checked_at
+           FROM obs.bills WHERE day>=? AND day<? ORDER BY day,model""",
+        (first, last),
     ):
-        midnight = datetime.fromisoformat(b["day"]).replace(tzinfo=ZONE).timestamp()
-        if midnight < start or midnight + 86400 > end:
+        day = date.fromisoformat(b["day"])
+        midnight = datetime.combine(day, datetime.min.time(), tzinfo=ZONE).timestamp()
+        close = midnight + 86400
+        if midnight < start or close > stop:
             continue
+        # A match describes recorded observations. It cannot establish continuous capture.
+        if (
+            day.isoformat() != b["day"]
+            or not close <= b["checked_at"] <= captured
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,191}", b["model"])
+            or any(type(b[k]) is not int or b[k] < 0 for k in ("input_tokens", "output_tokens"))
+            or (
+                b["cached_tokens"] is not None
+                and (
+                    type(b["cached_tokens"]) is not int
+                    or not 0 <= b["cached_tokens"] <= b["input_tokens"]
+                )
+            )
+            or (b["currency"] is not None and not re.fullmatch("[A-Z]{3}", b["currency"]))
+            or (
+                b["amount_nanos"] is not None
+                and (
+                    type(b["amount_nanos"]) is not int or b["amount_nanos"] < 0 or not b["currency"]
+                )
+            )
+        ):
+            raise ValueError("Invalid daily statement")
         local = db.execute(
             """SELECT count(*) n, count(total_tokens) measured, sum(total_tokens) tokens,
             count(cost_nanos) settled, sum(cost_nanos) amount,
                  count(*) FILTER(WHERE currency=?) same_unit
-            FROM obs.usage WHERE model=? AND started_at>=? AND started_at<? 
+            FROM obs.usage WHERE model=? AND started_at>=? AND started_at<?
                 AND usage_source!='duplicate'""",
-            (b["currency"], b["model"], midnight, midnight + 86400),
+            (b["currency"], b["model"], midnight, close),
         ).fetchone()
         tokens = b["input_tokens"] + b["output_tokens"]
-        same = local["n"] and local["n"] == local["measured"]
+        token_delta = amount_delta = None
+        if local["n"] and local["n"] == local["measured"]:
+            token_delta = tokens - local["tokens"]
+        if (
+            b["amount_nanos"] is not None
+            and local["n"]
+            and local["same_unit"] == local["settled"] == local["n"]
+        ):
+            amount_delta = b["amount_nanos"] - local["amount"]
         out.append(
             dict(
                 **dict(b),
+                coverage="observed_only",
                 billed_tokens=tokens,
                 observed_tokens=local["tokens"],
-                billed_minus_observed_tokens=tokens - local["tokens"] if same else None,
-                billed_minus_settled_nanos=b["amount_nanos"] - local["amount"]
-                if same and local["same_unit"] == local["settled"] == local["n"]
-                else None,
+                billed_minus_observed_tokens=token_delta,
+                billed_minus_settled_nanos=amount_delta,
+                tokens_match=token_delta == 0 if token_delta is not None else None,
+                cost_match=amount_delta == 0 if amount_delta is not None else None,
             )
         )
     return out
+
+
+_GROUP_KEYS = {
+    "user": "h.buyer",
+    "author": "h.seller",
+    "agent": "h.worker_id",
+    "skill": "h.service_id",
+    "task": "h.id",
+    "model": "m.model",
+    "turn": "CASE WHEN h.id IS NOT NULL THEN t.id END",
+    "segment": """CASE WHEN h.id IS NULL THEN 'unattributed'
+            ELSE coalesce((SELECT segment FROM classification WHERE account_id=h.buyer
+                              ORDER BY version DESC LIMIT 1),'pending') END""",
+}
 
 
 def _aggregate(c, *, start, end, now, group_by, limit, offset):
@@ -117,25 +166,30 @@ def _aggregate(c, *, start, end, now, group_by, limit, offset):
     total = Usage()
     groups = {}
     unlinked = 0
-    query = """SELECT m.*,h.buyer AS user,h.seller AS author,h.worker_id AS agent,
-            h.service_id AS skill,h.id AS task,t.id AS turn,t.state AS turn_state,
-            CASE WHEN h.id IS NULL THEN 'unattributed'
-            ELSE coalesce((SELECT segment FROM classification WHERE account_id=h.buyer
-                              ORDER BY version DESC LIMIT 1),'pending') END AS segment
+    # Stream sorted group keys. Construct counters only for this page, while
+    # calculating totals for the full window including unattributed dispatches.
+    query = f"""SELECT {_GROUP_KEYS[group_by]} AS group_key,h.id AS task,
+            m.status,m.usage_source,m.receipt_state,m.failure_code,m.input_tokens,m.output_tokens,
+            m.total_tokens,m.cached_tokens,m.reasoning_tokens,m.estimated_nanos,m.cost_nanos,m.currency
         FROM obs.usage m
         LEFT JOIN credit_turns t ON t.id=m.turn_id AND t.channel='skill'
         LEFT JOIN hosted_tasks h ON t.reference=h.id AND t.buyer=h.buyer AND t.seller=h.seller
-        WHERE m.started_at>=? AND m.started_at<?"""
+        WHERE m.started_at>=? AND m.started_at<? ORDER BY group_key"""
+    previous = None
+    count = 0
     for row in c.execute(query, (start, end)):
         total.add(row)
         unlinked += int(row["task"] is None)
-        key = row[group_by] if row["task"] or group_by in ("model", "segment") else None
+        key = row["group_key"]
         if key is None:
             continue
-        if key not in groups:
-            groups[key] = Usage()
-        groups[key].add(row)
-    keys = sorted(groups)
+        if key != previous:
+            previous = key
+            if offset <= count < offset + limit:
+                groups[key] = Usage()
+            count += 1
+        if key in groups:
+            groups[key].add(row)
     missing = c.execute(
         """SELECT count(*) FROM credit_turns t WHERE channel='skill'
         AND state='settled' AND created_at>=? AND created_at<?
@@ -151,9 +205,9 @@ def _aggregate(c, *, start, end, now, group_by, limit, offset):
         unattributed_calls=unlinked,
         settled_turns_without_call=missing,
         group_by=group_by,
-        groups=[dict(key=k, **groups[k].stats()) for k in keys[offset : offset + limit]],
-        next_offset=offset + limit if len(keys) > offset + limit else None,
-        supplier_days=_daily(c, start, end),
+        groups=[dict(key=key, **items.stats()) for key, items in groups.items()],
+        next_offset=offset + limit if count > offset + limit else None,
+        supplier_days=_daily(c, start, end, at),
     )
 
 
