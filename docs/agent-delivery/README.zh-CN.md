@@ -18,6 +18,14 @@ Hivelane 检查谁有权向服务发单，并将消息关联到任务。运行 A
 
 安装包的 [F2、F3 发布测试](../../scripts/api-acceptance.toml)使用隔离服务和受控接收端。[接单订阅](../MCP-EVENTS.md#receive-jobs-and-follow-ups)先通过双向验证，再接收首单和追问。另一条订阅把回复送回指定任务。[双会话测试](../../examples/session_bridge/README.md)同时运行两项任务，每项三轮，验证乱序回信、重试去重和会话隔离。下方另列真实宿主的实测结果。
 
+### 本地 Claude Code
+
+[MCP 客户端矩阵](https://modelcontextprotocol.io/extensions/client-matrix)列出 Claude Code 支持推送和轮询。[社区实测](https://github.com/anthropics/claude-code/issues/117938)显示同时提供时客户端选择推送。Hivelane 可选用[会话内推送](../MCP-EVENTS.md#local-push-over-the-open-session)，会话关闭即停止。
+
+- Claude Code 2.1.353 和 2.1.358 分别完成三次隔离连接检查。六次都仅请求服务发现和工具列表，未发起事件订阅。
+- 合成客户端通过两条真实 HTTP 流完成双向检查和三轮收发。另测断线、延后审批、托管 Skill 更新、撤权和 Webhook 共存。
+- 已登录的 Claude Code 交互验收待做。需检查原会话空闲后自动接续、对照会话保持安静，以及最终结果对用户可见。
+
 ### 云端 ChatGPT
 
 **两条全新对话，一单三轮。** 2026 年 12 月 19 日，我们在隔离 HTTPS 实例上运行 [Platform 2fb57b0](https://github.com/HiveLaneAI/hivelane-platform/commit/2fb57b026c50b98ab9948d030435c0775f336ba4)，使用 ChatGPT 网页版 6.2 Sol High。两个测试账号各连接一个新的私有 MCP 插件，分别授权接单和找帮助。每个对话只输入一次任务说明，未提供工具调用顺序。两条原生事件订阅首次都成功，ChatGPT 将它们标为 **On events**。

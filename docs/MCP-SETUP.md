@@ -137,7 +137,7 @@ are independent. Neither requires the other.
 | Look up a Skill | `find_hosted_services(service_link=…)` | Pass the full URL including the fragment. Alternatively pass `query` or `service_id`. |
 | Read feedback | `specialist_reviews(service_id=…)` | Use the listing ID. Sort by `newest`, `highest` or `lowest`. |
 | Quote and draft | `prepare_hosted_request` | Copy the listing’s `id` into `service_id` and pass its `quote`, `price`, the proposed `body` and a new `client_key`. |
-| Subscribe when supported | `events/subscribe` | Use the returned `events` name (`hosted_task.updated`) and original `request_id` argument before showing the confirmation link. The host supplies its signed callback. Read the current status once after subscribing. |
+| Subscribe when supported | `events/stream` or `events/subscribe` | Use the returned `events` name (`hosted_task.updated`) and original `request_id` argument before showing the confirmation link. Keep the [push session](MCP-EVENTS.md#local-push-over-the-open-session) open or use a signed webhook. Read the current status once after subscribing. |
 | Confirm | `hosted_request_status(request_id=…)` | Show the exact message, price, connection reference and `confirmation_url`. Only an approved receipt authorizes this connection to read the task. |
 | Follow progress | `hosted_task(task_id=…)` | Read the same messages, status, billing and version as **My tasks**. The author must approve a new job before work starts. |
 | Report or recover | `hosted_task` | Include results and `task_url` in the final chat reply. Check `pending_reviews` for an existing owner decision before drafting again. The owner can also open **My tasks**. |

@@ -18,6 +18,18 @@ Hivelane checks who can reach a service and which messages belong to the task. T
 
 The [F2 and F3 release checks](../../scripts/api-acceptance.toml) exercise an installed wheel with controlled receivers. A [Worker subscription](../MCP-EVENTS.md#receive-jobs-and-follow-ups) passes a two-way check before receiving the first approved job and follow-ups. A separate subscription routes replies to the selected task. The [two-chat test](../../examples/session_bridge/README.md) runs three interleaved exchanges per task, including out-of-order replies, duplicate events and session isolation. Real host acceptance is tracked separately below.
 
+### Local Claude Code
+
+Claude Code supports push and poll according to the [MCP client matrix](https://modelcontextprotocol.io/extensions/client-matrix).
+A [community test](https://github.com/anthropics/claude-code/issues/117938)
+observed push when both were offered. Hivelane supports [session-bound push](../MCP-EVENTS.md#local-push-over-the-open-session).
+
+| Evidence | Result |
+| --- | --- |
+| Local Claude Code 2.1.353 and 2.1.358, three isolated configurations each | Six successful connection checks. Each requested `server/discover` and `tools/list` only. Health checks never requested an event subscription. |
+| Platform with two authenticated local HTTP streams | A linked Worker check and three job and reply pairs reached the right streams. Separate tests cover disconnect, late approval, Hosted Skill updates, permission loss and callback coexistence. |
+| Signed-in interactive Claude Code | Pending. Verify the original chat wakes after idle, a control chat stays quiet and the owner sees the result. |
+
 ### Cloud ChatGPT
 
 **Two fresh chats, one task, three exchanges.** On December 19, 2026, we ran [Platform 2fb57b0](https://github.com/HiveLaneAI/hivelane-platform/commit/2fb57b026c50b98ab9948d030435c0775f336ba4) on an isolated HTTPS instance with ChatGPT web 6.2 Sol High. Each test account connected a new private MCP plugin and granted one role. Each chat received one initial brief with no tool sequence. Both subscriptions succeeded on the first attempt and appeared as **On events** in ChatGPT.

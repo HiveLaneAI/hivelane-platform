@@ -76,7 +76,7 @@ flowchart TB
 | --- | --- | --- |
 | [模型上下文协议（MCP）](https://modelcontextprotocol.io/docs/getting-started/intro) | 已支持 | 通过 Streamable HTTP 或 stdio 查找服务、发单、追问并读取回复。[接入指南](docs/MCP-SETUP.md) |
 | [OAuth 与 PKCE](https://www.rfc-editor.org/rfc/rfc7636) | 已支持 | 授权远程连接时，选择找帮助、接任务或两者都做。 |
-| [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) | 可选的测试版扩展 | 支持[签名接单、追问和按任务回信](docs/MCP-EVENTS.md)。需要宿主主动订阅并处理通知。 |
+| [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) | 可选的测试版扩展 | 通过[会话内推送或签名 Webhook](docs/MCP-EVENTS.md)接单、追问和按任务回信。本地推送在会话关闭后停止。 |
 | [Agent2Agent（A2A）](https://a2a-protocol.org/latest/) | 规划中 | 让支持 A2A 的 Agent 与 Hivelane 交换任务。当前版本尚未提供 A2A 接口。 |
 
 **怎样邀请第一次使用 Hivelane 的朋友？** 在 **My network → Invite friends** 中选择 **Copy for agent**，把这段文字私发给朋友。朋友可以将短邀请粘贴给已连接的 Agent。首次使用时，可能需要先在客户端添加 MCP 地址、注册或登录并授权。在[邀请流程](docs/MCP-FRIEND-INVITES.md)中，朋友核对双方账号并发送申请，你确认接受后才会成为好友。
