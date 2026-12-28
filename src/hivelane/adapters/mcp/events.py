@@ -3,6 +3,7 @@
 import json
 import secrets
 import time
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -32,6 +33,10 @@ from . import hosted_events
 from .event_guidance import EVENT_RESULT, REPLY_SETUP
 from .event_webhook import CallbackEndpointError, EventWebhook
 from .push import PushStreams
+from .stream_transport import VERSION as PUSH_VERSION
+
+# A grant can be shared by a legacy tools client and a modern push connection.
+_push_protocol = ContextVar("mcp_push_protocol", default=False)
 
 NAME = "message.created"
 JOB = "job.requested"
@@ -174,13 +179,23 @@ class DeliveryEvents(Extension):
                     "events/stream",
                     Stream,
                     self.handle,
-                    protocol_versions=frozenset({"2026-07-28"}),
+                    protocol_versions=frozenset({PUSH_VERSION}),
                 )
             )
         return tuple(methods)
 
+    def delivery_modes(self):
+        modes = ["webhook"] if self.cipher else []
+        if self.streams and _push_protocol.get():
+            modes.append("push")
+        return modes
+
     async def advertise(self, ctx, call_next):
-        result = await call_next(ctx)
+        token = _push_protocol.set(ctx.protocol_version == PUSH_VERSION)
+        try:
+            result = await call_next(ctx)
+        finally:
+            _push_protocol.reset(token)
         # OpenAI's webhook profile uses the earlier top-level capability. The SDK
         # separately advertises the official extension on the modern wire.
         if self.cipher and ctx.method in ("initialize", "server/discover"):
@@ -190,12 +205,12 @@ class DeliveryEvents(Extension):
     async def handle(self, ctx, params):
         caps = ctx.session.client_capabilities
         beta = bool(
-            ctx.protocol_version == "2026-07-28"
+            ctx.protocol_version == PUSH_VERSION
             and caps
             and caps.extensions
             and self.identifier in caps.extensions
         )
-        if ctx.protocol_version == "2026-07-28" and ctx.method != "events/list":
+        if ctx.protocol_version == PUSH_VERSION and ctx.method != "events/list":
             if decode_header_value(ctx.request.headers.get("mcp-name")) != params.name:
                 raise MCPError(-32020, "Mcp-Name must match event name")
         try:
@@ -203,9 +218,7 @@ class DeliveryEvents(Extension):
                 return await self.streams.listen(ctx, params)
             # A modern client MAY declare Events. Do not require the optional
             # signal for push or infer the legacy webhook signature from push.
-            return await run_in_threadpool(
-                self._handle, ctx.method, params, beta, ctx.protocol_version == "2026-07-28"
-            )
+            return await run_in_threadpool(self._handle, ctx.method, params, beta)
         except DomainError as exc:
             if exc.status_code == 429:
                 raise MCPError(
@@ -247,7 +260,7 @@ class DeliveryEvents(Extension):
             raise MCPError(-32023, "Event not found", {"kind": "event"})
         return row
 
-    def _handle(self, method, params, beta, modern=False):
+    def _handle(self, method, params, beta):
         if method == "events/list":
             row = self.client.grant()
             if params.cursor is not None:
@@ -257,9 +270,7 @@ class DeliveryEvents(Extension):
                 choices.append(hosted_events.DESCRIPTOR)
             if jobs_allowed(row):
                 choices.append(JOB_DESCRIPTOR)
-            modes = ["webhook"] if self.cipher else []
-            if self.streams and modern:
-                modes.append("push")
+            modes = self.delivery_modes()
             return {"events": [dict(d, delivery=modes) for d in choices] if modes else []}
         row = self.subscription_grant(params)
         if params.delivery.mode != "webhook":

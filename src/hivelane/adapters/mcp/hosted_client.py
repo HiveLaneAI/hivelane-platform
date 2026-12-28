@@ -174,8 +174,9 @@ class HostedClient:
 
     def guidance(self, row):
         events = self.app.state.mcp_events
-        replies = bool(events and events.allowed(row))
-        jobs = bool(events and events.jobs_allowed(row))
+        available = events and events.delivery_modes()
+        replies = bool(available and events.allowed(row))
+        jobs = bool(available and events.jobs_allowed(row))
         result = setup_guidance(
             row["setup_purpose"], row["granted_scopes"], event_replies=replies, event_jobs=jobs
         )
@@ -186,7 +187,8 @@ class HostedClient:
         return result
 
     def can_request_events(self):
-        return self.app.state.mcp_events.allowed(self.grant())
+        events = self.app.state.mcp_events
+        return bool(events.delivery_modes() and events.allowed(self.grant()))
 
     def reply_route_active(self, thread):
         row = self.grant("hivelane:messages", record_activity=False)

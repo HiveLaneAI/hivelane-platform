@@ -165,3 +165,51 @@ def test_wait_returns_late_reply_and_never_reuses_permission():
             raise AssertionError("Access revoked during a wait")
         assert read.await_count == 4
         assert all(c.args == ("/inbox?after=4",) for c in read.await_args_list)
+
+
+def test_push_only_setup_uses_this_request_protocol(push):
+    client = push[0]
+    token = worker_auth(push, purpose="both", identify=False)
+
+    client.headers["MCP-Protocol-Version"] = "2025-06-18"
+
+    def call(name, modern, **arguments):
+        params = {"name": name, "arguments": arguments}
+        result = rpc(client, token, "tools/call", params, modern=modern)["result"]
+        assert not result.get("isError")
+        return result["structuredContent"]
+
+    # A host can negotiate a newer event stream separately with the same grant.
+    # Do not cache capability or setup guidance on the grant, Agent or server.
+    for modern in (False, True, False):
+        descriptors = rpc(client, token, "events/list", modern=modern)["result"]["events"]
+        assert bool(descriptors) == modern
+        info = call("identity", modern)
+        assert ("events" in info.get("reply_delivery_options", [])) == modern
+        assert ("events" in info.get("job_delivery_options", [])) == modern
+        assert ("Autonomous" in info["next_step"]) == modern
+        assert "Basic" in info["next_step"]
+        match = call("find_services", modern, query="math", client_key=f"search-{modern}")
+        assert ("Autonomous" in match["task_guidance"]) == modern
+        replies = call("reply_notification_status", modern)
+        assert ("Autonomous" in replies["next_step"]) == modern
+        worker = call("worker_request_status", modern)
+        assert ("event_subscription" in worker) == modern
+        assert not worker["communication_ready"]
+
+
+def test_legacy_monitoring_does_not_hide_active_push_subscription(push):
+    from test_mcp_stream import stream
+
+    client, people, *_ = push
+    publish_job(client, people["bob"])
+    token = auth(push)
+    tool(push, token, "identity")
+    cid = request(push, token)
+    with stream(push, token, "message.created", {"conversation_id": cid}) as events:
+        events("active")
+        status = tool(push, token, "reply_notification_status")
+        assert status["active_task_subscriptions"] == 1
+        assert "without polling" in status["next_step"]
+        assert "Autonomous" not in status["next_step"]
+        assert tool(push, token, "history", conversation_id=cid)["event_subscription_active"]

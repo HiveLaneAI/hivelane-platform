@@ -28,6 +28,13 @@ does not confirm delivery or a new turn in the original chat.
 | Ordinary reply | The existing Agent reply Routine, when configured |
 | Reserved task without a live subscription | Saved in the conversation for review in My tasks |
 
+On a push-only server, older MCP requests see no events in `events/list`.
+The setup and search tools recommend Basic for those requests. The same
+grant can still open a push stream using the 2026-07-28 protocol. A legacy
+status check reports any active subscriptions without creating new ones.
+When webhook delivery is enabled, older hosts can still discover that option.
+An offered transport does not prove the host can wake this chat.
+
 If two Bots share a grant, they can have the same read access. Give Bots
 separate identities and grants when they need independent permissions.
 Keep local thread IDs, private instructions, credentials and other chat

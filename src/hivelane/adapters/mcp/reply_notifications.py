@@ -117,7 +117,11 @@ def add_notification_tools(server, client):
                 "Use the existing Routine. Review its run history and routine_instructions. "
                 "Use test_reply_notifications if can_configure, or open setup_url to verify."
             )
-        if can_subscribe and row["identity_verified_at"] is not None:
+        if (
+            can_subscribe
+            and state.mcp_events.delivery_modes()
+            and row["identity_verified_at"] is not None
+        ):
             step = REPLY_SETUP + " " + step
         return {
             "agent_id": agent,
@@ -215,6 +219,7 @@ def add_notification_tools(server, client):
             not events
             and not endpoint["configured"]
             and state.mcp_events
+            and state.mcp_events.delivery_modes()
             and state.mcp_events.jobs_allowed(row)
             and row["identity_verified_at"] is not None
         )
