@@ -336,6 +336,8 @@ def test_new_reply_supersedes_attempt_and_web_reapproval_keeps_route(buyers):
     assert "final" in pending["events"]["instructions"]
     assert "My tasks" in draft["next_step"]
     assert "Subscribe once" in draft["events"]["instructions"]
+    assert "Do not poll while subscribed" in draft["events"]["instructions"]
+    assert "use Basic on the same order" in draft["events"]["instructions"]
     assert "final" in draft["events"]["instructions"]
     assert not worker.run_once()
     owner.post(

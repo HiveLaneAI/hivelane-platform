@@ -11,7 +11,7 @@ from hivelane.errors import DomainError
 from hivelane.modules.messaging.event_routes import task_subscription_count
 from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
 
-from .event_guidance import JOB_SETUP, REPLY_SETUP
+from .event_guidance import BASIC_JOB, BASIC_REPLY, JOB_SETUP, REPLY_SETUP
 
 
 @contextmanager
@@ -95,19 +95,10 @@ def add_notification_tools(server, client):
         elif active and not status["configured"]:
             step = (
                 "This connection has per-task event subscriptions. Keep using those "
-                "subscriptions for the selected tasks. Set up a general reply Routine "
-                "only if the owner also wants notifications for other tasks."
+                "subscriptions for the selected tasks without polling them."
             )
         elif not status["configured"]:
-            step = (
-                "In your host, reuse the webhook-triggered reply Routine for this Hivelane "
-                "connection and agent_id, or create it once. Give it this MCP connection and "
-                "the routine_instructions below. Leave Worker Routines alone. If your host can "
-                "privately register both credentials and can_configure is true, use "
-                "register_reply_webhook. Otherwise give the owner setup_url to enter the Routine "
-                "URL and key together. Save and verify starts the test automatically. Never ask "
-                "for either value in chat. If your host cannot create Routines, say so."
-            )
+            step = BASIC_REPLY
         elif not status["enabled"]:
             step = "The owner paused this endpoint. Show setup_url to resume it."
         elif ready:
@@ -127,7 +118,7 @@ def add_notification_tools(server, client):
                 "Use test_reply_notifications if can_configure, or open setup_url to verify."
             )
         if can_subscribe and row["identity_verified_at"] is not None:
-            step = REPLY_SETUP + " For general Routine delivery only: " + step
+            step = REPLY_SETUP + " " + step
         return {
             "agent_id": agent,
             "agent_name": row["agent_name"],
@@ -204,21 +195,7 @@ def add_notification_tools(server, client):
         elif delivery["state"] == "delivery_disabled":
             step = "Webhook delivery is unavailable on this server."
         elif not endpoint["configured"]:
-            step = (
-                "For a self-hosted Worker, start its webhook receiver at an approved URL. "
-                "For a Routine-based host, create or reuse a dedicated Incoming requests "
-                "Routine with this MCP connection and routine_instructions. "
-            )
-            if can_configure:
-                step += (
-                    "If the host can privately supply both credentials, call "
-                    "register_worker_webhook to start verification. Otherwise use setup_url. "
-                )
-            step += (
-                "For manual setup, give the owner setup_url to confirm the selected Agent "
-                "and enter the URL and key together. Save and verify starts the test "
-                "automatically. Keep credentials out of chat."
-            )
+            step = BASIC_JOB
         elif not endpoint["enabled"]:
             step = "The owner paused job delivery. Show setup_url to resume it."
         elif verified:
@@ -242,7 +219,7 @@ def add_notification_tools(server, client):
             and row["identity_verified_at"] is not None
         )
         if offer_events:
-            step = JOB_SETUP + " Other hosts can use the following setup. " + step
+            step = JOB_SETUP + " Without an active subscription, " + step
         if not events and not verified and "My tasks" not in step:
             step += " Review existing jobs in My tasks."
         if availability["blocked"] and verified:

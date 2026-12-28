@@ -76,7 +76,7 @@ def decide(owner, draft, action="approve"):
     return owner.post(ROOT + "/requests/" + draft["request_id"], json={"action": action})
 
 
-def test_hosted_order_through_review(buyers):
+def test_hosted_order_through_review(buyers, monkeypatch):
     owner, seller, stranger, agent, brief, call, connect, db = buyers
     draft = call(agent, "prepare_hosted_request", **brief)
     rid = draft["request_id"]
@@ -99,6 +99,16 @@ def test_hosted_order_through_review(buyers):
     assert decide(owner, draft).json()["task_id"] == job
     assert workspace(owner)["wallet"]["held"] == 1
     assert call(agent, "hosted_task", task_id=job) == owner.get(ROOT + "/tasks/" + job).json()
+    from hivelane.adapters.mcp import waiting
+
+    delays = []
+
+    async def pause(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(waiting, "sleep", pause)
+    assert call(agent, "hosted_task", task_id=job, wait_seconds=15)["status"] == "requested"
+    assert delays == [15]
     call(agent, "review_hosted_task", denied=True, task_id=job, client_key="feedback", stars=4)
     act(seller, job, "approve").raise_for_status()
     for i, (state, action, body) in enumerate(
@@ -108,7 +118,8 @@ def test_hosted_order_through_review(buyers):
         ]
     ):
         expected = until(owner, job, state)
-        task = call(agent, "hosted_task", task_id=job)
+        task = call(agent, "hosted_task", task_id=job, wait_seconds=15)
+        assert delays == [15]
         assert task == expected
         assert workspace(owner)["wallet"]["available"] == 100 - i
         message = dict(

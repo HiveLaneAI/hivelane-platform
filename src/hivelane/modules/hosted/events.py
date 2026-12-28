@@ -89,11 +89,15 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
             "name": NAME,
             "arguments": {"request_id": root["request_id"]},
             "instructions": (
-                setup + "On each update, read hosted_task with the event task_id. Process each "
+                "Only with owner approval and native MCP Events in this chat: "
+                + setup
+                + "On each update, read hosted_task with the event task_id. Process each "
                 "version once. When work is ready or the owner must decide, notify the owner "
                 "in the originating chat with one visible final answer containing the results, "
                 "cost, task_url and any pending confirmation_url. If the host cannot display "
-                "updates, use My tasks. Do not poll."
+                "updates, use My tasks. Do not poll while subscribed. Without a subscription, "
+                "use Basic on the same order. Check hosted_request_status after approval "
+                "and follow its wait limits for hosted_task. Never resubmit to switch modes."
             ),
         }
     }

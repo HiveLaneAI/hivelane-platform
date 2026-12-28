@@ -14,13 +14,13 @@ from hivelane.errors import DomainError
 from hivelane.modules.hosted.requests import SCOPES as BUYER_SCOPES
 from hivelane.modules.messaging.repository import DispatchGrant
 
-from .event_guidance import REPLY_SETUP
+from .event_guidance import BASIC_ENTRY, BASIC_JOB, BASIC_REPLY, REPLY_SETUP
 
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
     "During interactive setup, call identity first as soon as the selected connection's tools "
     "are available, even for capability questions. Verify the owner's username and the selected "
-    "Agent's agent_name and agent_id."
+    "Agent's agent_name and agent_id. " + BASIC_ENTRY
 )
 ONBOARDING = (
     IDENTITY_ENTRY + " Follow identity.next_step. Ask whether to find help, take service requests, "
@@ -41,41 +41,27 @@ def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
             "choices": ["requester", "worker", "both"],
             "next_step": ASK_PURPOSE,
         }
-    steps = {
-        "requester": "Call reply_notification_status for the reply Routine.",
-        "worker": "Call worker_request_status for the job Routine.",
-        "both": (
-            "Call reply_notification_status and worker_request_status separately. Use two "
-            "distinct Routines, each with its own URL and key."
-        ),
-    }
     guidance = ["Use the selected purpose without asking again."]
-    if "hivelane:messages" in scopes:
-        if event_replies:
-            guidance.append(
-                REPLY_SETUP + " For general reply Routines use reply_notification_status."
-            )
-        if event_jobs:
-            if purpose == "both" and not event_replies:
-                guidance.append(steps["requester"])
-            guidance.append(
-                "Call worker_request_status. For native job monitoring follow its "
-                "job.requested instructions, including the connection check. Otherwise "
-                "use a dedicated job Routine. Keep credentials out of chat."
-            )
-        elif not event_replies:
-            guidance.append(steps[purpose])
-        elif purpose == "both":
-            guidance.append(steps["worker"])
-        if event_replies:
-            guidance.append(
-                "Confirm task monitoring only after subscription succeeds. "
-                "communication_ready checks a general Routine or Worker, not a task subscription."
-            )
-        else:
-            guidance.append("Report a role ready only when communication_ready is true.")
-    else:
+    if "hivelane:messages" not in scopes:
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
+    else:
+        if purpose in ("requester", "both"):
+            if event_replies:
+                guidance.append(REPLY_SETUP)
+                guidance.append(
+                    "Only claim monitoring after an active subscription. If it fails, use "
+                    "Basic on the original task without resending it. Never poll in parallel."
+                )
+            guidance.append(BASIC_REPLY)
+        if purpose in ("worker", "both"):
+            guidance.append("Call worker_request_status before offering services.")
+            if event_jobs:
+                guidance.append(
+                    "For Autonomous delivery follow its job.requested instructions and "
+                    "verify the connection. Do not poll while the subscription is active."
+                )
+            guidance.append(BASIC_JOB)
+            guidance.append("New jobs require communication_ready and an approved listing.")
     if purpose in ("requester", "both") and "hivelane:discover" not in scopes:
         guidance.append("Reauthorize with hivelane:discover to find specialists.")
     if purpose in ("worker", "both") and "hivelane:services" not in scopes:
