@@ -27,6 +27,10 @@ BASIC_JOB = (
     "or enable new listings. " + WAIT
 )
 EVENT_RESULT = (
+    "Match the event message_id to the message id in this task and verify "
+    "in_reply_to_message_id against your sent message. Handle each new reply once. "
+    "Check reply_kind: for a question use send_message only within the owner's authorization. "
+    "requires_response=false means do not call reply. It does not suppress reporting. "
     "Keep the original chat as the destination. On delivery, notify the owner in that "
     "chat with a visible final answer containing the actual result and requested receipt. "
     "A silent background update does not complete this task. Never poll while subscribed."

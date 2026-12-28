@@ -213,3 +213,69 @@ def test_legacy_monitoring_does_not_hide_active_push_subscription(push):
         assert "without polling" in status["next_step"]
         assert "Autonomous" not in status["next_step"]
         assert tool(push, token, "history", conversation_id=cid)["event_subscription_active"]
+
+
+def test_subscribed_history_distinguishes_delivery_from_an_earlier_question(enabled):
+    from test_mcp_events import Sink
+
+    client, people, *_ = enabled
+    publish_job(client, people["bob"])
+    requester = auth(enabled)
+    worker = worker_auth(enabled)
+    stranger = auth(enabled, "charlie")
+    sink = Sink()
+    dispatch = dispatcher(enabled, sink)
+    thread = request(enabled, requester)
+    params = subscription(thread)
+    rpc_result = rpc(client, requester, "events/subscribe", params, modern=True)
+    assert "result" in rpc_result
+    ctx = {"conversation_id": thread}
+    cursor = 0
+    for kind, answer in (("question", "How many?"), ("delivery", "888 cans. Receipt qa-28.")):
+        batch = tool(enabled, worker, "inbox", after=cursor)
+        (job,) = batch["messages"]
+        cursor = batch["next_after"]
+        tool(enabled, worker, "reply", request_id=job["request_id"], kind=kind, result=answer)
+        assert dispatch.run_once()
+        notice = sink.events[-1][-1]["data"]
+        assert notice["conversation_id"] == thread
+        # The host can read the entire task on every event, including old questions.
+        result = raw_tool(enabled, requester, "history", after=0, **ctx)["result"]
+        history = result["structuredContent"]
+        assert history["event_subscription_active"]
+        assert answer in result["content"][0]["text"]
+        linked = history["messages"][-1]
+        assert linked["id"] == notice["message_id"]
+        assert linked["in_reply_to_message_id"] == job["id"]
+        assert linked["reply_kind"] == kind and linked["text"] == answer
+        assert linked["requires_response"] is False
+        web = client.get(
+            "/api/conversations/" + thread + "/messages", headers=people["alice"]["owner"]
+        )
+        assert web.json()["messages"][-1]["text"] == answer
+        assert raw_tool(enabled, stranger, "history", **ctx)["result"]["isError"]
+        denied = client.get(
+            "/api/conversations/" + thread + "/messages", headers=people["charlie"]["owner"]
+        )
+        assert denied.status_code in (403, 404)
+        if kind == "question":
+            tool(
+                enabled, requester, "send_message", client_message_id="supplement", text="24", **ctx
+            )
+    assert [msg["reply_kind"] for msg in history["messages"] if msg["reply_kind"]] == [
+        "question",
+        "delivery",
+    ]
+    guidance = history["task_guidance"]
+    for marker in (
+        "message_id",
+        "in_reply_to_message_id",
+        "reply_kind",
+        "requires_response=false",
+        "visible final answer",
+        "receipt",
+    ):
+        assert marker in guidance
+    assert "wait_seconds" not in guidance
+    assert tool(enabled, requester, "history", **ctx)["messages"] == history["messages"]
+    assert not tool(enabled, worker, "inbox", after=cursor)["messages"]
