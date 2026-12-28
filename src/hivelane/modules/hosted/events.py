@@ -70,6 +70,11 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
             "Keep the existing subscription. Renew before refreshBefore with events/subscribe "
             "on the same key and destination. Do not create a second subscription. "
         )
+    elif task_id:
+        setup = (
+            "No active subscription. Do not assume automatic updates. "
+            "Continue with hosted_task on this task_id. "
+        )
     elif hosted.settings.mcp_event_stream and not hosted.settings.mcp_event_callbacks:
         setup = (
             "Open events/stream in this chat before presenting the confirmation link. "
@@ -87,6 +92,7 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
     return {
         "events": {
             "name": NAME,
+            "active": active is not None,
             "arguments": {"request_id": root["request_id"]},
             "instructions": (
                 "Only with owner approval and native MCP Events in this chat: "
@@ -96,8 +102,8 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
                 "in the originating chat with one visible final answer containing the results, "
                 "cost, task_url and any pending confirmation_url. If the host cannot display "
                 "updates, use My tasks. Do not poll while subscribed. Without a subscription, "
-                "use Basic on the same order. Check hosted_request_status after approval "
-                "and follow its wait limits for hosted_task. Never resubmit to switch modes."
+                "use Basic on the same order if allowed. After approval, use hosted_task "
+                "with its wait limits. Never resubmit to switch modes."
             ),
         }
     }

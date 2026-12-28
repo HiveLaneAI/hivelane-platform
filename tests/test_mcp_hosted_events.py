@@ -100,6 +100,7 @@ def test_hosted_event_consent_and_task_boundaries(buyers):
     key = rpc(owner, token, "events/subscribe", sub)["result"]["id"]
     assert rpc(owner, token, "events/subscribe", sub)["result"]["id"] == key
     state = call(token, "hosted_request_status", request_id=draft["request_id"])
+    assert state["events"]["active"] is True
     assert "refreshBefore" in state["events"]["instructions"]
     assert not worker.run_once()
     job = decide(owner, draft).json()["task_id"]
@@ -531,6 +532,8 @@ def test_hosted_stream_bound_to_one_buyer_and_order(buyers):
     other = connect_agent(buyers)
     args = sub["arguments"]
     assert draft["events"]["arguments"] == args
+    assert draft["events"]["active"] is False
+    assert "Open events/stream" in draft["events"]["instructions"]
     desc = rpc(client, token, "events/list", modern=True)["result"]["events"]
     assert next(d for d in desc if d["name"] == NAME)["delivery"] == ["push"]
     with stream((client,), other, NAME, args) as wrong:
@@ -538,6 +541,7 @@ def test_hosted_stream_bound_to_one_buyer_and_order(buyers):
     with stream((client,), token, NAME, args) as read:
         assert not read("active")["truncated"]
         state = call(token, "hosted_request_status", **args)
+        assert state["events"]["active"] is True
         assert "session open" in state["events"]["instructions"]
         job = owner.post(
             ROOT + "/requests/" + draft["request_id"], json=dict(action="approve", budget=cap())
@@ -568,6 +572,10 @@ def test_hosted_stream_bound_to_one_buyer_and_order(buyers):
         final, cursor = update("delivered")
         assert len(final["messages"]) == 6 and len(seen) == 4
     assert call(token, "reply_notification_status")["active_task_subscriptions"] == 0
+    state = call(token, "hosted_request_status", **args)
+    assert state["task_id"] == job and state["events"]["active"] is False
+    assert "No active subscription" in state["events"]["instructions"]
+    assert "before presenting" not in state["events"]["instructions"]
     with stream(
         (client,), token, NAME, {"task_id": job}, cursor=cursor, heartbeatMs=1000
     ) as resumed:

@@ -78,6 +78,17 @@ def decide(owner, draft, action="approve"):
 
 def test_hosted_order_through_review(buyers, monkeypatch):
     owner, seller, stranger, agent, brief, call, connect, db = buyers
+
+    async def catalog(sdk):
+        return {t.name: t for t in (await sdk.list_tools()).tools}
+
+    tools = asyncio.run(mcp_session(owner.lifespan_client, agent, catalog))
+    status = tools["hosted_request_status"]
+    task = tools["hosted_task"]
+    assert "wait_seconds" not in status.description
+    assert "wait_seconds" not in status.input_schema["properties"]
+    assert "wait_seconds" in task.input_schema["properties"]
+    assert "wait_seconds=15" in task.description and "10 minutes" in task.description
     draft = call(agent, "prepare_hosted_request", **brief)
     rid = draft["request_id"]
     assert draft["status"] == "pending" and draft["task_id"] is None
