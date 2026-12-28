@@ -12,6 +12,7 @@ from hivelane.api.routers import hosted_requests, messaging, platform
 from hivelane.auth import Principal
 from hivelane.errors import DomainError
 from hivelane.modules.hosted.requests import SCOPES as BUYER_SCOPES
+from hivelane.modules.messaging.event_routes import event_binding
 from hivelane.modules.messaging.repository import DispatchGrant
 
 from .event_guidance import BASIC_ENTRY, BASIC_JOB, BASIC_REPLY, REPLY_SETUP
@@ -186,6 +187,14 @@ class HostedClient:
 
     def can_request_events(self):
         return self.app.state.mcp_events.allowed(self.grant())
+
+    def reply_route_active(self, thread):
+        row = self.grant("hivelane:messages", record_activity=False)
+        if not self.app.state.mcp_events.allowed(row):
+            return False
+        with self.app.state.worker_check.database.connect() as c:
+            _, route = event_binding(c, {"id": thread}, row["agent_id"])
+            return bool(route and route[2] == row["grant_id"])
 
     async def call(self, path, method="GET", body=None):
         async with httpx2.AsyncClient(

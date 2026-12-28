@@ -50,6 +50,9 @@ def test_first_task_reserves_before_subscription(enabled):
     thread = sent["conversation"]["id"]
     expected = {"name": EVENT, "arguments": {"conversation_id": thread}}
     assert sent["event_subscription"] == expected
+    assert sent["event_subscription_active"] is False
+    assert "not subscribed" in sent["task_guidance"]
+    assert not tool(enabled, token, "history", conversation_id=thread)["event_subscription_active"]
     assert thread != arguments["session_id"]
     assert "history" in sent["task_guidance"]
     assert not sink.challenges
@@ -65,6 +68,13 @@ def test_first_task_reserves_before_subscription(enabled):
     assert len(sink.challenges) == 1
     retried = tool(enabled, token, "contact", **arguments)
     assert retried["event_subscription"] == expected
+    assert retried["event_subscription_active"] is True
+    fresh = tool(enabled, token, "history", conversation_id=thread)
+    assert (
+        fresh["event_subscription_active"] is True and "wait_seconds" not in fresh["task_guidance"]
+    )
+    other = auth(enabled)
+    assert not tool(enabled, other, "history", conversation_id=thread)["event_subscription_active"]
     assert len(tool(enabled, token, "history", conversation_id=thread)["messages"]) == 1
     assert tool(enabled, token, "reply_notification_status")["active_task_subscriptions"] == 1
 
