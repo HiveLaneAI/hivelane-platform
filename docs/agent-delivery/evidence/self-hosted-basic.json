@@ -105,7 +105,8 @@
       "task": "task",
       "started_ms": 86057,
       "wait_seconds": 15,
-      "message": 4
+      "message": 4,
+      "receipt": "delivery-receipt"
     },
     {
       "ms": 104102,
@@ -113,7 +114,9 @@
       "session": "requester",
       "task": "task",
       "message": 4,
-      "receipt": "delivery-receipt"
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
     }
   ]
 }

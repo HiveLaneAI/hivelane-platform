@@ -1,4 +1,7 @@
-"""Validate the requester matrix or check a redacted, locally observed MCP timeline."""
+"""Validate the requester matrix or check a redacted, locally observed MCP timeline.
+
+See docs/agent-delivery/requester-evidence.md for the capture format.
+"""
 
 import argparse
 import json
@@ -53,7 +56,8 @@ def verify_links(directory, channel, modes, note):
         run = json.loads(trace.read_text(encoding="utf-8"))
         require(run["source"] == "host" and run["channel"] == channel, "Wrong host evidence")
         verify(run)
-        matched.add(run["mode"])
+        if not run.get("observation_only"):
+            matched.add(run["mode"])
     require(modes <= matched, "Missing evidence for a passing mode")
 
 
@@ -77,6 +81,37 @@ def check_matrix(path=MATRIX):
     require(REQUIRED <= channels, "Missing a required client entry point")
 
 
+def verify_event_read(read, trigger, observation_only):
+    # A reply arriving before the read returns does not prove an event started it.
+    start = read.get("started_ms")
+    require(
+        type(start) is int and trigger["ms"] <= start <= read["ms"],
+        "Start the read after the subscription or wake",
+    )
+    wait = read.get("wait_seconds")
+    if observation_only and "wait_seconds" in read and wait is None:
+        return
+    require(type(wait) is int and wait == 0, "Autonomous reads must be immediate")
+
+
+def verify_result(delivery, history, result):
+    require(delivery["message"] == result["message"], "Wrong final message")
+    receipt = delivery["receipt"]
+    require(
+        isinstance(receipt, str)
+        and receipt.strip()
+        and receipt == history.get("receipt") == result["receipt"],
+        "Match the receipt across Worker, history and final answer",
+    )
+    require(result.get("visible") is True, "Confirm a visible answer in the original chat")
+    require(result.get("delivery_match") is True, "Check the delivered content")
+    require(
+        result.keys()
+        <= {"step", "session", "task", "ms", "message", "receipt", "visible", "delivery_match"},
+        "Use the documented result fields",
+    )
+
+
 def verify(run):
     """Check consistency only. Human review must establish the capture's provenance."""
     mode = run["mode"]
@@ -84,6 +119,8 @@ def verify(run):
     require(source in ("host", "component", "synthetic"), "Missing evidence source")
     require(run["channel"] and run["version"], "Record the client and version")
     require(mode in ("basic", "autonomous"), "Choose Basic or Autonomous")
+    observation_only = run.get("observation_only", False)
+    require(type(observation_only) is bool, "Invalid observation flag")
     require(run["prompts"] == 1 and run["control_turns"] == 0, "Check both transcripts")
     require(run["control"] and run["control"] != run["session"], "Use a separate control chat")
 
@@ -118,10 +155,16 @@ def verify(run):
         if autonomous:
             if send == "contact":
                 active = take("active")
+                require(
+                    active.keys() <= {"step", "session", "task", "ms", "name", "transport"},
+                    "Use the documented active fields",
+                )
                 require(active["name"] == "message.created", "Missing business subscription")
                 require(active["transport"] in ("push", "webhook"), "Need push or a host callback")
                 if flow and flow[0]["step"] == "catch_up":
-                    require("message" not in take("catch_up"), "Early reply in idle test")
+                    catch_up = take("catch_up")
+                    verify_event_read(catch_up, active, observation_only)
+                    require("message" not in catch_up, "Early reply in idle test")
             end = take("end_turn")
         else:
             checks = []
@@ -148,7 +191,9 @@ def verify(run):
             seen.add(trigger)
         history = take("history")
         require(received["message"] == history["message"], "Wrong history result")
-        if not autonomous:
+        if autonomous:
+            verify_event_read(history, wake, observation_only)
+        else:
             previous = sent["ms"]
             for check in [*checks, history]:
                 if "started_ms" in check:
@@ -162,15 +207,15 @@ def verify(run):
                 require(check["ms"] - sent["ms"] <= 600000, "Check beyond active window")
                 previous = check["ms"]
         if reply == "delivery":
-            result = take("result")
-            require(received["message"] == result["message"], "Wrong final message")
-            receipt = received["receipt"]
-            require(receipt and receipt == result["receipt"], "Missing receipt")
+            verify_result(received, history, take("result"))
+        else:
+            require("receipt" not in history, "Unexpected receipt before delivery")
 
     require(autonomous or empty_checks, "Need a delayed reply and more than one check")
     require(not reads and not flow, "Unexpected extra activity")
     require(len(messages) == 4 and all(messages), "Reused or missing message id")
-    return f"{source} {mode} trace complete"
+    verdict = "observation only" if observation_only else "trace complete"
+    return f"{source} {mode} {verdict}"
 
 
 def main():

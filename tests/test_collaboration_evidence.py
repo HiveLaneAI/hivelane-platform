@@ -42,9 +42,17 @@ def capture(mode):
         if mode == "autonomous":
             add(start + 42000, "event", request + 1, event_id=f"e{i}")
             add(start + 42500, "wake", trigger=f"e{i}")
-        add(start + (45100 if not i or mode == "autonomous" else 15100), "history", request + 1)
+        read = {"started_ms": start + 43000, "wait_seconds": 0} if mode == "autonomous" else {}
+        if i:
+            read["receipt"] = "nonce"
+        add(
+            start + (45100 if not i or mode == "autonomous" else 15100),
+            "history",
+            request + 1,
+            **read,
+        )
     next(s for s in steps if s["step"] == "delivery")["receipt"] = "nonce"
-    add(96000, "result", 4, receipt="nonce")
+    add(96000, "result", 4, receipt="nonce", visible=True, delivery_match=True)
     return dict(
         channel="Reference",
         source="synthetic",
@@ -133,14 +141,18 @@ def test_bound_and_stop_basic_checks():
         verify(trace)
 
 
+def activation_read(ms):
+    return dict(ms=ms, task="T", session="A", step="catch_up", started_ms=ms - 5, wait_seconds=0)
+
+
 def test_one_activation_read_does_not_count_as_polling():
     trace = capture("autonomous")
     steps = trace["steps"]
     i = next(i for i, s in enumerate(steps) if s["step"] == "active")
     steps[i]["transport"] = "webhook"
-    steps.insert(i + 1, dict(ms=50, task="T", session="A", step="catch_up"))
+    steps.insert(i + 1, activation_read(50))
     assert verify(trace).startswith("synthetic")
-    steps.insert(i + 2, dict(ms=70, task="T", session="A", step="catch_up"))
+    steps.insert(i + 2, activation_read(70))
     with pytest.raises(ValueError):
         verify(trace)
 
@@ -162,7 +174,8 @@ def test_bounded_reads_can_return_immediately_for_ready_messages_only():
     "target,replacement",
     [
         ("evidence/self-hosted-basic.json", "evidence/self-hosted-b.json"),
-        ("Kiro Crew | Pending | Pending", "Kiro Crew | Pending | Passed"),
+        ("|---|---|---|---|", "|---|---|---|---|\n| Sample | Pending | Passed | unverified |"),
+        ("evidence/self-hosted-b.json", "evidence/self-hosted-a.json"),
         ("| Gemini CLI |", "| Gemini (other) |"),
         ("field-tests.md#kiro-crew", "missing.md#kiro-crew"),
         ("evidence/self-hosted-a.json", "evidence/missing.json"),
@@ -185,5 +198,111 @@ def test_pass_requires_matching_report_and_trace(target, replacement, tmp_path):
 def test_early_question_is_not_delayed_basic_evidence():
     trace = capture("basic")
     next(s for s in trace["steps"] if s["step"] == "question")["ms"] -= 1
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("mode", ["basic", "autonomous"])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("visible", False),
+        ("visible", "true"),
+        ("visible", None),
+        ("delivery_match", False),
+        ("delivery_match", None),
+    ],
+)
+def test_require_visible_delivery_in_originating_chat(mode, field, value):
+    trace = capture(mode)
+    result = trace["steps"][-1]
+    if value is None:
+        del result[field]
+    else:
+        result[field] = value
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("mode", ["basic", "autonomous"])
+@pytest.mark.parametrize("receipt", ["different", "", None])
+def test_history_must_contain_the_workers_receipt(mode, receipt):
+    trace = capture(mode)
+    read = trace["steps"][-2]
+    assert read["step"] == "history"
+    if receipt is None:
+        del read["receipt"]
+    else:
+        read["receipt"] = receipt
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"started_ms": 0},
+        {"started_ms": 98000},
+        {"started_ms": None},
+        {"wait_seconds": 15},
+        {"wait_seconds": False},
+        {"wait_seconds": None},
+    ],
+)
+def test_autonomous_reads_start_after_trigger_without_waiting(index, change):
+    trace = capture("autonomous")
+    steps = trace["steps"]
+    active = next(i for i, row in enumerate(steps) if row["step"] == "active")
+    steps.insert(active + 1, activation_read(50))
+    reads = [r for r in steps if r["step"] in {"history", "catch_up"}]
+    reads[index].update(change)
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("field", ["started_ms", "wait_seconds"])
+def test_missing_autonomous_timing_cannot_support_a_pass(field):
+    trace = capture("autonomous")
+    history = trace["steps"][-2]
+    del history[field]
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+def test_read_cannot_be_started_between_event_and_wake():
+    trace = capture("autonomous")
+    rows = trace["steps"]
+    wake = next(row for row in rows if row["step"] == "wake")
+    history = next(row for row in rows if row["step"] == "history")
+    history["started_ms"] = wake["ms"] - 1
+    with pytest.raises(ValueError):
+        verify(trace)
+    history["started_ms"] += 1
+    assert verify(trace) == "synthetic autonomous trace complete"
+
+
+def test_incomplete_historical_timing_is_only_an_observation():
+    trace = capture("autonomous")
+    trace["observation_only"] = True
+    trace["steps"][-2]["wait_seconds"] = None
+    assert verify(trace) == "synthetic autonomous observation only"
+    trace["steps"][-2]["wait_seconds"] = 15
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize(
+    "step,change",
+    [
+        ("active", {"active": False}),
+        ("result", {"receipt_match": False}),
+        ("result", {"written_to_original_chat": False}),
+        ("history", {"receipt": "nonce"}),
+    ],
+)
+def test_reject_contradictory_evidence(step, change):
+    trace = capture("autonomous")
+    next(row for row in trace["steps"] if row["step"] == step).update(change)
     with pytest.raises(ValueError):
         verify(trace)

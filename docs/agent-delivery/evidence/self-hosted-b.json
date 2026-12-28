@@ -42,7 +42,9 @@
       "step": "catch_up",
       "ms": 15983,
       "session": "requester",
-      "task": "task"
+      "task": "task",
+      "started_ms": 15707,
+      "wait_seconds": 0
     },
     {
       "step": "end_turn",
@@ -79,7 +81,9 @@
       "ms": 93245,
       "session": "requester",
       "task": "task",
-      "message": 2
+      "message": 2,
+      "started_ms": 93095,
+      "wait_seconds": 0
     },
     {
       "step": "send_message",
@@ -133,7 +137,10 @@
       "ms": 146938,
       "session": "requester",
       "task": "task",
-      "message": 4
+      "message": 4,
+      "started_ms": 146723,
+      "wait_seconds": 0,
+      "receipt": "delivery-receipt"
     },
     {
       "step": "result",
@@ -141,7 +148,9 @@
       "session": "requester",
       "task": "task",
       "message": 4,
-      "receipt": "delivery-receipt"
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
     }
   ]
 }
