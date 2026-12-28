@@ -214,6 +214,13 @@ For [local push](#local-push-over-the-open-session), reserve the task as below a
    a task the owner wants returned to this chat. Use the same client request
    ID and delivery choice on retries. A later subscription cannot redirect an
    ordinary task.
+
+   A returned `event_subscription` reserves a route. When
+   `event_subscription_active` is false, use the host's native Events tool
+   or subscription action in this chat with the returned name and arguments.
+   Reading `history` alone cannot activate the route. If the host cannot
+   subscribe and the owner declined polling, report the task as pending
+   and stop. Do not send it again.
 3. Bind `conversation.id` to the original local thread. A matching
    `session_id` identifies a search. Use the original OAuth connection for
    all subscription calls. Send `events/subscribe` with name

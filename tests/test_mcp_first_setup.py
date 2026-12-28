@@ -30,6 +30,7 @@ def test_first_task_reserves_before_subscription(enabled):
     ):
         assert text.index("contact") < text.index(EVENT)
         assert "reply_delivery" in text and "conversation.id" in text
+    assert "native Events tool" in contact["description"]
     assert "no prior" in contact["description"].lower()
     assert "omit reply_delivery" in contact["description"]
     assert "owner requests" in contact["description"]
@@ -51,9 +52,20 @@ def test_first_task_reserves_before_subscription(enabled):
     expected = {"name": EVENT, "arguments": {"conversation_id": thread}}
     assert sent["event_subscription"] == expected
     assert sent["event_subscription_active"] is False
-    assert "not subscribed" in sent["task_guidance"]
+    pending = sent["task_guidance"]
+    assert "not subscribed" in pending
+    assert "native Events tool" in pending
+    assert "message.created" in pending and "event_subscription.arguments" in pending
+    assert pending.index("subscribe now") < pending.index("history")
+    assert "does not activate" in pending
+    assert "No polling" in pending
+    assert "Do not promise" in pending
     assert "wait_seconds" not in sent["task_guidance"]
-    assert not tool(enabled, token, "history", conversation_id=thread)["event_subscription_active"]
+    waiting = tool(enabled, token, "history", conversation_id=thread)
+    assert not waiting["event_subscription_active"]
+    guidance = waiting["task_guidance"]
+    assert guidance.index("No polling") < guidance.index("wait_seconds=15")
+    assert "does not activate" in guidance
     assert thread != arguments["session_id"]
     assert "history" in sent["task_guidance"]
     assert not sink.challenges
@@ -82,6 +94,9 @@ def test_first_task_reserves_before_subscription(enabled):
     assert (
         fresh["event_subscription_active"] is True and "wait_seconds" not in fresh["task_guidance"]
     )
+    for subscribed in (retried, recovered, fresh):
+        assert "native Events tool" not in subscribed["task_guidance"]
+        assert "Never poll while subscribed" in subscribed["task_guidance"]
     assert "visible final answer" in fresh["task_guidance"]
     assert "visible final answer" in event["description"]
     other = auth(enabled)

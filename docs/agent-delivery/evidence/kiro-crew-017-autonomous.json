@@ -1,0 +1,149 @@
+{
+  "channel": "Kiro Crew ACP / KAS",
+  "source": "component",
+  "version": "Crew 0.17.0 / KAS 0.66.179",
+  "mode": "autonomous",
+  "observation_only": true,
+  "session": "requester",
+  "control": "observer",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "contact",
+      "ms": 8894,
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 9208,
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "active",
+      "ms": 23059,
+      "session": "requester",
+      "task": "task",
+      "name": "message.created",
+      "transport": "push"
+    },
+    {
+      "step": "end_turn",
+      "ms": 26622,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "question",
+      "ms": 54313,
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "parent": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "event",
+      "ms": 54381,
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "event_id": "event-2"
+    },
+    {
+      "step": "wake",
+      "ms": 56425,
+      "session": "requester",
+      "task": "task",
+      "trigger": "event-2"
+    },
+    {
+      "step": "history",
+      "ms": 61057,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 61025,
+      "message": 2,
+      "wait_seconds": 0
+    },
+    {
+      "step": "send_message",
+      "ms": 65351,
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 65555,
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "end_turn",
+      "ms": 67170,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "delivery",
+      "ms": 111497,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "parent": 3,
+      "worker": "worker",
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "event",
+      "ms": 111508,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "event_id": "event-4"
+    },
+    {
+      "step": "wake",
+      "ms": 115949,
+      "session": "requester",
+      "task": "task",
+      "trigger": "event-4"
+    },
+    {
+      "step": "history",
+      "ms": 120094,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 120051,
+      "message": 4,
+      "wait_seconds": 0,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 123757,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ]
+}

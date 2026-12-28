@@ -42,7 +42,9 @@ jobs:
       - name: Check host compatibility evidence and MCP collaboration modes
         run: |
           python scripts/check_collaboration.py
-          uv run --frozen --extra mcp pytest tests/test_collaboration_evidence.py tests/test_mcp_collaboration.py
+          python scripts/check_collaboration.py docs/agent-delivery/evidence/kiro-crew-017-basic.json
+          python scripts/check_collaboration.py docs/agent-delivery/evidence/kiro-crew-017-autonomous.json
+          uv run --frozen --extra mcp pytest tests/test_collaboration_evidence.py tests/test_mcp_collaboration.py tests/test_mcp_first_setup.py
       - name: Verify owner isolation, audited labels, growth cohorts and cost attribution
         run: uv run --frozen --extra mcp pytest tests/test_ops_accounts.py tests/test_ops_growth.py tests/test_ops_summary.py
       - run: uv run --extra mcp pytest

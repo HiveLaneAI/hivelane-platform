@@ -72,7 +72,10 @@ def test_basic_discovery_and_periodic_reads(hosted):
                 client_message_id="follow-once",
                 **ctx,
             )
-            assert "Basic" in sent["task_guidance"]
+            follow_up = sent["task_guidance"]
+            assert "Basic" in follow_up
+            assert follow_up.index("No polling") < follow_up.index("wait_seconds=15")
+            assert "do not call history to wait" in follow_up
             cursor = sent["id"]
 
 

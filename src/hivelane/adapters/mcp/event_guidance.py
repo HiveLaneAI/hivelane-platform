@@ -16,8 +16,23 @@ WAIT = (
     "completion, cancellation, required human decision, error or timeout. "
     "If unable to wait, report the task as pending. Never promise background monitoring."
 )
+POLLING_OPT_OUT = (
+    "No polling if the owner asks to stop after sending or disallows periodic checks. "
+    "In that case do not call history to wait. If a subscription is unavailable, "
+    "report that automatic delivery is unconfirmed and end the turn. "
+)
+SUBSCRIBE_NOW = (
+    "Task sent but not subscribed. Use this chat's native Events tool or host action "
+    "to subscribe now to message.created on this connection. Pass event_subscription.arguments "
+    "unchanged. Request approval if needed. Reading history does not activate a subscription. "
+    "Only after activation, read history once for early replies. "
+    "Do not promise wake-up until routing to this chat is confirmed. "
+    "If unavailable, retry only the subscription or use Basic on the same task if allowed. "
+    "Never expose callback credentials. " + POLLING_OPT_OUT
+)
 BASIC_REPLY = (
-    "Basic: use history(conversation_id, after=next_after, wait_seconds=15) with the task cursor "
+    POLLING_OPT_OUT
+    + "Basic: use history(conversation_id, after=next_after, wait_seconds=15) with the task cursor "
     "(from contact, otherwise start at 0). Match in_reply_to_message_id to the outgoing message. "
     "Report results here. Use send_message for authorized follow-ups on the same task. " + WAIT
 )
@@ -40,7 +55,8 @@ REPLY_SETUP = (
     "to MCP Events in this chat, call contact with "
     'reply_delivery="events" first. It sends the authorized task and reserves its reply route '
     "together. No prior subscription, delivery check or Routine is needed. "
-    "Then have the host subscribe to message.created using the returned conversation.id. "
+    "Then use the host's native Events tool or subscription action for message.created "
+    "with the returned conversation.id. "
     "With push, keep this session open. After activation or a gap, "
     "read history once for early replies. Deduplicate by message_id. "
     "Otherwise omit reply_delivery. Use Basic only if allowed. Keep existing settings."

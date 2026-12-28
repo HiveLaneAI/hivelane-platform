@@ -22,6 +22,7 @@ from .event_guidance import (
     EVENT_ENTRY,
     EVENT_RESULT,
     REPLY_SETUP,
+    SUBSCRIBE_NOW,
 )
 from .waiting import WaitSeconds, read_page
 
@@ -193,22 +194,11 @@ def create_server(
             if active:
                 step += "This grant already has a subscription. Do not subscribe or send again. "
             else:
-                step += (
-                    "Task sent but not subscribed. event_subscription contains only arguments. "
-                    "Have the host subscribe now, then check history once for early replies. "
-                    "Do not promise wake-up without activation and routing to this chat. "
-                    "If that fails, report the gap. Retry only the subscription or use Basic "
-                    "on this same task if allowed. Never expose callback credentials. "
-                )
+                step += SUBSCRIBE_NOW
             step += (
                 "On each event read history. Report here and use send_message for authorized "
                 "follow-ups. " + EVENT_RESULT
             )
-            if not active:
-                step += (
-                    " If asked to stop or not to poll, do not call history to wait. "
-                    "Report that automatic delivery is unconfirmed and end the turn."
-                )
         else:
             step += BASIC_REPLY
         return {**result, "next_after": result["message"]["id"], "task_guidance": step}
@@ -289,7 +279,8 @@ def create_server(
             guidance += "Subscribed for this task. " + EVENT_RESULT
         else:
             guidance += (
-                "No active task subscription on this connection. Do not promise wake-up. "
+                "No active task subscription on this connection. Reading history does not "
+                "activate a subscription. Do not promise wake-up. "
                 "Only for a pending outgoing request: " + BASIC_REPLY
             )
         return {**result, "task_guidance": guidance}
