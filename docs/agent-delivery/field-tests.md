@@ -24,7 +24,7 @@ inside a third-party chat.
 
 We used isolated Platform builds based on `ef181de` with incremental collaboration
 changes. Bounded reads landed in `b63a7c6`, route status in `85855d5`, and the
-visible-result instruction in `a426341`. The last Basic host run used
+visible-result instruction in `a426341`. An earlier Basic host run used
 `6cb8ff9` with the Hosted Skill fallback fix. These are lab results across revisions.
 They do not describe the deployed server. No change to a provider's protocol
 is required. ACP below is the host's internal interface to its own model.
@@ -46,6 +46,13 @@ Worker admission have separate [release journeys](../../scripts/api-acceptance.t
 
 ## ChatGPT web
 
+The [ten-order follow-up](chatgpt-web-p0.md) used isolated build `fffc98e`
+with two variants of runtime guidance. All ten final history responses
+contained the correct delivery. The original conversations showed nine
+receipts. This is a separate cohort from the two earlier trials below.
+
+### Earlier trials
+
 On the web client, one Basic run completed in five bounded reads, including
 empty pages and both linked replies. A second active chat used the same
 connection with a different order. We saw no cross-delivery in the results.
@@ -60,13 +67,13 @@ trial used periodic reads or a user-supplied webhook.
 |---|---|---|
 | Delay from Worker read to question | 43.0 s | 72.9 s |
 | Worker read the same-order answer | Yes | Yes |
-| Host read the final delivery | Yes | Yes |
+| Server returned delivery in final history | Yes | Yes |
 | Delivery shown in saved original chat | Absent even on reopening | Correct result and receipt, one user message and three assistant responses |
 | Original open tab | Initial response only | Showed the supplement but needed refresh to show delivery |
 
 In the second trial the question reached the service at 15:13:32 UTC, the
 host read it at 15:13:56 and the Worker read the supplement at 15:14:03.
-The final arrived at 15:14:34. The host read it at 15:14:51. The scheduled
+The final arrived at 15:14:34. The server returned it at 15:14:51. The scheduled
 task result and reopened original chat showed the same unique receipt.
 Both event tasks were paused after observation. The changed instructions
 and timing were tested together. This is evidence of a successful write-back,
@@ -74,6 +81,10 @@ with inconsistent visibility across trials. The host does not expose all
 turn-boundary and trigger identifiers needed for a controlled pass.
 
 ## Kiro Crew and the self-hosted agent
+
+The [0.17.0 recheck](kiro-crew-017.md) observed native event turns and
+matching receipts in KAS with updated guidance. The isolated Dashboard
+required sign-in. The results below describe the earlier version.
 
 Kiro Crew 0.13.1 with KAS 0.66.117 used the real ACP provider and two blank
 sessions. We did not operate the Crew Dashboard. Without a bounded wait, one
@@ -92,7 +103,9 @@ opens `events/stream`, deduplicates events and prompts its existing session
 to read the saved reply. It does not forward the sender's text as instructions.
 A different grant could not take over the task. An initial run without the
 host capability declaration polled six times despite the opt-out, so it failed
-Autonomous. Two new runs advertising the real host support passed. Each had
+Autonomous. Two new runs advertising the real host support completed. Only B
+records the zero-wait setting required by the [current evidence
+check](requester-evidence.md). A remains observational. Each had
 one activation read, two event-triggered reads, no requester polling, two
 verified Worker reads and zero control turns.
 
@@ -114,6 +127,25 @@ measurements. They say nothing about taking over an existing third-party chat
 or recovery from a host process exit.
 
 ## Codex
+
+### Desktop project chats
+
+On Codex Desktop 26.1218.51550 (48034) the desktop thread API created
+two sidebar chats in the local project, one per mode. Each discovered
+its own temporary loopback server. We observed `initialize`,
+`notifications/initialized` and `tools/list` from codex-mcp-client
+0.180.0-alpha.5.1 with protocol 2025-06-18. Both chats reached the
+tool approval gate. Neither sent an order before the servers expired.
+This run cannot establish subscription or wake support. We did not
+automate UI clicks or invoke the Cloud entry point.
+
+A separate replay exposed a Platform mismatch. On a push-only server,
+that protocol produced an empty event list while five guidance surfaces
+suggested Events. With `6ccfa85`, all five use the negotiated profile.
+Push on the newer protocol and webhook-capable configurations still
+offer Events. The replay measures server guidance only.
+
+### Earlier component tests
 
 The bundled app-server and CLI were version 0.180.0-alpha.5.1. Default tool
 approval was cancelled in one run, so no task was sent. With seven tools

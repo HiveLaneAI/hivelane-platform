@@ -68,6 +68,22 @@ causal trigger ID. In the evidence, `visible` refers to the assistant text
 on the ACP session. The component and observation-only flags keep these
 records separate from a verified Dashboard result.
 
+## Integration recheck at `aea0be4`
+
+Two more fresh runs on the combined Platform changes reproduced both
+outcomes. Basic used five bounded checks and returned the receipt
+99.009 seconds after contact. In Autonomous the Worker question arrived
+34.823 seconds after the first turn ended. The delivery arrived 44.679
+seconds after the second turn ended. KAS started new turns 2.053 and
+2.055 seconds after their event frames. The original session returned
+the matching receipt 6.640 seconds after delivery. The control stayed
+idle. No requester timer or polling was used in Autonomous.
+
+Including this recheck, six of six post-guidance event runs opened the
+stream and fetched both messages. Four captured the assistant's receipt
+in KAS. Three also captured both unsolicited turn starts and an idle
+control. The higher-level watcher still produced no callback.
+
 ## Remaining limits
 
 - Crew's `watch_agent_turns` registered on both sessions. It reported no

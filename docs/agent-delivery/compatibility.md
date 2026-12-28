@@ -24,9 +24,9 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 
 | Channel | Basic | Autonomous | Evidence or next test |
 |---|---|---|---|
-| ChatGPT web | Observed | Observed | [One visible result in two event trials](field-tests.md#chatgpt-web). The open tab lagged the saved chat. |
+| ChatGPT web | Observed | Observed | [Nine visible receipts in ten controlled orders](chatgpt-web-p0.md). [Earlier pair and Basic](field-tests.md#chatgpt-web). |
 | ChatGPT desktop | Blocked | Blocked | Desktop interaction unavailable. Verify independently of the web client. |
-| Codex Desktop local | Blocked | Blocked | Desktop interaction unavailable. See the separate bundled component. |
+| Codex Desktop local | Blocked | Blocked | [Two native project chats discovered MCP](field-tests.md#codex). Tool approval pending at expiry, no order sent. |
 | Codex Desktop cloud | Blocked | Blocked | Requires the Work in Cloud entry point in the desktop UI. |
 | Codex app-server | Observed | Failed | [Two persistent model threads](field-tests.md#codex). Basic completed. No subscription in either event run. |
 | Codex CLI | Observed | Failed | [Isolated exec](field-tests.md#codex). Basic completed after approval. Process exited before the event. |
@@ -34,8 +34,8 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Claude desktop | Pending | Pending | No desktop installation in the lab. |
 | Claude Code terminal | Blocked | Blocked | [Discovery only](field-tests.md#other-entry-points). Interactive run deferred. |
 | Claude Code cloud | Pending | Pending | A [separate Routine run](CLAUDE-ROUTINES.md) does not demonstrate this path. |
-| Kiro Crew | Pending | Pending | Test the actual Dashboard chat separately from KAS. |
-| Kiro Crew ACP / KAS | Observed | Failed | [Component](field-tests.md#kiro-crew-and-the-self-hosted-agent). Basic completed. No business subscription. |
+| Kiro Crew | Blocked | Blocked | [Fresh Dashboard profile](kiro-crew-017.md) required sign-in. No UI result. |
+| Kiro Crew ACP / KAS | Observed | Observed | [Crew 0.17.0 component](kiro-crew-017.md). Bounded reads and native event turns both returned the receipt in KAS. |
 | Kiro IDE | Pending | Pending | Verify the IDE session binding. |
 | Kiro CLI | Blocked | Blocked | Separate CLI login required. |
 | Kiro web | Pending | Pending | Verify remote MCP sign-in and the chat binding. |
@@ -49,7 +49,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Cursor | Pending | Pending | Test a custom remote server. |
 | GitHub Copilot in VS Code | Pending | Pending | Check tool access and event handling separately. |
 | Gemini CLI | Pending | Pending | Verify a fresh terminal session. |
-| Self-hosted agent | Passed | Passed | [Basic](evidence/self-hosted-basic.json) and [two event runs](field-tests.md#kiro-crew-and-the-self-hosted-agent) with [A](evidence/self-hosted-a.json) and [B](evidence/self-hosted-b.json). Earlier fallback violated an opt-out. |
+| Self-hosted agent | Passed | Passed | [Basic](evidence/self-hosted-basic.json) and [two event runs](field-tests.md#kiro-crew-and-the-self-hosted-agent) with [A](evidence/self-hosted-a.json) (wait setting unknown, observation only) and [B](evidence/self-hosted-b.json) (complete). |
 
 See the [December 28 field report](field-tests.md) for versions, earlier failures
 and isolation limits. A complete Basic exchange can still be **Observed** if
@@ -100,6 +100,10 @@ show both input examples. Keep raw captures outside source control. For each Pas
 host report and an anonymized JSON timeline under `evidence/`. CI checks that
 the timeline matches this row and mode. Replace identifiers with stable aliases
 and withhold private values, including the receipt, even for successful tests.
+
+See the [required evidence fields](requester-evidence.md). Autonomous reads
+must start after activation or the corresponding wake. Include the start
+and a zero wait for each. Verify the visible answer and receipt separately.
 
 Use a JSON object with `channel`, `version`, `source` (host, component or
 synthetic), `mode` (basic or autonomous), distinct local aliases for `session`
