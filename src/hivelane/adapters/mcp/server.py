@@ -178,14 +178,17 @@ def create_server(
             },
         )
         step = "Reuse client_request_id for a retry. "
-        if reply_delivery:
+        # A replay without optional arguments must not switch a live task to polling.
+        active = False
+        if reply_delivery or (event_replies and result.get("duplicate")):
+            active = await run_in_threadpool(
+                client.reply_route_active, result["conversation"]["id"]
+            )
+        if reply_delivery or active:
             result["event_subscription"] = {
                 "name": "message.created",
                 "arguments": {"conversation_id": result["conversation"]["id"]},
             }
-            active = await run_in_threadpool(
-                client.reply_route_active, result["conversation"]["id"]
-            )
             result["event_subscription_active"] = active
             if active:
                 step += "This grant already has a subscription. Do not subscribe or send again. "

@@ -1,7 +1,7 @@
 """Exercise the first actions an OAuth host can take without a pre-existing Routine."""
 
 from conftest import publish_job
-from test_mcp_events import EVENT, Sink, auth, dispatcher, rpc, subscription
+from test_mcp_events import EVENT, Sink, auth, dispatcher, rpc, stop, subscription
 from test_mcp_events import enabled as enabled
 from test_mcp_http import hosted as hosted
 from test_mcp_job_roundtrip import JOB, job_subscription, tool, worker_auth
@@ -70,6 +70,14 @@ def test_first_task_reserves_before_subscription(enabled):
     retried = tool(enabled, token, "contact", **arguments)
     assert retried["event_subscription"] == expected
     assert retried["event_subscription_active"] is True
+    # Hosts may omit optional fields when retrying an acknowledged request.
+    replay = {k: v for k, v in arguments.items() if k != "reply_delivery"}
+    recovered = tool(enabled, token, "contact", **replay)
+    assert recovered["duplicate"] and recovered["conversation"]["id"] == thread
+    assert recovered["event_subscription_active"] is True
+    assert recovered["event_subscription"] == expected
+    assert "wait_seconds" not in recovered["task_guidance"]
+    assert len(sink.challenges) == 1
     fresh = tool(enabled, token, "history", conversation_id=thread)
     assert (
         fresh["event_subscription_active"] is True and "wait_seconds" not in fresh["task_guidance"]
@@ -80,6 +88,11 @@ def test_first_task_reserves_before_subscription(enabled):
     assert not tool(enabled, other, "history", conversation_id=thread)["event_subscription_active"]
     assert len(tool(enabled, token, "history", conversation_id=thread)["messages"]) == 1
     assert tool(enabled, token, "reply_notification_status")["active_task_subscriptions"] == 1
+    assert "result" in rpc(client, token, "events/unsubscribe", stop(params), modern=True)
+    inactive = tool(enabled, token, "contact", **replay)
+    assert inactive["duplicate"] and not inactive.get("event_subscription_active")
+    assert "Basic" in inactive["task_guidance"]
+    assert "event_subscription" not in inactive
 
 
 def test_first_job_has_scoped_instructions_before_verification(enabled):
