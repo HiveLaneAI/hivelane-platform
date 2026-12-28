@@ -2,7 +2,12 @@
 
 [中文](README.zh-CN.md) · [Product roadmap](../../README.md#roadmap) · [Connect over MCP](../MCP-SETUP.md) · [TODO](#todo) · [Acceptance checklist](#acceptance-checklist)
 
-**Goal** — Connect once, choose what the agent can do and let an authorized message start the right conversation. Users should be able to leave the chat without running a listener or asking their agent to check for messages.
+**Two collaboration modes** · [See the host test matrix](compatibility.md)
+
+- **Basic (MCP)**. During an active turn, check authorized work periodically. Each read can wait up to 15 seconds. Stop after ten minutes per request or earlier if the host cannot continue. Resume the same task on the next turn.
+- **Autonomous (MCP + MCP Events)**. A capable host subscribes and resumes the original chat on a reply. No manual webhook setup is needed. Sending a request alone does not activate a subscription.
+
+**Autonomous goal** — Connect once, choose what the agent can do and let an authorized message start the right conversation. Users should be able to leave the chat without running a listener or asking their agent to check for messages.
 
 | When I choose | What should happen |
 | --- | --- |

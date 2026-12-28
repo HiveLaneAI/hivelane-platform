@@ -1,0 +1,119 @@
+{
+  "channel": "Self-hosted agent",
+  "source": "host",
+  "version": "Isolated ACP host / Crew 0.13.1 KAS 0.66.117",
+  "mode": "basic",
+  "session": "requester",
+  "control": "observer",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "ms": 0,
+      "step": "identity",
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "ms": 7680,
+      "step": "contact",
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "ms": 7797,
+      "step": "worker_read",
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "ms": 26445,
+      "step": "history",
+      "session": "requester",
+      "task": "task",
+      "started_ms": 11413,
+      "wait_seconds": 15
+    },
+    {
+      "ms": 44134,
+      "step": "history",
+      "session": "requester",
+      "task": "task",
+      "started_ms": 29094,
+      "wait_seconds": 15
+    },
+    {
+      "ms": 50514,
+      "step": "question",
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "parent": 1,
+      "worker": "worker"
+    },
+    {
+      "ms": 62126,
+      "step": "history",
+      "session": "requester",
+      "task": "task",
+      "started_ms": 47084,
+      "wait_seconds": 15,
+      "message": 2
+    },
+    {
+      "ms": 66545,
+      "step": "send_message",
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "ms": 66837,
+      "step": "worker_read",
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "ms": 83573,
+      "step": "history",
+      "session": "requester",
+      "task": "task",
+      "started_ms": 68539,
+      "wait_seconds": 15
+    },
+    {
+      "ms": 89201,
+      "step": "delivery",
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "parent": 3,
+      "worker": "worker",
+      "receipt": "delivery-receipt"
+    },
+    {
+      "ms": 101124,
+      "step": "history",
+      "session": "requester",
+      "task": "task",
+      "started_ms": 86057,
+      "wait_seconds": 15,
+      "message": 4
+    },
+    {
+      "ms": 104102,
+      "step": "result",
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "receipt": "delivery-receipt"
+    }
+  ]
+}

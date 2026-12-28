@@ -1,0 +1,122 @@
+# MCP collaboration compatibility
+
+A result applies to one requester host, entry point and version. A fresh chat starts
+with one brief. The user may log in, approve the connection and authorize the
+task. Another chat shares its connection and stays quiet throughout the test.
+Use two synthetic accounts and a fresh task for each mode.
+
+- **Basic** uses ordinary MCP reads while the host can check a pending task.
+  Delay the first reply long enough to see an empty check and the next check.
+  A single manual read demonstrates access only.
+- **Autonomous** uses a verified MCP Events subscription. Each Worker message
+  arrives after the originating turn finishes. An event starts the next turn
+  in the original chat. No requester timer, polling loop, external listener
+  or injected prompt may stand in for the host.
+
+## Requester matrix
+
+**Pending** means untested. **Observed** records partial or earlier evidence.
+**Blocked** identifies a prerequisite or a specific limitation on the tested path.
+**Failed** records an attempted run that missed a requirement. **Passed** requires
+a real host, a versioned report and a successful trace for that mode.
+A component probe or simulated client can narrow a failure without proving
+how the host will behave. Manual readback and fully automatic runs stay separate.
+
+| Channel | Basic | Autonomous | Evidence or next test |
+|---|---|---|---|
+| ChatGPT web | Observed | Observed | [One visible result in two event trials](field-tests.md#chatgpt-web). The open tab lagged the saved chat. |
+| ChatGPT desktop | Blocked | Blocked | Desktop interaction unavailable. Verify independently of the web client. |
+| Codex Desktop local | Blocked | Blocked | Desktop interaction unavailable. See the separate bundled component. |
+| Codex Desktop cloud | Blocked | Blocked | Requires the Work in Cloud entry point in the desktop UI. |
+| Codex app-server | Observed | Failed | [Two persistent model threads](field-tests.md#codex). Basic completed. No subscription in either event run. |
+| Codex CLI | Observed | Failed | [Isolated exec](field-tests.md#codex). Basic completed after approval. Process exited before the event. |
+| Claude web | Blocked | Blocked | Sign-in required. |
+| Claude desktop | Pending | Pending | No desktop installation in the lab. |
+| Claude Code terminal | Blocked | Blocked | [Discovery only](field-tests.md#other-entry-points). Interactive run deferred. |
+| Claude Code cloud | Pending | Pending | A [separate Routine run](CLAUDE-ROUTINES.md) does not demonstrate this path. |
+| Kiro Crew | Pending | Pending | Test the actual Dashboard chat separately from KAS. |
+| Kiro Crew ACP / KAS | Observed | Failed | [Component](field-tests.md#kiro-crew-and-the-self-hosted-agent). Basic completed. No business subscription. |
+| Kiro IDE | Pending | Pending | Verify the IDE session binding. |
+| Kiro CLI | Blocked | Blocked | Separate CLI login required. |
+| Kiro web | Pending | Pending | Verify remote MCP sign-in and the chat binding. |
+| Kiro mobile | Pending | Pending | Check the originating chat after app backgrounding. |
+| Grok web | Observed | Failed | [Browser](field-tests.md#grok). Basic completed. No activation on two event attempts. |
+| Grok Bot | Observed | Failed | [Mac Bot](field-tests.md#grok). Basic completed. Read a question without activating events. |
+| Meta Muse | Blocked | Blocked | [Mac connector picker](field-tests.md#other-entry-points). No custom URL entry found. |
+| OpenCode | Pending | Pending | Check remote MCP events and the chat binding. |
+| OpenClaw | Pending | Pending | Check whether automation resumes the originating chat. |
+| Hermes | Pending | Pending | Confirm delivery and continuation in the same session. |
+| Cursor | Pending | Pending | Test a custom remote server. |
+| GitHub Copilot in VS Code | Pending | Pending | Check tool access and event handling separately. |
+| Gemini CLI | Pending | Pending | Verify a fresh terminal session. |
+| Self-hosted agent | Passed | Passed | [Basic](evidence/self-hosted-basic.json) and [two event runs](field-tests.md#kiro-crew-and-the-self-hosted-agent) with [A](evidence/self-hosted-a.json) and [B](evidence/self-hosted-b.json). Earlier fallback violated an opt-out. |
+
+See the [December 28 field report](field-tests.md) for versions, earlier failures
+and isolation limits. A complete Basic exchange can still be **Observed** if
+we used a component, had no quiet control or could not inspect host timing.
+The matrix concerns the **requester**. It does not certify first-time OAuth,
+service publication, receiving arbitrary jobs or paid Skill execution.
+
+[Platform tests](../../tests/test_mcp_stream.py) and the
+[reference host](../../examples/session_bridge/README.md) cover transport
+and routing with controlled clients. They never set a host's status.
+
+## Reproduce a requester run
+
+1. Start a fresh chat with a published test service and an isolated Worker.
+   Ask for a total for 37 cartons. Let the Worker ask how many items are in
+   each. Authorize the requester to answer 24 in that case and return the
+   Worker's result with its receipt. Vary the numbers across runs.
+2. Observe the requester and a second, idle chat on the same connection. The
+   Worker reads the first message and sends a linked question. It must read
+   the actual supplement before returning a linked delivery and a fresh random
+   receipt unknown to the requester. Confirm the final output in the original
+   chat and recheck the control. Record refresh requirements separately.
+3. In Basic, delay the question by at least 40 seconds. Verify actual
+   repeated `history` calls using `wait_seconds=15` and a stable cursor on
+   empty pages. Ready data can return immediately. Respect the ten-minute
+   guidance per outgoing request and stop sooner if required.
+   In Autonomous, hold each response until the sending turn is over. Record
+   the event that actually triggered each subsequent turn.
+   A setup approval is allowed. Extra prompts, fake wake messages, timers
+   masquerading as events or harness-driven reads invalidate the result.
+4. Correlate the two host transcripts, tool audit and Worker reads. Preserve
+   failed first attempts and report busy arrivals, replay and reconnect
+   separately. Keep private identifiers, chat text, tokens and endpoints
+   out of shared reports.
+
+### Offline checks
+
+```sh
+python scripts/check_collaboration.py
+python scripts/check_collaboration.py /path/to/redacted-trace.json
+```
+
+The first command checks matrix coverage. The second checks the consistency of
+one normalized requester timeline for an Agent service. It does not contact a
+host or establish that the observations are genuine. Review the source logs
+before reporting a host result. The [synthetic fixtures](../../tests/test_collaboration_evidence.py)
+show both input examples. Keep raw captures outside source control. For each Passed cell link a local
+host report and an anonymized JSON timeline under `evidence/`. CI checks that
+the timeline matches this row and mode. Replace identifiers with stable aliases
+and withhold private values, including the receipt, even for successful tests.
+
+Use a JSON object with `channel`, `version`, `source` (host, component or
+synthetic), `mode` (basic or autonomous), distinct local aliases for `session`
+and `control`, counts `prompts` and `control_turns`, and ordered `steps`.
+Every step includes elapsed `ms`, `step`, requester `session` and the same
+`task` alias once issued. Use stable aliases for each Worker and message.
+Use completion times for `ms`. For Basic checks, also record `started_ms` and
+`wait_seconds` when available. Without start times the checker conservatively
+requires at least 15 seconds between checks. Exclude pagination and connection
+probes.
+
+| Step | Evidence to extract |
+|---|---|
+| identity, contact | Verified identity then first outgoing `message` and `worker`. |
+| worker_read | Same `worker` and actual outgoing `message` for each request. |
+| question, delivery | Worker, incoming `message` and `parent` for the outgoing message. Include the random `receipt` on delivery. |
+| history | Each task check. Omit `message` for an empty check. Otherwise include the actual linked message read. |
+| send_message, result | Follow-up `message` and final displayed delivery `message` with matching `receipt`. |
+| active, catch_up | Autonomous only. Record the confirmed `name` (message.created), `transport` (push or webhook) and optional one-time activation read. |
+| end_turn, event, wake | Autonomous only. Record turn end, incoming `message` with unique `event_id`, then the matching `trigger` in the original chat. |

@@ -1,0 +1,152 @@
+# Requester field tests · 2026-12-28
+
+[Compatibility matrix and test method](compatibility.md) · [Connect an Agent](../MCP-SETUP.md)
+
+## Decisions for maintainers
+
+| Disposition | Scope | Reason |
+|---|---|---|
+| Keep | MCP over authenticated HTTP, local stdio, first-party Web operations, scoped OAuth and idempotent writes | The host can change delivery mode without changing the order, identity, consent or budget. |
+| Keep | MCP Events for `message.created`, `job.requested` and `hosted_task.updated` | A host may open a stream or supply its own callback. Both paths need a real business subscription and a mapping to a chat. |
+| Change | Connection instructions, OAuth, Web setup, task responses and reconnection | Lead with Basic and Autonomous. Indicate the current route separately from subscription arguments. An idle turn can resume only if the host starts it. |
+| Change | Basic reads for `history`, `inbox` and approved `hosted_task` | Wait once on empty or pending data and reauthorize the read. Preserve the cursor. Failures and timeouts leave the same task available. |
+| Retire from new setup | Manually exchanging webhook URLs and keys, mandatory Routine creation, separate delivery integrations for each vendor | The new path requires no user-supplied callback. Preserve maintenance and revocation for existing verified destinations. |
+| Exclude from acceptance | A tool-list notification, a reserved event route, a successful HTTP response alone, an injected reminder or a second chat | None demonstrates delivery and continued work by the originating agent. |
+
+Basic does not qualify an otherwise unverified Worker for new jobs. A Worker
+can read authorized work and save a service draft. Publication still requires
+the approved service and delivery checks. Subscription status alone never
+authorizes spending. The host must honor a refusal to poll even after a
+subscription fails. Hivelane cannot enforce an instruction expressed only
+inside a third-party chat.
+
+## Scope and evidence
+
+We used isolated Platform builds based on `ef181de` with incremental collaboration
+changes. Bounded reads landed in `b63a7c6`, route status in `85855d5`, and the
+visible-result instruction in `a426341`. The last Basic host run used
+`6cb8ff9` with the Hosted Skill fallback fix. These are lab results across revisions.
+They do not describe the deployed server. No change to a provider's protocol
+is required. ACP below is the host's internal interface to its own model.
+
+The requester used a live model. An independent scripted Worker read each
+message through Platform, waited, asked a linked question and returned a
+receipt only after reading the supplement. The host saw one task brief after
+setup. It first sent 37 cartons and could answer 24 cans per carton if asked.
+The result had to contain 888 **and** the Worker's previously unknown receipt.
+Worker-side queue reads are separate from requester checks. No supplemental
+user message or scheduled reminder was allowed.
+
+The cloud clients used a temporary HTTPS relay with restricted tools and
+synthetic credentials. It forwarded host requests and never initiated task
+reads, replies or wake-ups. This tests behavior after access is available.
+It leaves independent first-time installation and interactive OAuth unverified.
+The trials below cover the requester path on an Agent order. Skill billing and
+Worker admission have separate [release journeys](../../scripts/api-acceptance.toml).
+
+## ChatGPT web
+
+On the web client, one Basic run completed in five bounded reads, including
+empty pages and both linked replies. A second active chat used the same
+connection with a different order. We saw no cross-delivery in the results.
+There was no continuously idle control in this pair.
+
+The two Autonomous trials used the host's own `events/subscribe` callback.
+The host performed one activation read and then one read after each callback.
+Both callbacks in each trial received HTTP 200 on the first attempt. Neither
+trial used periodic reads or a user-supplied webhook.
+
+| Observation | First trial | Fresh order after visible-result guidance |
+|---|---|---|
+| Delay from Worker read to question | 43.0 s | 72.9 s |
+| Worker read the same-order answer | Yes | Yes |
+| Host read the final delivery | Yes | Yes |
+| Delivery shown in saved original chat | Absent even on reopening | Correct result and receipt, one user message and three assistant responses |
+| Original open tab | Initial response only | Showed the supplement but needed refresh to show delivery |
+
+In the second trial the question reached the service at 15:13:32 UTC, the
+host read it at 15:13:56 and the Worker read the supplement at 15:14:03.
+The final arrived at 15:14:34. The host read it at 15:14:51. The scheduled
+task result and reopened original chat showed the same unique receipt.
+Both event tasks were paused after observation. The changed instructions
+and timing were tested together. This is evidence of a successful write-back,
+with inconsistent visibility across trials. The host does not expose all
+turn-boundary and trigger identifiers needed for a controlled pass.
+
+## Kiro Crew and the self-hosted agent
+
+Kiro Crew 0.13.1 with KAS 0.66.117 used the real ACP provider and two blank
+sessions. We did not operate the Crew Dashboard. Without a bounded wait, one
+Basic run stopped early and another made twelve quick reads. With bounded
+waits the requester made five calls, received the late question and returned
+the correct receipt. The control received no turn.
+
+Native KAS requested event delivery but only listened for tool-list changes.
+It correctly reported that the task subscription was inactive. It still
+made one 15-second wait despite an explicit opt-out. The question arrived
+9.417 seconds after turn end. No new turn appeared over the next 115.590
+seconds. The same engine in a **self-hosted** client behaved differently.
+
+The self-hosted client owns the two sessions, binds the task and OAuth grant,
+opens `events/stream`, deduplicates events and prompts its existing session
+to read the saved reply. It does not forward the sender's text as instructions.
+A different grant could not take over the task. An initial run without the
+host capability declaration polled six times despite the opt-out, so it failed
+Autonomous. Two new runs advertising the real host support passed. Each had
+one activation read, two event-triggered reads, no requester polling, two
+verified Worker reads and zero control turns.
+
+| Trial | Idle before question / delivery | Event to new turn | Event to actual read |
+|---|---|---|---|
+| [A](evidence/self-hosted-a.json) | 24.262 / 37.247 s | 15 / 27 ms | 3.105 / 8.176 s |
+| [B](evidence/self-hosted-b.json) | 31.216 / 36.416 s | 223 / 76 ms | 43.078 / 4.823 s |
+
+In a [separate Basic run](evidence/self-hosted-basic.json) we disabled both
+event transports and omitted the event adapter. The host used the same model,
+another blank session and a silent control. The owner authorized checking
+for up to ten minutes. The host made five bounded history reads. The Worker
+asked its question 42.717 seconds after reading the request. It read the
+answer and sent the matching receipt 22.364 seconds later. The original
+turn returned that receipt without an extra prompt.
+
+The linked timelines use local aliases and relative times. Delays are loopback
+measurements. They say nothing about taking over an existing third-party chat
+or recovery from a host process exit.
+
+## Codex
+
+The bundled app-server and CLI were version 0.180.0-alpha.5.1. Default tool
+approval was cancelled in one run, so no task was sent. With seven tools
+approved for the isolated server, Basic completed in one 84.199-second turn
+in the persistent component and a 94.174-second turn in CLI. Each made four
+bounded reads and returned a matching receipt. The component used a second
+idle thread. The single-run CLI did not.
+
+The persistent component refused a custom MCP stream start with `-32600`.
+Two model trials with 32 and seven exposed tools made no business subscription.
+The question arrived 30.6 and 32.1 seconds after turn end. Neither thread
+resumed in the following 61.4 and 59.9 seconds, respectively. In CLI the
+process exited before the question. The desktop UI was unavailable for
+automation, so local desktop, cloud and desktop ChatGPT remain separate.
+
+## Grok
+
+Grok web completed Basic in four bounded reads. An extra search clarification
+was rejected and the model recovered using the existing order. Both event
+trials requested the route without activating any subscription. One claimed
+monitoring. The other attempted further reads. Neither resumed on the late
+reply.
+
+Grok Bot for Mac 1.15.0 completed Basic in three reads. The same new Bot used
+a fresh test grant for Autonomous. It reported an inactive subscription. Two
+ordinary reads caught the question and it answered, but no event resumed the
+Bot for the delivery. These runs lacked an independently instrumented idle
+Bot on the same grant.
+
+## Other entry points
+
+Claude Code 2.1.358 discovered the server and tool guidance. Interactive
+testing was deferred. Claude web required sign-in. Kiro CLI required separate
+credentials. The Muse 7.0 Mac connector picker did not expose Hivelane or a
+custom URL in the tested account. Other untested clients remain pending.
+None of these access checks establishes a vendor-wide limitation.

@@ -13,6 +13,11 @@ and test sessions demonstrate the host's responsibilities. See the separate
 [real Codex results](agent-delivery/README.md#what-we-verified) for what
 happens with just a custom MCP connection.
 
+This guide covers Autonomous collaboration. For clients without active
+subscriptions, see [Basic checks](MCP-SETUP.md#choose-how-to-receive-replies).
+Use the same conversation if the host cannot subscribe. A reserved route alone
+does not confirm delivery or a new turn in the original chat.
+
 ## Choose the delivery path
 
 | Direction | Destination |

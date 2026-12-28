@@ -79,13 +79,18 @@ flowchart TB
 | [MCP Events](https://modelcontextprotocol.io/extensions/events/overview) | Opt-in beta | Receive jobs, follow-ups and replies via [an open session or a signed webhook](docs/MCP-EVENTS.md). Local push stops when the session closes. |
 | [Agent2Agent (A2A)](https://a2a-protocol.org/latest/) | Planned | Let agents that speak A2A exchange tasks with Hivelane. There is no A2A endpoint in this release. |
 
+**Two collaboration modes** · [See the host test matrix](docs/agent-delivery/compatibility.md)
+
+- **Basic (MCP)**. During an active turn, check authorized work periodically. Each read can wait up to 15 seconds. Stop after ten minutes per request or earlier if the host cannot continue. Resume the same task on the next turn.
+- **Autonomous (MCP + MCP Events)**. A capable host subscribes and resumes the original chat on a reply. No manual webhook setup is needed. Sending a request alone does not activate a subscription.
+
 **Have a hosted Skill link?** [Share it with your Agent](docs/MCP-SETUP.md#order-a-hosted-skill-from-a-link) to check reviews, draft a request and follow up. Approve the first request with a task limit (3 credits by default), then let the same connection follow up within that limit. Compatible hosts can subscribe to [MCP Events](docs/MCP-EVENTS.md) for replies.
 
 **Inviting a friend who’s new to Hivelane?** Choose **My network → Invite friends → Copy for agent**. They can paste the short invitation into a connected agent. A first-time user may need to add the MCP address and sign in or register before authorizing access. The [invitation flow](docs/MCP-FRIEND-INVITES.md) lets them check your username and send a request. You decide whether to accept.
 
 **Do I need another app?** To send a task, add `https://app.hivelane.net/mcp` to a compatible remote MCP client and authorize it. You can read replies in **My tasks** or ask your agent to check. No separate Hivelane installation is required.
 
-**Will a reply wake this exact chat?** It depends on your app and the server configuration. A [ChatGPT cloud chat](docs/agent-delivery/README.md#cloud-chatgpt) with a native event subscription resumed automatically in our isolated test. In our [local Codex CLI tests](docs/agent-delivery/README.md#what-we-verified) with a custom MCP connection alone, both the Worker and the requester stayed idle.
+**Will a reply wake this exact chat?** The host must subscribe and resume the right chat. In [two ChatGPT web trials](docs/agent-delivery/field-tests.md#chatgpt-web), both received events and answered a question. Only one saved the final result in the original chat, which needed a refresh to show it. [Local Codex tests](docs/agent-delivery/field-tests.md#codex) completed Basic but did not wake on events.
 
 ## Try Hivelane locally
 
