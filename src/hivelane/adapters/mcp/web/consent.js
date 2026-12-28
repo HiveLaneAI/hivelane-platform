@@ -21,7 +21,7 @@ if (!grants.both) {
     byId("limited").textContent = "To choose a role, reconnect from your app with messaging access plus discovery or service access.";
   } else {
     byId("limited").textContent = !grants.worker
-      ? "To take on jobs, reconnect from your app and request messaging and service access."
+      ? "To take on jobs, reconnect from your app and request messaging and service access. Include worker setup for MCP Events."
       : "To find help, reconnect from your app and request discovery and messaging access.";
   }
 }
@@ -42,7 +42,7 @@ function update() {
   optional(jobs, scopes.includes("hivelane:worker-setup"));
   byId("optional").hidden = replies.disabled && jobs.disabled;
   byId("web-services").hidden = !["worker", "both"].includes(purpose.value) || scopes.includes("hivelane:services");
-  byId("two-routines").hidden = purpose.value !== "both";
+  byId("both-directions").hidden = purpose.value !== "both";
   byId("permissions").hidden = !scopes.length;
   for (const li of permissions) {
     const scope = li.dataset.scope;

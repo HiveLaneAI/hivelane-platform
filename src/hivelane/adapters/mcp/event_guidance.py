@@ -26,6 +26,11 @@ BASIC_JOB = (
     "cursor starting at 0. Read history before acting. Polling does not verify a Worker "
     "or enable new listings. " + WAIT
 )
+EVENT_RESULT = (
+    "Keep the original chat as the destination. On delivery, notify the owner in that "
+    "chat with a visible final answer containing the actual result and requested receipt. "
+    "A silent background update does not complete this task. Never poll while subscribed."
+)
 REPLY_SETUP = (
     "Autonomous: only if the owner requests automatic replies here and this host can subscribe "
     "to MCP Events in this chat, call contact with "

@@ -29,7 +29,7 @@ from hivelane.modules.messaging.event_routes import (
 from hivelane.security import token_digest
 
 from . import hosted_events
-from .event_guidance import REPLY_SETUP
+from .event_guidance import EVENT_RESULT, REPLY_SETUP
 from .event_webhook import CallbackEndpointError, EventWebhook
 from .push import PushStreams
 
@@ -95,7 +95,8 @@ DESCRIPTOR = {
     "name": NAME,
     "description": "A specialist's reply on one task. "
     + REPLY_SETUP
-    + " Read history on each event and continue in the originating chat.",
+    + " Read history on each event. "
+    + EVENT_RESULT,
     "delivery": ["webhook"],
     "inputSchema": Filter.model_json_schema(),
     "payloadSchema": {

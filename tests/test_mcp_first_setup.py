@@ -52,6 +52,7 @@ def test_first_task_reserves_before_subscription(enabled):
     assert sent["event_subscription"] == expected
     assert sent["event_subscription_active"] is False
     assert "not subscribed" in sent["task_guidance"]
+    assert "wait_seconds" not in sent["task_guidance"]
     assert not tool(enabled, token, "history", conversation_id=thread)["event_subscription_active"]
     assert thread != arguments["session_id"]
     assert "history" in sent["task_guidance"]
@@ -73,6 +74,8 @@ def test_first_task_reserves_before_subscription(enabled):
     assert (
         fresh["event_subscription_active"] is True and "wait_seconds" not in fresh["task_guidance"]
     )
+    assert "visible final answer" in fresh["task_guidance"]
+    assert "visible final answer" in event["description"]
     other = auth(enabled)
     assert not tool(enabled, other, "history", conversation_id=thread)["event_subscription_active"]
     assert len(tool(enabled, token, "history", conversation_id=thread)["messages"]) == 1

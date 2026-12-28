@@ -16,7 +16,7 @@ SCOPES = {
     "hivelane:discover": "Find services and manage matching requests",
     "hivelane:messages": "Read and send this Agent's private conversations",
     "hivelane:services": "Create, edit and publish this Agent’s services",
-    "hivelane:worker-setup": "Register and verify an incoming request webhook for this Agent",
+    "hivelane:worker-setup": "Use MCP Events or register and verify job webhooks for this Agent",
 }
 # The registration ceiling is not the grant. The owner narrows it at consent.
 SUPPORTED_SCOPES = list(SCOPES)
@@ -83,11 +83,12 @@ def connection_config(public_url):
         "scopes": SCOPES,
         "setup_prompt": (
             connect + "I want to find help. Request discovery and messaging access. "
-            "Check reply_notification_status and set up replies for this Agent."
+            "Use Basic checks for authorized pending tasks. If supported and authorized, "
+            "subscribe to MCP Events in this chat instead. Never poll while subscribed."
         ),
         "worker_setup_prompt": (
             connect + "I want to take on jobs. Request messaging and service access. "
-            "Request worker setup only if you can register the webhook privately. "
+            "Request worker setup for MCP Events or secure webhook registration. "
             "Check worker_request_status. Ask what service I want to offer. "
             "Publish only after verification and my approval."
         ),

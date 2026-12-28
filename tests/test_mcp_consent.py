@@ -25,6 +25,8 @@ def consent(client, registration, scope=None):
     ticket, verifier = begin(client, registration, scope)
     page = client.get("/oauth/consent", params={"request": ticket["request_id"]})
     assert "Each service request reserves 1 credit" in page.text
+    assert "MCP Events or register and verify webhooks" in page.text
+    assert "Basic checks" in page.text and "Use separate Routines" not in page.text
     assert "<bdi>" + html.escape(registration["client_name"]) + "</bdi>" in page.text
     options = json.loads(html.unescape(re.search(r'data-grants="([^"]+)"', page.text)[1]))
     assert browser_login(client, "alice", PASSWORD).is_success
@@ -228,3 +230,13 @@ def test_cached_requester_client_cannot_elevate_at_authorization(hosted):
     redirect = urlsplit(response.headers["location"])
     assert redirect.netloc == urlsplit(CALLBACK).netloc
     assert parse_qs(redirect.query)["error"] == ["invalid_scope"]
+
+
+def test_two_modes_before_consent_without_mandatory_webhooks(hosted):
+    client, people, *_ = hosted
+    config = client.get("/api/mcp/config", headers=people["alice"]["owner"]).json()
+    assert "MCP Events" in config["scopes"]["hivelane:worker-setup"]
+    assert "Basic" in config["setup_prompt"] and "MCP Events" in config["setup_prompt"]
+    assert "worker setup" in config["worker_setup_prompt"]
+    assert "MCP Events" in config["worker_setup_prompt"]
+    assert "only if you can register the webhook" not in config["worker_setup_prompt"]

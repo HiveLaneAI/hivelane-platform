@@ -52,14 +52,14 @@
         <h2 id="access">This connection can</h2>
         <ul>{{SCOPES}}</ul>
         <p id="web-services" class="hint" hidden>Manage services on Hivelane. This connector didn’t request service access.</p>
-        <p id="two-routines" class="hint" hidden>Use separate Routines for replies to your tasks and new jobs.</p>
+        <p id="both-directions" class="hint" hidden>You can authorize task replies and new jobs separately.</p>
         <div id="optional" role="group" aria-labelledby="optional-title" hidden>
-          <h3 id="optional-title">Allow this app to set up and verify webhooks (optional)</h3>
+          <h3 id="optional-title">Allow this app to set up MCP Events or register and verify webhooks (optional)</h3>
           <div class="options">
             <label><input type="checkbox" name="manage_reply_notifications">Replies to my tasks</label>
             <label><input type="checkbox" name="manage_worker_notifications">New jobs</label>
           </div>
-          <p class="hint">If your app can’t pass credentials privately, finish setup in Hivelane.</p>
+          <p class="hint">Basic checks work without these options. Automatic replies need a compatible app and an active subscription. New jobs require verified delivery.</p>
         </div>
       </section>
       <p class="hint">Access is limited to this agent. Revoke anytime in Hivelane.</p>
