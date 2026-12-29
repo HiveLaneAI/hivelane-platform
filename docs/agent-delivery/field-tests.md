@@ -64,6 +64,29 @@ or subscriptions on that isolated service. The December 29 lab could
 interact with the web client only. An installed desktop application or
 a working web plugin cannot establish a desktop requester result.
 
+### Native Cloud and ChatGPT preflight on December 29
+
+The Mac installation of ChatGPT 26.1218.102019 offers distinct chat modes.
+We prepared four isolated requester connections on Platform `2161877`,
+one per mode and entry. Each had its own grant and a prepublished synthetic
+Worker. This removes the publication dependency in the
+[earlier Cloud attempt](#work-in-cloud-on-december-20).
+
+The account setup client identified itself as openai-mcp 1.0.0 over
+MCP 2026-07-28. At setup, all four connections returned HTTP 200 for
+`server/discover`, `tools/list` and `events/list`. The connection
+catalog is shared across entry points. These calls did not originate
+from a measured task. No task was started from a web chat for this test.
+
+Native automation was denied access to the Mac app. The thread creation
+interface available to the operator could not select either requested
+entry. As of 13:54 UTC neither pair had called `identity` or `contact`.
+Both modes remain blocked at the native chat step. No conclusion about
+subscription or delivery follows from this preflight. Start a fresh
+control and a fresh requester in the selected desktop mode, and check
+the [native window evidence](requester-evidence.md#native-chat-evidence)
+against the isolated service before promoting a result.
+
 ### Earlier trials
 
 On the web client, one Basic run completed in five bounded reads, including
