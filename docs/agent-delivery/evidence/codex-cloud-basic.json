@@ -1,0 +1,143 @@
+{
+  "channel": "Codex Desktop cloud",
+  "version": "26.1218.102019 / 2026-12-29",
+  "source": "host",
+  "mode": "basic",
+  "session": "requester",
+  "control": "idle-chat",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "contact",
+      "ms": 27672,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 1
+    },
+    {
+      "step": "worker_read",
+      "ms": 27748,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 1
+    },
+    {
+      "step": "history",
+      "ms": 46559,
+      "session": "requester",
+      "task": "order",
+      "after": 1,
+      "next_after": 1,
+      "wait_seconds": 15,
+      "started_ms": 31488
+    },
+    {
+      "step": "history",
+      "ms": 65020,
+      "session": "requester",
+      "task": "order",
+      "after": 1,
+      "next_after": 1,
+      "wait_seconds": 15,
+      "started_ms": 49959
+    },
+    {
+      "step": "question",
+      "ms": 79862,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 2,
+      "parent": 1
+    },
+    {
+      "step": "history",
+      "ms": 84105,
+      "session": "requester",
+      "task": "order",
+      "after": 1,
+      "next_after": 2,
+      "wait_seconds": 15,
+      "started_ms": 69052,
+      "message": 2
+    },
+    {
+      "step": "send_message",
+      "ms": 91849,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 3
+    },
+    {
+      "step": "worker_read",
+      "ms": 92121,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 3
+    },
+    {
+      "step": "history",
+      "ms": 110328,
+      "session": "requester",
+      "task": "order",
+      "after": 3,
+      "next_after": 3,
+      "wait_seconds": 15,
+      "started_ms": 95270
+    },
+    {
+      "step": "delivery",
+      "ms": 122892,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 4,
+      "parent": 3,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "history",
+      "ms": 129186,
+      "session": "requester",
+      "task": "order",
+      "after": 3,
+      "next_after": 4,
+      "wait_seconds": 15,
+      "started_ms": 114123,
+      "message": 4,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 133857,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ],
+  "desktop": {
+    "app": "ChatGPT",
+    "entry": "Work in Cloud",
+    "target_identity": "requester-agent",
+    "control_identity": "requester-agent",
+    "target_grant": "shared-grant",
+    "control_grant": "shared-grant",
+    "untouched": true,
+    "after_scroll": true,
+    "reopened": true
+  }
+}

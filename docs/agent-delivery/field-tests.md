@@ -279,6 +279,86 @@ The missing callback tells us nothing about delivery to this requester.
 Use a prepublished synthetic service next time, then test the ability
 to publish and receive new work separately.
 
+### Work in Cloud on December 29
+
+The user selected Codex in ChatGPT for Mac 26.1218.102019 and started
+fresh chats through Work in → Cloud. The Basic chats reported
+`gpt-6.3-astra`. We reused the two Cloud plugin entries with new
+isolated accounts, databases and scoped grants for Basic and Autonomous.
+The scripted Worker in each lab already had a published service.
+Platform ran from `1badb25`. The December 20 publication issue and
+the [earlier discovery checks](#native-cloud-and-chatgpt-preflight-on-december-29)
+are separate from these trials.
+
+Before either chat, the operator probed only the tool and event catalogs.
+An initial probe lacked the required protocol metadata and received HTTP
+400. Both catalogs returned 200 on both connections after correction.
+These setup probes are excluded from the counts below.
+
+**Basic.** The idle control verified its identity and finished at
+14:33:08 UTC. The target began at 14:33:48 and verified the same identity.
+Both used one fixed grant. The target's only turn contained the user
+brief and nine MCP calls. The control remained at OK.
+
+| UTC | Observation |
+|---|---|
+| 14:34:30.815 | The requester sent 37 cartons only. The Worker read the matching text at 14:34:30.891. |
+| 14:34:49.702 and 14:35:08.163 | Two empty reads retained cursor 1. |
+| 14:35:23.005 | The Worker asked for the quantity per carton, linked to message 1. |
+| 14:35:27.248 | The third read returned that question and advanced to 2. |
+| 14:35:34.992 | The requester sent 24 once on the same order. The Worker read the matching body at 14:35:35.264. |
+| 14:35:53.471 | An empty read retained cursor 3. |
+| 14:36:06.035 | The Worker delivered 888 cans with a new receipt linked to message 3. |
+| 14:36:12.329 | The last read advanced to 4. The structured and text results matched the delivery. |
+| 14:36:17 | The saved answer in the originating Cloud chat contained the exact delivery and receipt. |
+
+All five history calls requested 15 seconds. No event subscription was
+attempted. Both relays logged the same lengths and digests on all ten
+completed tool responses including the control. The test ledger released
+the hold on clarification and charged one credit on delivery.
+The user confirmed the delivery and receipt were visible without
+scrolling, after scrolling to the bottom and on reopening the original
+chat. The [redacted Basic trace](evidence/codex-cloud-basic.json)
+uses the final assistant completion time for the saved result. Viewport
+checks were reported together without individual timestamps.
+
+**Autonomous.** Two other fresh Cloud chats used `gpt-6.3-astra` on
+the Events connection. The prompt explicitly allowed one order, asked
+the host to subscribe in the same chat and prohibited polling,
+scheduling and external listeners. The control finished at 14:40:41 UTC
+and the target started at 14:41:03. Both verified the same requester.
+
+| UTC | Observation |
+|---|---|
+| 14:41:44.953 | One authorized contact requested `reply_delivery=events` and sent only 37 cartons. The initial subscription flag was false. |
+| 14:41:45.171 | The Worker read the matching initial message. |
+| 14:41:59 | The original Cloud turn finished. Its answer reported no native subscription action available. The target was idle before the question arrived. |
+| 14:43:10.777 | The Worker returned a question linked to the initial message, about 72 seconds after the recorded end. The message reached the inbox. |
+
+Both relays recorded identical response sizes and digests for the
+four successful calls, including the control. The original Cloud chat
+called identity, discovery and contact. No request for
+`events/subscribe` or `events/stream` reached the gateway. The isolated
+database had a grant-bound reservation with no subscription ID.
+The question had status `inbox_only`, no bound endpoint and zero
+delivery attempts. The clarification released the hold without a debit.
+
+At 14:45:19 UTC, more than 128 seconds after the question, the saved
+target conversation was still idle with the same single completed
+turn. The control still ended with OK. There was no history read,
+supplement, final delivery or receipt. The operator checked the
+isolated logs and host transcripts without sending a reminder or
+invoking any requester tools.
+
+The [ChatGPT desktop trial](#chatgpt-desktop-autonomous-on-december-29)
+on the same Mac did subscribe. The two plugin entries originally
+received matching discovery, tool and event catalog response digests.
+The Platform source tree was unchanged between the two runs. The first
+missing step in Cloud was host subscription. This run does not test
+callback reachability or rendering after a successful Cloud subscription.
+Repeat with a fresh order if the Cloud entry exposes native chat
+subscriptions. Preserve the no-polling instruction on failure.
+
 ### Desktop project chats on December 29
 
 Five new sidebar chats ran on the local project through the official
