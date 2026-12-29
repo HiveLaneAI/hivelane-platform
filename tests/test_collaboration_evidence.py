@@ -1,6 +1,7 @@
 """Synthetic requester traces exercise the checker only. They never certify hosts."""
 
 import runpy
+import shutil
 from pathlib import Path
 
 import pytest
@@ -70,12 +71,19 @@ def test_compatibility_matrix():
     checker["check_matrix"]()
 
 
+@pytest.fixture
+def matrix_copy(tmp_path):
+    matrix = checker["MATRIX"]
+    copy = shutil.copytree(matrix.parent, tmp_path / "agent-delivery") / matrix.name
+    checker["check_matrix"](copy)
+    return copy
+
+
 @pytest.mark.parametrize(
     "edit", ["missing", "duplicate", "extra", "basic", "autonomous", "comment"]
 )
-def test_translated_matrix_stays_in_sync(edit, tmp_path):
-    matrix = checker["MATRIX"]
-    localized = matrix.with_name("compatibility.zh-CN.md")
+def test_translated_matrix_stays_in_sync(edit, matrix_copy):
+    localized = matrix_copy.with_name("compatibility.zh-CN.md")
     lines = localized.read_text(encoding="utf-8").splitlines()
     index = next(i for i, line in enumerate(lines) if line.startswith("| Kiro Crew |"))
     row = lines[index].split("|")
@@ -92,17 +100,49 @@ def test_translated_matrix_stays_in_sync(edit, tmp_path):
             column = 2 if edit == "basic" else 3
             row[column] = " 通过 " if row[column].strip() != "通过" else " 待测 "
         lines[index] = "|".join(row)
-    changed = tmp_path / localized.name
-    changed.write_text("\n".join(lines), encoding="utf-8")
+    localized.write_text("\n".join(lines), encoding="utf-8")
     with pytest.raises(ValueError):
-        checker["check_matrix"](matrix, changed)
+        checker["check_matrix"](matrix_copy)
+
+
+@pytest.mark.parametrize("language", ["compatibility.md", "compatibility.zh-CN.md"])
+@pytest.mark.parametrize(
+    "target,replacement",
+    [
+        ("chatgpt-web-p0.md", "missing-observation.md"),
+        ("field-tests.md#codex", "field-tests.md#missing-heading"),
+        ("field-tests.md#grok", "field-tests.md#missing-host"),
+    ],
+)
+def test_matrix_rejects_broken_links_in_both_languages(matrix_copy, language, target, replacement):
+    path = matrix_copy.with_name(language)
+    text = path.read_text(encoding="utf-8")
+    assert target in text
+    path.write_text(text.replace(target, replacement), encoding="utf-8")
+    with pytest.raises(ValueError):
+        checker["check_matrix"](matrix_copy)
+
+
+def test_report_headings_include_localized_titles_but_not_code_examples(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text("# 核对: MCP\n~~~\n# Example\n~~~\n## 核对: MCP\n", encoding="utf-8")
+    check = checker["check_comment_links"]
+    check(report, "Host", "[One](#核对-mcp) [Two](report.md#核对-mcp-1)")
+    with pytest.raises(ValueError):
+        check(report, "Host", "[Code example](report.md#example)")
 
 
 @pytest.mark.parametrize("mode", ["basic", "autonomous"])
 def test_synthetic_roundtrip_and_control(mode):
     trace = capture(mode)
     assert verify(trace) == f"synthetic {mode} trace complete"
-    for edit in [dict(control_turns=1), dict(prompts=2), dict(control="A")]:
+    for edit in [
+        dict(control_turns=1),
+        dict(prompts=2),
+        dict(control="A"),
+        dict(control_turns=False),
+        dict(prompts=True),
+    ]:
         with pytest.raises(ValueError):
             verify(trace | edit)
     for index in range(len(trace["steps"])):
@@ -118,6 +158,8 @@ def test_synthetic_roundtrip_and_control(mode):
         ("basic", "history", dict(ms=20)),
         ("basic", "history", dict(ms=35000)),
         ("basic", "worker_read", dict(worker="stranger")),
+        ("basic", "send_message", dict(worker="stranger")),
+        ("basic", "identity", dict(task="unrelated")),
         ("basic", "send_message", dict(task="other")),
         ("basic", "delivery", dict(parent=1)),
         ("basic", "result", dict(receipt="guess")),
@@ -127,6 +169,7 @@ def test_synthetic_roundtrip_and_control(mode):
         ("autonomous", "event", dict(event_id="e1")),
         ("autonomous", "wake", dict(trigger="timer")),
         ("autonomous", "history", dict(session="B")),
+        ("autonomous", "send_message", dict(worker="stranger")),
     ],
 )
 def test_reject_incomplete_evidence(mode, step, change):
@@ -167,6 +210,49 @@ def test_bound_and_stop_basic_checks():
         row["ms"] += 600000
     with pytest.raises(ValueError):
         verify(trace)
+
+
+def test_empty_check_after_follow_up_does_not_prove_checking_before_question():
+    trace = capture("basic")
+    steps = trace["steps"]
+    empty = next(row for row in steps if row["step"] == "history")
+    steps.remove(empty)
+    delivery = next(row for row in steps if row["step"] == "delivery")
+    delivery["ms"] = 72000
+    steps[-2]["ms"] = 80100
+    steps.insert(steps.index(delivery), empty | {"ms": 65000})
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("wait", [0, None, 15.0, False, 16])
+def test_missing_start_cannot_hide_inconsistent_basic_wait(wait):
+    trace = capture("basic")
+    empty = next(row for row in trace["steps"] if row["step"] == "history")
+    empty["wait_seconds"] = wait
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("start", [10.0, None, True])
+def test_basic_read_start_must_be_integer_when_present(start):
+    trace = capture("basic")
+    empty = next(row for row in trace["steps"] if row["step"] == "history")
+    empty.update(started_ms=start, wait_seconds=15)
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+def test_basic_read_start_requires_a_matching_wait():
+    trace = capture("basic")
+    empty = next(row for row in trace["steps"] if row["step"] == "history")
+    empty["started_ms"] = 10
+    with pytest.raises(ValueError):
+        verify(trace)
+    empty["wait_seconds"] = 15
+    assert verify(trace).startswith("synthetic")
+    del empty["started_ms"]
+    assert verify(trace).startswith("synthetic")
 
 
 def activation_read(ms):
@@ -210,18 +296,12 @@ def test_bounded_reads_can_return_immediately_for_ready_messages_only():
         ("evidence/self-hosted-a.json", "evidence/missing.json"),
     ],
 )
-def test_pass_requires_matching_report_and_trace(target, replacement, tmp_path):
-    import shutil
-
-    matrix = checker["MATRIX"]
-    shutil.copytree(matrix.parent / "evidence", tmp_path / "evidence")
-    shutil.copy(matrix.parent / "field-tests.md", tmp_path)
-    text = matrix.read_text()
+def test_pass_requires_matching_report_and_trace(target, replacement, matrix_copy):
+    text = matrix_copy.read_text(encoding="utf-8")
     assert target in text
-    sample = tmp_path / "compatibility.md"
-    sample.write_text(text.replace(target, replacement))
+    matrix_copy.write_text(text.replace(target, replacement), encoding="utf-8")
     with pytest.raises(ValueError):
-        checker["check_matrix"](sample)
+        checker["check_matrix"](matrix_copy)
 
 
 def test_early_question_is_not_delayed_basic_evidence():
@@ -335,3 +415,19 @@ def test_reject_contradictory_evidence(step, change):
     next(row for row in trace["steps"] if row["step"] == step).update(change)
     with pytest.raises(ValueError):
         verify(trace)
+
+
+@pytest.mark.parametrize("mode", ["basic", "autonomous"])
+def test_receipt_cannot_leak_through_earlier_steps(mode):
+    trace = capture(mode)
+    steps = trace["steps"]
+    if mode == "autonomous":
+        index = next(i for i, row in enumerate(steps) if row["step"] == "active")
+        steps.insert(index + 1, activation_read(30))
+    for row in steps[:-2]:
+        if row["step"] == "delivery":
+            continue
+        row["receipt"] = "nonce"
+        with pytest.raises(ValueError):
+            verify(trace)
+        del row["receipt"]

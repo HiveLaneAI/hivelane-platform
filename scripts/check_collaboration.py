@@ -8,6 +8,7 @@ import json
 import re
 from collections import deque
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 MATRIX = Path(__file__).resolve().parents[1] / "docs/agent-delivery/compatibility.md"
 ZH_STATUSES = {
@@ -52,6 +53,44 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def heading_ids(path):
+    """Collect GitHub-style fragments for the reports' Markdown headings."""
+    anchors = set()
+    fence = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if fence:
+            if line.startswith(fence):
+                fence = None
+            continue
+        if line.startswith(("```", "~~~")):
+            fence = line[:3]
+            continue
+        if heading := re.match(r"^#{1,6}\s+(.+)", line):
+            title = heading[1].strip().lower()
+            slug = re.sub(r"[^\w -]", "", title).replace(" ", "-")
+            anchor = slug
+            index = 0
+            while anchor in anchors:
+                index += 1
+                anchor = f"{slug}-{index}"
+            anchors.add(anchor)
+    return anchors
+
+
+def check_comment_links(path, channel, note):
+    for target in re.findall(r"\]\(([^)]*)\)", note):
+        url = urlsplit(target)
+        if url.scheme or url.netloc:
+            continue
+        report = path.parent / unquote(url.path) if url.path else path
+        require(target and report.is_file(), f"Missing link for {channel}: {target}")
+        if url.fragment:
+            require(
+                report.suffix == ".md" and unquote(url.fragment) in heading_ids(report),
+                f"Missing heading for {channel}: {target}",
+            )
+
+
 def verify_links(directory, channel, modes, note):
     reports = re.findall(r"\]\(([-a-z0-9]+\.md)(?:#[^)]*)?\)", note)
     require(reports and all((directory / f).is_file() for f in reports), "Missing host report")
@@ -77,6 +116,7 @@ def matrix_rows(path):
         channel, basic, autonomous, note = (cell.strip() for cell in row.strip("|").split("|"))
         require(channel and channel not in entries, "Missing or duplicate channel")
         require(note, f"Missing comment for {channel}")
+        check_comment_links(path, channel, note)
         entries[channel] = basic, autonomous, note
     return entries
 
@@ -142,7 +182,8 @@ def verify(run):
     require(mode in ("basic", "autonomous"), "Choose Basic or Autonomous")
     observation_only = run.get("observation_only", False)
     require(type(observation_only) is bool, "Invalid observation flag")
-    require(run["prompts"] == 1 and run["control_turns"] == 0, "Check both transcripts")
+    for field, expected in (("prompts", 1), ("control_turns", 0)):
+        require(type(run[field]) is int and run[field] == expected, "Check both transcripts")
     require(run["control"] and run["control"] != run["session"], "Use a separate control chat")
 
     steps = run["steps"]
@@ -156,10 +197,12 @@ def verify(run):
         require(type(at) is int and at >= last, "Use monotonic elapsed milliseconds")
         last = at
         require(row["session"] == run["session"], "Session changed")
-        if step != "identity":
+        if step != "identity" or "task" in row:
             require(row["task"] == task, "Task changed")
-        if step in {"worker_read", "question", "delivery", "contact"}:
-            require(row["worker"] == worker, "Wrong Worker")
+        if "worker" in row or step in {"worker_read", "question", "delivery", "contact"}:
+            require(row.get("worker") == worker, "Wrong Worker")
+        if "receipt" in row and step not in {"delivery", "result"}:
+            require(step == "history" and "message" in row, "Unexpected receipt outside delivery")
         # The Worker may read before or after the requester goes idle.
         (reads if step == "worker_read" else flow).append(row)
 
@@ -170,7 +213,6 @@ def verify(run):
     take("identity")
     autonomous = mode == "autonomous"
     seen, messages = set(), set()
-    empty_checks = 0
     for send, reply in [("contact", "question"), ("send_message", "delivery")]:
         sent = take(send)
         if autonomous:
@@ -193,7 +235,8 @@ def verify(run):
                 check = take("history")
                 require("message" not in check, "History read before reply")
                 checks.append(check)
-                empty_checks += 1
+            if send == "contact":
+                require(checks, "Need an empty check before the first question")
 
         received = take(reply)
         if not autonomous and reply == "question":
@@ -217,10 +260,16 @@ def verify(run):
         else:
             previous = sent["ms"]
             for check in [*checks, history]:
+                # Older captures may omit both fields. Reject contradictory timing
+                # even when only the requested wait was recorded.
+                if "started_ms" in check or "wait_seconds" in check:
+                    wait = check.get("wait_seconds")
+                    require(type(wait) is int and wait == 15, "Use bounded waits")
                 if "started_ms" in check:
                     start = check["started_ms"]
-                    require(previous <= start <= check["ms"], "Overlapping checks")
-                    require(check["wait_seconds"] == 15, "Use bounded waits")
+                    require(
+                        type(start) is int and previous <= start <= check["ms"], "Invalid start"
+                    )
                     if "message" not in check or start < received["ms"]:
                         require(check["ms"] - start >= 15000, "Incomplete wait")
                 else:
@@ -232,7 +281,6 @@ def verify(run):
         else:
             require("receipt" not in history, "Unexpected receipt before delivery")
 
-    require(autonomous or empty_checks, "Need a delayed reply and more than one check")
     require(not reads and not flow, "Unexpected extra activity")
     require(len(messages) == 4 and all(messages), "Reused or missing message id")
     verdict = "observation only" if observation_only else "trace complete"
