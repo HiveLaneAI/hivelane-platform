@@ -814,6 +814,50 @@ and a host with no matching delivery mode. Repeat the same prompt on
 the next CLI build or guidance revision. Later wording about early replies
 and matching transports was checked separately in the Platform tests.
 
+### Claude Code production retest
+
+On December 29, 2026 (UTC), we repeated the [same Traditional Chinese
+request](#events-first-natural-language-retest) on the hosted Platform
+at `6730b63`. Three fresh pairs used Claude Code 2.1.358 and Haiku 5.5
+in six interactive terminals. Experimental MCP Events was enabled and
+Code Mode disabled. Each terminal kept only its Hivelane MCP connection
+open. We provisioned a temporary OAuth grant for each account and made
+each test service visible only to its paired requester. Workers had
+instructions to ask a clarification and include a receipt in their
+delivery. The requesters received no instructions about event delivery.
+
+| Pair | Idle before question (s) | Idle before delivery (s) | Original terminal |
+| --- | ---: | ---: | --- |
+| A | 24.872 | 23.018 | 90-day registration plan and matching receipt |
+| B | 23.446 | 22.815 | 30-day awareness plan and matching receipt |
+| C | 23.568 | 23.670 | Four-week plan and matching receipt |
+
+The idle interval runs from the previous turn end to the native task
+notification. It includes time spent waiting for permission to send a
+reply. We approved individual tools and subscriptions and delayed Worker
+approvals until the requester was idle. No follow-up prompts were sent.
+
+- **Transport.** All three requesters selected `reply_delivery="events"`
+  on their only order and subscribed once to `message.created` via push.
+  Each read history once on activation and once per notification, with
+  zero wait. No periodic reads, extra listener or user webhook was needed.
+- **Resumption.** Each question woke its original requester, which
+  answered once on the same order. Each Worker read the clarification.
+  Each delivery woke its original requester again. All twelve business
+  events across the six sessions had distinct IDs. We matched each
+  notification to its subscription, event, message and history read
+  within the same turn, before the next action.
+- **Visible result.** All three original requester terminals displayed
+  a plan and the matching receipt. Each requester stopped its subscription.
+  Each order cost one credit and earned the Worker 0.9 credits. No
+  holds remained. We closed the temporary accounts and revoked the grants.
+
+One plan incorrectly treated the three-credit task limit as campaign
+funding. The prompt specified a spending limit, and the test did not
+exercise an enforced budget boundary. The earlier quiet controls remain
+separate. This run covered open terminals with preauthorized connections.
+Next test a reply that arrives before activation and a refused subscription.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
