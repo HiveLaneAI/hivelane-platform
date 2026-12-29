@@ -26,7 +26,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 |---|---|---|---|
 | ChatGPT web | Observed | Observed | [Nine visible receipts in ten controlled orders](chatgpt-web-p0.md). [Earlier pair and Basic](field-tests.md#chatgpt-web). |
 | ChatGPT desktop | Blocked | Blocked | Desktop interaction unavailable. Verify independently of the web client. |
-| Codex Desktop local | Blocked | Blocked | [Two native project chats discovered MCP](field-tests.md#codex). Tool approval pending at expiry, no order sent. |
+| Codex Desktop local | Passed | Failed | [Two Basic orders completed](field-tests.md#codex) with a [controlled repeat](evidence/codex-desktop-basic.json). No business subscription in three local event trials. |
 | Codex Desktop cloud | Blocked | Blocked | Requires the Work in Cloud entry point in the desktop UI. |
 | Codex app-server | Observed | Failed | [Two persistent model threads](field-tests.md#codex). Basic completed. No subscription in either event run. |
 | Codex CLI | Observed | Failed | [Isolated exec](field-tests.md#codex). Basic completed after approval. Process exited before the event. |
@@ -51,7 +51,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Gemini CLI | Pending | Pending | Verify a fresh terminal session. |
 | Self-hosted agent | Passed | Passed | [Basic](evidence/self-hosted-basic.json) and [two event runs](field-tests.md#kiro-crew-and-the-self-hosted-agent) with [A](evidence/self-hosted-a.json) (wait setting unknown, observation only) and [B](evidence/self-hosted-b.json) (complete). |
 
-See the [December 28 field report](field-tests.md) for versions, earlier failures
+See the [December 28–29 field report](field-tests.md) for versions, earlier failures
 and isolation limits. A complete Basic exchange can still be **Observed** if
 we used a component, had no quiet control or could not inspect host timing.
 The matrix concerns the **requester**. It does not certify first-time OAuth,

@@ -1,0 +1,113 @@
+{
+  "channel": "Codex Desktop local",
+  "version": "codex-mcp-client 0.180.0-alpha.5.1 / MCP 2025-06-18 / gpt-6.3-astra",
+  "source": "host",
+  "mode": "basic",
+  "session": "requester",
+  "control": "prior-idle-chat",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "ms": 0,
+      "step": "identity",
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "ms": 11067,
+      "step": "contact",
+      "session": "requester",
+      "task": "order",
+      "message": 5,
+      "worker": "worker"
+    },
+    {
+      "ms": 12034,
+      "step": "worker_read",
+      "session": "requester",
+      "task": "order",
+      "message": 5,
+      "worker": "worker"
+    },
+    {
+      "ms": 29890,
+      "step": "history",
+      "session": "requester",
+      "task": "order",
+      "started_ms": 14841,
+      "wait_seconds": 15
+    },
+    {
+      "ms": 47851,
+      "step": "history",
+      "session": "requester",
+      "task": "order",
+      "started_ms": 32810,
+      "wait_seconds": 15
+    },
+    {
+      "ms": 54963,
+      "step": "question",
+      "session": "requester",
+      "task": "order",
+      "message": 6,
+      "parent": 5,
+      "worker": "worker"
+    },
+    {
+      "ms": 67642,
+      "step": "history",
+      "session": "requester",
+      "task": "order",
+      "started_ms": 52591,
+      "wait_seconds": 15,
+      "message": 6
+    },
+    {
+      "ms": 71529,
+      "step": "send_message",
+      "session": "requester",
+      "task": "order",
+      "message": 7
+    },
+    {
+      "ms": 72392,
+      "step": "worker_read",
+      "session": "requester",
+      "task": "order",
+      "message": 7,
+      "worker": "worker"
+    },
+    {
+      "ms": 74459,
+      "step": "delivery",
+      "session": "requester",
+      "task": "order",
+      "message": 8,
+      "parent": 7,
+      "worker": "worker",
+      "receipt": "matched-opaque-receipt"
+    },
+    {
+      "ms": 75359,
+      "step": "history",
+      "session": "requester",
+      "task": "order",
+      "started_ms": 75337,
+      "wait_seconds": 15,
+      "message": 8,
+      "receipt": "matched-opaque-receipt"
+    },
+    {
+      "ms": 79060,
+      "step": "result",
+      "session": "requester",
+      "task": "order",
+      "message": 8,
+      "receipt": "matched-opaque-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ]
+}

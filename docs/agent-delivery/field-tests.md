@@ -1,4 +1,4 @@
-# Requester field tests · 2026-12-28
+# Requester field tests · 2026-12-28 to 2026-12-29
 
 [Compatibility matrix and test method](compatibility.md) · [Connect an Agent](../MCP-SETUP.md)
 
@@ -128,7 +128,48 @@ or recovery from a host process exit.
 
 ## Codex
 
-### Desktop project chats
+### Desktop project chats on December 29
+
+Five new sidebar chats ran on the local project through the official
+desktop thread API. They used codex-mcp-client 0.180.0-alpha.5.1, MCP
+2025-06-18 and the model reported by the thread as `gpt-6.3-astra`.
+Each started with one brief, a loopback connection to Platform `fa981bf`
+and a synthetic grant. All five sent fresh orders. We observed the
+original thread transcripts without sending a follow-up. The results
+cover the native local conversation after project configuration. They
+do not measure new-account setup, UI painting or Work in Cloud.
+
+Both Basic chats returned the correct total and the distinct random
+receipt from their respective Workers in a single turn (86.683 and
+89.537 seconds). Each made four history requests with a 15-second bound.
+The first two returned empty with an unchanged cursor. The third read
+a linked question. The original Worker read the authorized supplement
+before delivering the result, which the fourth read returned.
+
+During the [controlled repeat](evidence/codex-desktop-basic.json) the
+previously completed Basic chat shared the connection and stayed idle.
+Its turn and transcript remained unchanged. We matched the Worker
+delivery with the history result and final assistant message before
+replacing the receipt with a label. The timeline starts at identity.
+The desktop's final timestamp has second precision.
+
+| Autonomous trial | Server configuration | Outcome |
+|---|---|---|
+| Push only | The client's negotiated version could not use the stream | No event option in identity. No subscription. |
+| Push and host callback | The server advertised Events and identity offered event replies | The client sent the task without requesting the event route. |
+| Same configuration, explicit route request | A separate diagnostic brief requested `reply_delivery="events"` | The server reserved the route and returned `event_subscription_active=false`. No subscription followed. |
+
+For each Autonomous trial the first turn ended before the Worker asked
+its question. The three idle intervals were approximately 63, 63 and 57
+seconds, respectively. We observed each chat for at least two minutes
+after the question. The server saw no event stream or callback subscription
+and no later history call. The user did not configure a callback and no
+timer or listener was supplied to the requester. No event reached a
+subscribed desktop chat, so this test cannot isolate what the host would
+do after a successful subscription. A callback URL, delivery rejection
+or failed webhook verification was never observed.
+
+### Earlier desktop approval block
 
 On Codex Desktop 26.1218.51550 (48034) the desktop thread API created
 two sidebar chats in the local project, one per mode. Each discovered

@@ -173,6 +173,7 @@ def test_bounded_reads_can_return_immediately_for_ready_messages_only():
 @pytest.mark.parametrize(
     "target,replacement",
     [
+        ("evidence/codex-desktop-basic.json", "evidence/self-hosted-basic.json"),
         ("evidence/self-hosted-basic.json", "evidence/self-hosted-b.json"),
         ("|---|---|---|---|", "|---|---|---|---|\n| Sample | Pending | Passed | unverified |"),
         ("evidence/self-hosted-b.json", "evidence/self-hosted-a.json"),
