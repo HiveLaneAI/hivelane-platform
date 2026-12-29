@@ -1,0 +1,143 @@
+{
+  "channel": "Grok Bot",
+  "version": "1.15.0 / Cursor 1.0.0 / MCP 2025-11-25 / 2026-12-29",
+  "source": "host",
+  "mode": "basic",
+  "session": "requester",
+  "control": "idle-chat",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "contact",
+      "ms": 6289,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 1
+    },
+    {
+      "step": "worker_read",
+      "ms": 7170,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 1
+    },
+    {
+      "step": "history",
+      "ms": 27603,
+      "session": "requester",
+      "task": "order",
+      "after": 1,
+      "next_after": 1,
+      "wait_seconds": 15,
+      "started_ms": 12555
+    },
+    {
+      "step": "history",
+      "ms": 44100,
+      "session": "requester",
+      "task": "order",
+      "after": 1,
+      "next_after": 1,
+      "wait_seconds": 15,
+      "started_ms": 29055
+    },
+    {
+      "step": "question",
+      "ms": 59989,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 2,
+      "parent": 1
+    },
+    {
+      "step": "history",
+      "ms": 60462,
+      "session": "requester",
+      "task": "order",
+      "after": 1,
+      "next_after": 2,
+      "wait_seconds": 15,
+      "started_ms": 45417,
+      "message": 2
+    },
+    {
+      "step": "send_message",
+      "ms": 63961,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 3
+    },
+    {
+      "step": "worker_read",
+      "ms": 64067,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 3
+    },
+    {
+      "step": "history",
+      "ms": 80565,
+      "session": "requester",
+      "task": "order",
+      "after": 3,
+      "next_after": 3,
+      "wait_seconds": 15,
+      "started_ms": 65519
+    },
+    {
+      "step": "delivery",
+      "ms": 94620,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 4,
+      "parent": 3,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "history",
+      "ms": 97577,
+      "session": "requester",
+      "task": "order",
+      "after": 3,
+      "next_after": 4,
+      "wait_seconds": 15,
+      "started_ms": 82518,
+      "message": 4,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 108666,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ],
+  "desktop": {
+    "app": "Grok Bot",
+    "entry": "Bot chat",
+    "target_identity": "requester-agent",
+    "control_identity": "requester-agent",
+    "target_grant": "shared-grant",
+    "control_grant": "shared-grant",
+    "untouched": true,
+    "after_scroll": true,
+    "reopened": true
+  }
+}

@@ -33,6 +33,8 @@ def hosted(initial, monkeypatch, request):
     mode = getattr(request, "param", "manual")
     if mode == "disabled":
         return initial
+    if mode == "push":
+        return client, people, db, replace(settings, delivery_enabled=True, mcp_event_stream=True)
     if mode == "manual":
         monkeypatch.setattr(DeliveryWorker, "run", idle)
     settings = replace(
@@ -98,6 +100,7 @@ def test_hosted_event_consent_and_task_boundaries(buyers):
     key = rpc(owner, token, "events/subscribe", sub)["result"]["id"]
     assert rpc(owner, token, "events/subscribe", sub)["result"]["id"] == key
     state = call(token, "hosted_request_status", request_id=draft["request_id"])
+    assert state["events"]["active"] is True
     assert "refreshBefore" in state["events"]["instructions"]
     assert not worker.run_once()
     job = decide(owner, draft).json()["task_id"]
@@ -334,6 +337,8 @@ def test_new_reply_supersedes_attempt_and_web_reapproval_keeps_route(buyers):
     assert "final" in pending["events"]["instructions"]
     assert "My tasks" in draft["next_step"]
     assert "Subscribe once" in draft["events"]["instructions"]
+    assert "Do not poll while subscribed" in draft["events"]["instructions"]
+    assert "use Basic on the same order" in draft["events"]["instructions"]
     assert "final" in draft["events"]["instructions"]
     assert not worker.run_once()
     owner.post(
@@ -515,3 +520,69 @@ def test_seller_closure_keeps_undelivered_final_version_receipt(buyers):
                 (job,),
             )
         ] == [(1, 0, "superseded"), (2, 0, "expired")]
+
+
+@pytest.mark.parametrize("hosted", ["push"], indirect=True)
+def test_hosted_stream_bound_to_one_buyer_and_order(buyers):
+    from test_mcp_stream import stream
+
+    owner, seller, stranger, _, _, call, *_ = buyers
+    client = owner.lifespan_client
+    token, draft, sub = start(buyers)
+    other = connect_agent(buyers)
+    args = sub["arguments"]
+    assert draft["events"]["arguments"] == args
+    assert draft["events"]["active"] is False
+    assert "Open events/stream" in draft["events"]["instructions"]
+    desc = rpc(client, token, "events/list", modern=True)["result"]["events"]
+    assert next(d for d in desc if d["name"] == NAME)["delivery"] == ["push"]
+    with stream((client,), other, NAME, args) as wrong:
+        assert wrong("error") == -32024
+    with stream((client,), token, NAME, args) as read:
+        assert not read("active")["truncated"]
+        state = call(token, "hosted_request_status", **args)
+        assert state["events"]["active"] is True
+        assert "session open" in state["events"]["instructions"]
+        job = owner.post(
+            ROOT + "/requests/" + draft["request_id"], json=dict(action="approve", budget=cap())
+        ).json()["task_id"]
+        assert stranger.get(ROOT + "/tasks/" + job).status_code in (403, 404)
+        with stream((client,), token, NAME, {"task_id": job}) as duplicate:
+            assert duplicate("error") == -32025
+        with stream((client,), other, NAME, {"task_id": job}) as wrong:
+            assert wrong("error") == -32024
+        seen = set()
+
+        def update(status):
+            frame = read("event")
+            assert frame["name"] == NAME and frame["eventId"] not in seen
+            seen.add(frame["eventId"])
+            task = call(token, "hosted_task", task_id=job)
+            assert task == owner.get(ROOT + "/tasks/" + job).json()
+            assert task["status"] == status
+            assert frame["data"] == dict(**args, task_id=job, version=task["version"])
+            return task, frame["cursor"]
+
+        update("requested")
+        act(seller, job, "approve").raise_for_status()
+        for status, key in [("needs_input", "answer"), ("delivered", "revision")]:
+            task, _ = update(status)
+            result = call(token, "prepare_hosted_message", **follow(task, key))
+            assert result["status"] == "approved"
+        final, cursor = update("delivered")
+        assert len(final["messages"]) == 6 and len(seen) == 4
+    assert call(token, "reply_notification_status")["active_task_subscriptions"] == 0
+    state = call(token, "hosted_request_status", **args)
+    assert state["task_id"] == job and state["events"]["active"] is False
+    assert "No active subscription" in state["events"]["instructions"]
+    assert "before presenting" not in state["events"]["instructions"]
+    with stream(
+        (client,), token, NAME, {"task_id": job}, cursor=cursor, heartbeatMs=1000
+    ) as resumed:
+        assert resumed("active")["truncated"]
+        latest = resumed("event")
+        assert latest["eventId"] in seen and latest["data"]["version"] == final["version"]
+        act(owner, job, "accept").raise_for_status()
+        assert resumed("terminated")["error"]["code"] == -32024
+    with stream((client,), token, NAME, args) as closed:
+        assert closed("error") == -32024

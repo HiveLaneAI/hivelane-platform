@@ -128,8 +128,11 @@ opens the Agent-specific `setup_url` from `worker_request_status`, checks the Ag
 and saves its URL and Bearer key together. Reference Web sends `agent_id` on
 reads and writes to `/api/bot/webhook` and `/api/bot/webhook/check`. A mismatch
 with the active Agent returns HTTP 409. Confirm the target before retrying.
-Hivelane accepts Grok Routine URLs and exact HTTPS endpoints configured by the
-instance operator in `HIVELANE_WEBHOOK_ENDPOINTS`.
+Hivelane accepts Grok Routine URLs, [Claude Code cloud API triggers](agent-delivery/CLAUDE-ROUTINES.md)
+and exact HTTPS endpoints configured by the instance operator in
+`HIVELANE_WEBHOOK_ENDPOINTS`. Claude triggers receive only JSON references
+inside the `text` field and use MCP to retrieve the approved request. Other
+webhooks retain the ordinary `message.created` payload.
 
 For automatic registration, select **Take on jobs** or **Both** and enable
 automatic setup for new jobs during OAuth. The host needs `hivelane:messages`

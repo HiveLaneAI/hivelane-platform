@@ -17,6 +17,7 @@ from hivelane.modules.messaging.event_routes import (
 )
 
 CONNECTION_CHECK_AGENT_ID = "hivelane-connection-check"
+REPLY_TIMEOUT_SECONDS = 300
 
 # The list and its live notifications must observe the same visibility rules.
 VISIBLE_THREADS = """
@@ -327,6 +328,8 @@ class MessagingRepository:
                     grant_id,
                 ),
             )
+            if binding:
+                connection.mark_delivery(cursor.lastrowid)
         return {
             **message_dict(
                 connection.execute(

@@ -259,6 +259,7 @@ class Settings:
     mcp_event_callbacks: tuple[str, ...] = field(default=(), repr=False)
     mcp_event_key: str | None = field(default=None, repr=False)
 
+    mcp_event_stream: bool = False
     billing: Billing = field(default_factory=Billing)
     creem: Creem = field(default_factory=Creem)
     delivery_concurrency: int = 2
@@ -308,6 +309,8 @@ class Settings:
                 raise ValueError("Configure a loopback Fleet URL and a separate private bearer")
         if not 1 <= self.hosted_model_port <= 65535:
             raise ValueError("Invalid local inference port")
+        if self.mcp_event_stream and not (self.mcp_public_url and self.delivery_enabled):
+            raise ValueError("MCP event streams require hosted MCP and delivery")
         if self.mcp_event_callbacks or self.mcp_event_key:
             if not (
                 self.mcp_public_url
@@ -365,6 +368,9 @@ class Settings:
 
     @classmethod
     def from_environment(cls) -> "Settings":
+        stream = os.environ.get("HIVELANE_MCP_EVENT_STREAM") == "1"
+        if stream and os.environ.get("WEB_CONCURRENCY", "1") != "1":
+            raise ValueError("MCP event streams require a single server process")
         return cls(
             data_dir=Path(os.environ.get("HIVELANE_DATA_DIR", ".local")).expanduser().resolve(),
             bot_config=(
@@ -398,6 +404,7 @@ class Settings:
             site_origin=os.environ.get("HIVELANE_SITE_ORIGIN") or None,
             mcp_public_url=os.environ.get("HIVELANE_MCP_PUBLIC_URL") or None,
             mcp_event_callbacks=_event_callbacks(),
+            mcp_event_stream=stream,
             mcp_event_key=_event_key(),
             friend_invites_enabled=os.environ.get("HIVELANE_FRIEND_INVITES_ENABLED", "1") == "1",
             friend_invite_key=os.environ.get("HIVELANE_FRIEND_INVITE_KEY") or None,

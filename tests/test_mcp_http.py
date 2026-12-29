@@ -1098,7 +1098,8 @@ def test_selected_agent_and_setup_links_match_the_grant_with_limited_access(host
         assert "question" not in identity and "choices" not in identity
         assert identity["next_step"] == chosen.structured_content["next_step"]
         assert "without asking again" in identity["next_step"]
-        assert "distinct Routines" in identity["next_step"]
+        assert "Routine" not in identity["next_step"]
+        assert "Basic" in identity["next_step"] and "inbox" in identity["next_step"]
         assert "hivelane:services" not in identity["granted_scopes"]
         reply = (await sdk.call_tool("reply_notification_status", {})).structured_content
         worker = (await sdk.call_tool("worker_request_status", {})).structured_content
@@ -1108,7 +1109,8 @@ def test_selected_agent_and_setup_links_match_the_grant_with_limited_access(host
         for status in (worker, reply):
             assert status["agent_name"] == "Recording studio" and status["agent_id"] == agent
             assert not status["can_configure"]
-            assert "Save and verify" in status["next_step"]
+            assert "Basic" in status["next_step"]
+            assert "enter the URL" not in status["next_step"]
             assert "send the test message" not in status["next_step"].lower()
         assert not worker["can_manage_services"]
         assert "services_url" in worker["service_setup"]
@@ -1324,7 +1326,7 @@ def test_requester_registers_and_verifies_own_reply_routine_over_mcp(hosted):
         status = (await call("reply_notification_status")).structured_content
         assert status["can_configure"] and not status["configured"] and status["agent_id"] == alice
         assert status["setup_url"] == f"{BASE}/app#settings/connection/{alice}"
-        assert "reuse" in status["next_step"] and "create it once" in status["next_step"]
+        assert "Basic" in status["next_step"] and "create it once" not in status["next_step"]
         assert not status["communication_ready"]
         assert (await call("register_reply_webhook")).is_error
         private_headers["X-Hivelane-Reply-URL"] = URL_A
@@ -1393,7 +1395,7 @@ def test_host_without_private_headers_sets_up_using_one_owner_save(hosted):
         identity = (await sdk.call_tool("identity", {})).structured_content
         assert identity["setup_purpose"] is None
         chosen = await sdk.call_tool("select_connection_purpose", {"purpose": "requester"})
-        assert "reply_notification_status" in chosen.structured_content["next_step"]
+        assert "history" in chosen.structured_content["next_step"]
         status = (await sdk.call_tool("reply_notification_status", {})).structured_content
         assert not status["can_configure"] and not status["communication_ready"]
         assert status["setup_url"].endswith("/" + alice["agent_id"])
@@ -1741,8 +1743,8 @@ def test_worker_mcp_registration_requires_own_grant_role_and_both_private_header
         await sdk.call_tool("select_connection_purpose", {"purpose": "both"})
         status = (await sdk.call_tool("worker_request_status", {})).structured_content
         assert status["can_configure"] and not status["can_manage_services"]
-        assert "register_worker_webhook" in status["next_step"]
-        assert "privately supply both credentials" in status["next_step"]
+        assert "register_worker_webhook" not in status["next_step"]
+        assert "Basic" in status["next_step"] and "inbox" in status["next_step"]
         assert (await register_tool(sdk)).is_error
         headers.append(("X-Hivelane-Worker-URL", URL_A))
         assert (await register_tool(sdk)).is_error

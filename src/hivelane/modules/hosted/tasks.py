@@ -22,6 +22,8 @@ ACTIONS = {
 
 
 def notify(c, *owners):
+    # Status triggers can queue an approval, a question, a delivery or a final notice.
+    c.hosted_update = True
     c.executemany(
         """INSERT INTO hosted_updates VALUES(?,1)
         ON CONFLICT(account_id) DO UPDATE SET revision=revision+1""",

@@ -1,0 +1,157 @@
+{
+  "channel": "Self-hosted agent",
+  "source": "host",
+  "version": "Isolated ACP host / Crew 0.13.1 KAS 0.66.117",
+  "mode": "autonomous",
+  "session": "requester",
+  "control": "observer",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "contact",
+      "ms": 9743,
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "active",
+      "ms": 9823,
+      "session": "requester",
+      "task": "task",
+      "name": "message.created",
+      "transport": "push"
+    },
+    {
+      "step": "worker_read",
+      "ms": 10647,
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "catch_up",
+      "ms": 16802,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 16743,
+      "wait_seconds": null
+    },
+    {
+      "step": "end_turn",
+      "ms": 25258,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "question",
+      "ms": 49520,
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "parent": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "event",
+      "ms": 49529,
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "event_id": "event-2"
+    },
+    {
+      "step": "wake",
+      "ms": 49544,
+      "session": "requester",
+      "task": "task",
+      "trigger": "event-2"
+    },
+    {
+      "step": "history",
+      "ms": 52634,
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "started_ms": 52404,
+      "wait_seconds": null
+    },
+    {
+      "step": "send_message",
+      "ms": 56248,
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 56749,
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "end_turn",
+      "ms": 58107,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "delivery",
+      "ms": 95354,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "parent": 3,
+      "worker": "worker",
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "event",
+      "ms": 95375,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "event_id": "event-4"
+    },
+    {
+      "step": "wake",
+      "ms": 95402,
+      "session": "requester",
+      "task": "task",
+      "trigger": "event-4"
+    },
+    {
+      "step": "history",
+      "ms": 103551,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "started_ms": 103468,
+      "wait_seconds": null,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 109914,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ],
+  "observation_only": true
+}

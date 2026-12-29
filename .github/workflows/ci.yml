@@ -39,6 +39,14 @@ jobs:
       - run: uv sync --frozen --group dev --extra mcp
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - name: Check host compatibility evidence and MCP collaboration modes
+        run: |
+          python scripts/check_collaboration.py
+          # Include component observations, even when no matrix row claims a pass.
+          for trace in docs/agent-delivery/evidence/*.json; do
+            python scripts/check_collaboration.py "$trace"
+          done
+          uv run --frozen --extra mcp pytest tests/test_collaboration_evidence.py tests/test_mcp_collaboration.py tests/test_mcp_first_setup.py
       - name: Verify owner isolation, audited labels, growth cohorts and cost attribution
         run: uv run --frozen --extra mcp pytest tests/test_ops_accounts.py tests/test_ops_growth.py tests/test_ops_summary.py
       - run: uv run --extra mcp pytest

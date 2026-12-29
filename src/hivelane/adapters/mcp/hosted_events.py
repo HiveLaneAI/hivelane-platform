@@ -79,6 +79,10 @@ def _order(c, params, grant, agent, *, unsubscribe=False):
 
 def _target(c, params, grant, agent, maximum):
     order, key = _order(c, params, grant, agent)
+    return target(c, order, key, grant, maximum)
+
+
+def target(c, order, key, grant, maximum):
     row = c.execute(
         "SELECT * FROM mcp_hosted_routes WHERE request_id=?", (order["request_id"],)
     ).fetchone()
@@ -121,34 +125,67 @@ def handle(extension, method, params, beta, grant, agent, maximum):
         expires, revision, sealed, previous, rotate_until, beta = extension._lease(
             params, current, key, beta
         )
-        c.execute(
-            """INSERT INTO mcp_hosted_routes
-               (request_id,subscription_id,revision,sealed_target,verified_at,expires_at,
-                previous_key,rotate_until,beta,generation) VALUES(?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(request_id) DO UPDATE SET
-               subscription_id=excluded.subscription_id,revision=excluded.revision,
-               sealed_target=excluded.sealed_target,verified_at=excluded.verified_at,
-               expires_at=excluded.expires_at,previous_key=excluded.previous_key,
-               rotate_until=excluded.rotate_until,beta=excluded.beta,generation=excluded.generation""",
-            (
-                order["request_id"],
-                key,
-                revision,
-                sealed,
-                verified_at,
-                expires,
-                previous,
-                rotate_until,
-                beta,
-                generation + 1,
-            ),
+        bind(
+            c,
+            order,
+            key,
+            revision,
+            generation,
+            current,
+            expires=expires,
+            verified_at=verified_at,
+            sealed=sealed,
+            previous=previous,
+            rotate_until=rotate_until,
+            beta=beta,
         )
-        # Catch changes preceding or racing verification. Renewal must not requeue
-        # a delivered version or reset a retry already in flight.
-        if not current and order["task_id"]:
-            c.execute(
-                """UPDATE mcp_hosted_routes SET version=?,created_at=?,next_attempt_at=0,
-                   attempts=0,lease_token=NULL WHERE request_id=?""",
-                (order["version"], order["updated_at"], order["request_id"]),
-            )
     return extension._result(params, key, expires)
+
+
+def bind(
+    c,
+    order,
+    key,
+    revision,
+    generation,
+    current,
+    *,
+    expires,
+    verified_at,
+    sealed,
+    previous=None,
+    rotate_until=None,
+    beta=True,
+):
+    """Both transports share one order destination and the coalescing version queue."""
+    c.execute(
+        """INSERT INTO mcp_hosted_routes
+           (request_id,subscription_id,revision,sealed_target,verified_at,expires_at,
+            previous_key,rotate_until,beta,generation) VALUES(?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(request_id) DO UPDATE SET
+           subscription_id=excluded.subscription_id,revision=excluded.revision,
+           sealed_target=excluded.sealed_target,verified_at=excluded.verified_at,
+           expires_at=excluded.expires_at,previous_key=excluded.previous_key,
+           rotate_until=excluded.rotate_until,beta=excluded.beta,generation=excluded.generation""",
+        (
+            order["request_id"],
+            key,
+            revision,
+            sealed,
+            verified_at,
+            expires,
+            previous,
+            rotate_until,
+            beta,
+            generation + 1,
+        ),
+    )
+    # Catch changes preceding or racing verification. Renewal must not requeue
+    # a delivered version or reset a retry already in flight.
+    if not current and order["task_id"]:
+        c.execute(
+            """UPDATE mcp_hosted_routes SET version=?,created_at=?,next_attempt_at=0,
+               attempts=0,lease_token=NULL WHERE request_id=?""",
+            (order["version"], order["updated_at"], order["request_id"]),
+        )
+        c.hosted_update = True

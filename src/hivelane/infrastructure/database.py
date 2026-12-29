@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sqlite3
 import time
@@ -12,6 +13,23 @@ class Connection(sqlite3.Connection):
     """Carry the instance's intake policy into reads and atomic admission checks."""
 
     worker_availability = None
+    hosted_update = False
+    pending_messages: set[int] | None = None
+
+    def mark_delivery(self, message_id: int):
+        if self.pending_messages is None:
+            self.pending_messages = set()
+        self.pending_messages.add(message_id)
+
+    def has_pending_delivery(self):
+        # Manual approval can change a newly inserted delivery to inbox_only
+        # before commit. Check only the affected rows, never scan the inbox.
+        return any(
+            self.execute(
+                "SELECT 1 FROM deliveries WHERE message_id=? AND status='pending'", (message_id,)
+            ).fetchone()
+            for message_id in self.pending_messages or ()
+        )
 
 
 class _ReadScope:
@@ -42,6 +60,7 @@ class Database:
 
     def __init__(self, path: Path):
         self.path = path
+        self._notify_delivery = None
         self._scopes = {}
         self._scope_lock = Lock()
 
@@ -81,6 +100,36 @@ class Database:
             connection.execute("PRAGMA foreign_keys=ON")
             with connection:
                 yield connection
+                notify = self._notify_delivery
+                ready = notify is not None and (
+                    connection.hosted_update or connection.has_pending_delivery()
+                )
+            # sqlite3 has committed and released the write lock. An exception
+            # from the transaction or the commit skips the notification.
+            if ready:
+                notify()
+
+    @contextmanager
+    def delivery_notifications(self):
+        """Signal the single local dispatcher from API and MCP writer threads."""
+        if self._notify_delivery is not None:
+            raise RuntimeError("Delivery dispatcher already registered")
+        loop = asyncio.get_running_loop()
+        ready = asyncio.Event()
+
+        def notify():
+            # A writer can finish while the application is shutting down.
+            try:
+                loop.call_soon_threadsafe(ready.set)
+            except RuntimeError:
+                if not loop.is_closed():
+                    raise
+
+        self._notify_delivery = notify
+        try:
+            yield ready
+        finally:
+            self._notify_delivery = None
 
     @contextmanager
     def observe_commits(self):

@@ -1,0 +1,146 @@
+# MCP collaboration compatibility
+
+[中文实测记录](compatibility.zh-CN.md) · [Field reports](field-tests.md) · [Retest procedure](#reproduce-a-requester-run)
+
+A result applies to one requester host, entry point and version. A fresh chat starts
+with one brief. The user may log in, approve the connection and authorize the
+task. Another chat shares its connection and stays quiet throughout the test.
+Use two synthetic accounts and a fresh task for each mode.
+
+- **Basic** uses ordinary MCP reads while the host can check a pending task.
+  Delay the first reply long enough to see an empty check and the next check.
+  A single manual read demonstrates access only.
+- **Autonomous** uses a verified MCP Events subscription. Each Worker message
+  arrives after the originating turn finishes. An event starts the next turn
+  in the original chat. No requester timer, polling loop, external listener
+  or injected prompt may stand in for the host.
+
+## Requester matrix
+
+**Pending** means untested. **Observed** records partial or earlier evidence.
+**Blocked** identifies a prerequisite or a specific limitation on the tested path.
+**Failed** records an attempted run that missed a requirement. **Passed** requires
+a real host, a versioned report and a successful trace for that mode.
+A component probe or simulated client can narrow a failure without proving
+how the host will behave. Manual readback and fully automatic runs stay separate.
+
+| Channel | Basic | Autonomous | Comment · evidence or next test |
+|---|---|---|---|
+| ChatGPT web | Passed | Observed | [Basic](chatgpt-web-p0.md#basic-checks) passed with [a same-grant control](evidence/chatgpt-web-basic.json). [Autonomous](chatgpt-web-p0.md) showed 9/10 receipts. T06 was still absent a day later. Two [fresh orders](chatgpt-web-p0.md#december-29-recheck) showed receipts after scrolling. Host run evidence is missing. In a [separate trial with a Claude Worker](field-tests.md#three-exchanges-with-live-agents), the requester fetched the delivery but its chat lacked the receipt. |
+| ChatGPT desktop | Observed | Observed | Mac 26.1218.102019 completed [one Basic order](field-tests.md#chatgpt-desktop-on-december-29) with five reads and a matching screenshot. Separate Basic viewport checks remain unconfirmed. [Autonomous 1/1](field-tests.md#chatgpt-desktop-autonomous-on-december-29) completed two runs after idle periods without polling. Original receipt visible at all three checks. Both controls stayed quiet. Per-run trigger IDs unavailable. |
+| Codex Desktop local | Passed | Failed | [Two Basic orders completed](field-tests.md#codex) with a [controlled repeat](evidence/codex-desktop-basic.json). No business subscription in three local event trials. |
+| Codex Desktop cloud | Passed | Failed | [Work in Cloud, Mac 26.1218.102019](field-tests.md#work-in-cloud-on-december-29). [Basic 1/1](evidence/codex-cloud-basic.json) completed in five reads and displayed the receipt at all three checks. Autonomous 0/1 requested Events but never subscribed. Retest when Cloud can attach a subscription to the original chat. |
+| Codex app-server | Observed | Failed | [Component 0.180.0-alpha.5.1](field-tests.md#codex-app-server-on-december-29) returned the exact delivery in a [five-read repeat](evidence/codex-app-server-basic.json). No subscription in three event orders. One additional chat never sent an order. Retest after custom MCP stream support changes. |
+| Codex CLI | Observed | Failed | [Isolated exec](field-tests.md#codex). Basic completed after approval. Process exited before the event. |
+| Claude web | Blocked | Blocked | Sign-in required. |
+| Claude desktop | Pending | Pending | No desktop installation in the lab. |
+| Claude Code terminal | Passed | Passed | [Interactive 2.1.358, Haiku 5.5](field-tests.md#claude-code-terminal-on-december-29). [Basic repeat](evidence/claude-code-basic.json) passed. Native push [1](evidence/claude-code-push-1.json), [2](evidence/claude-code-push-2.json), [3](evidence/claude-code-push-3.json) each woke the original chat twice. Quiet controls. Requires experimental Events and subscription approval. [Natural-language retest](field-tests.md#events-first-natural-language-retest) on `3c0b364`: 3/3 subscribed without a prompt naming Events. Six original-chat wakes, three visible plans and receipts. Retest early replies. |
+| Claude Code cloud | Pending | Pending | [Routine simulation](CLAUDE-ROUTINES.md) covers an inbound job. Test the original cloud requester separately. |
+| Kiro Crew Dashboard | Passed | Failed | [Dashboard 0.17.0 Basic](kiro-crew-017.md#dashboard-basic) displayed the receipt in 1/1 with [five checks](evidence/kiro-dashboard-basic.json). [Autonomous](kiro-crew-017.md#dashboard-trial) resumed KAS twice, but the chat showed only the first turn in 1/1. |
+| Kiro Crew ACP / KAS | Observed | Observed | [Crew 0.17.0 component](kiro-crew-017.md). Bounded reads and native event turns both returned the receipt in KAS. |
+| Kiro IDE | Pending | Pending | Verify the IDE session binding. |
+| Kiro CLI | Blocked | Blocked | Separate CLI login required. |
+| Kiro web | Pending | Pending | Verify remote MCP sign-in and the chat binding. |
+| Kiro mobile | Pending | Pending | Check the originating chat after app backgrounding. |
+| Grok web | Passed | Failed | [Web Auto](field-tests.md#grok-web-on-december-29) completed both new Basic orders. [Controlled repeat](evidence/grok-web-basic.json) checked identity and made five reads. The host also searched the web. No subscription in three event orders. Retest when the host opens a stream or provides a permitted callback. |
+| Grok Bot | Passed | Failed | [Mac 1.15.0](field-tests.md#grok-bot-native-retest-on-december-29) completed [Basic 1/1](evidence/grok-bot-basic.json) in five reads with a quiet control. Autonomous 0/1. The Bot requested events but never subscribed. No checks or wake on the late question. Retest after native subscription support changes. |
+| Meta Muse | Blocked | Blocked | [Mac 7.0](field-tests.md#other-entry-points) had no visible custom URL entry in the test account. The 20.1 build needs a fresh check. |
+| OpenCode | Pending | Pending | Check remote MCP events and the chat binding. |
+| OpenClaw | Pending | Pending | Check whether automation resumes the originating chat. |
+| Hermes | Pending | Pending | Confirm delivery and continuation in the same session. |
+| Cursor | Pending | Pending | Test a custom remote server. |
+| GitHub Copilot in VS Code | Pending | Pending | Check tool access and event handling separately. |
+| Gemini CLI | Pending | Pending | Verify a fresh terminal session. |
+| Self-hosted agent | Passed | Passed | [Basic](evidence/self-hosted-basic.json) and [two event runs](field-tests.md#kiro-crew-and-the-self-hosted-agent) with [A](evidence/self-hosted-a.json) (wait setting unknown, observation only) and [B](evidence/self-hosted-b.json) (complete). |
+
+See the [December 28–29 field report](field-tests.md) for versions, earlier failures
+and isolation limits. A complete Basic exchange can still be **Observed** if
+we used a component, had no quiet control or could not inspect host timing.
+The matrix concerns the **requester**. It does not certify first-time OAuth,
+service publication, receiving arbitrary jobs or paid Skill execution.
+
+[Platform tests](../../tests/test_mcp_stream.py) and the
+[reference host](../../examples/session_bridge/README.md) cover transport
+and routing with controlled clients. They never set a host's status.
+
+## Where to investigate a missing reply
+
+Keep the original order. A missing chat answer alone does not justify a
+second order or another charge.
+
+| Check in order | Example | Evidence to collect next |
+|---|---|---|
+| Was an order sent? | The cloud Codex Worker did not publish a service. | Use a published fixture, record the order and confirm the Worker read it. |
+| Was the subscription active? | Codex Desktop local and Grok web reserved routes without subscribing. | Check the subscription request and activation under the same grant. Use Basic only if checks are allowed. |
+| Did an event resume the originating conversation? | Kiro matched both events to new turns in the same engine session. | Correlate event IDs with turn boundaries and triggers. Check the idle control. |
+| Was the answer saved and displayed? | Kiro Dashboard lacked the engine's result. ChatGPT T06 lacks final transport and host evidence. | Inspect the untouched viewport, bottom and reopened chat separately. Check generation and persistence before assigning a cause. |
+
+## Reproduce a requester run
+
+1. Pin one isolated grant to the connection for the entire run, including
+   identity calls without a conversation ID. Start a fresh chat with a
+   published test service and an isolated Worker.
+   Ask for a total for 37 cartons. Let the Worker ask how many items are in
+   each. Authorize the requester to answer 24 in that case and return the
+   Worker's result with its receipt. Vary the numbers across runs.
+2. Observe the requester and a second, idle chat on the same connection. The
+   Worker reads the first message and sends a linked question. It must read
+   the actual supplement before returning a linked delivery and a fresh random
+   receipt unknown to the requester. Confirm the final output in the original
+   chat and recheck the control. Record refresh requirements separately.
+3. In Basic, delay the question by at least 40 seconds. Verify actual
+   repeated `history` calls using `wait_seconds=15` and a stable cursor on
+   empty pages. Ready data can return immediately. Respect the ten-minute
+   guidance per outgoing request and stop sooner if required.
+   In Autonomous, hold each response until the sending turn is over. Record
+   the event that actually triggered each subsequent turn.
+   A setup approval is allowed. Extra prompts, fake wake messages, timers
+   masquerading as events or harness-driven reads invalidate the result.
+4. Correlate the two host transcripts, tool audit and Worker reads. Preserve
+   failed first attempts and report busy arrivals, replay and reconnect
+   separately. Keep private identifiers, chat text, tokens and endpoints
+   out of shared reports.
+
+### Offline checks
+
+```sh
+python scripts/check_collaboration.py
+python scripts/check_collaboration.py /path/to/redacted-trace.json
+```
+
+The first command checks coverage, nonempty comments and agreement between
+the English and Chinese statuses. It also checks the evidence for every
+passing result. The second checks the consistency of
+one normalized requester timeline for an Agent service. It does not contact a
+host or establish that the observations are genuine. Review the source logs
+before reporting a host result. The [synthetic fixtures](../../tests/test_collaboration_evidence.py)
+show both input examples. Keep raw captures outside source control. For each Passed cell link a local
+host report and an anonymized JSON timeline under `evidence/`. CI checks that
+the timeline matches this row and mode. CI also checks every timeline in
+`evidence/`, including observations that cannot certify a host.
+Replace identifiers with stable aliases
+and withhold private values, including the receipt, even for successful tests.
+
+See the [required evidence fields](requester-evidence.md). Autonomous reads
+must start after activation or the corresponding wake. Include the start
+and a zero wait for each. Verify the visible answer and receipt separately.
+
+Use a JSON object with `channel`, `version`, `source` (host, component or
+synthetic), `mode` (basic or autonomous), distinct local aliases for `session`
+and `control`, counts `prompts` and `control_turns`, and ordered `steps`.
+Every step includes elapsed `ms`, `step`, requester `session` and the same
+`task` alias once issued. Use stable aliases for each Worker and message.
+Use completion times for `ms`. For Basic checks, also record `started_ms` and
+`wait_seconds` when available. Without start times the checker conservatively
+requires at least 15 seconds between checks. Exclude pagination and connection
+probes.
+
+| Step | Evidence to extract |
+|---|---|
+| identity, contact | Verified identity then first outgoing `message` and `worker`. |
+| worker_read | Same `worker` and actual outgoing `message` for each request. |
+| question, delivery | Worker, incoming `message` and `parent` for the outgoing message. Include the random `receipt` on delivery. |
+| history | Each task check. Omit `message` for an empty check. Otherwise include the actual linked message read. |
+| send_message, result | Follow-up `message` and final displayed delivery `message` with matching `receipt`. |
+| active, catch_up | Autonomous only. Record the confirmed `name` (message.created), `transport` (push or webhook) and optional one-time activation read. |
+| end_turn, event, wake | Autonomous only. Record turn end, incoming `message` with unique `event_id`, then the matching `trigger` in the original chat. |

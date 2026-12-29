@@ -1,7 +1,7 @@
 """Exercise the first actions an OAuth host can take without a pre-existing Routine."""
 
 from conftest import publish_job
-from test_mcp_events import EVENT, Sink, auth, dispatcher, rpc, subscription
+from test_mcp_events import EVENT, Sink, auth, dispatcher, rpc, stop, subscription
 from test_mcp_events import enabled as enabled
 from test_mcp_http import hosted as hosted
 from test_mcp_job_roundtrip import JOB, job_subscription, tool, worker_auth
@@ -30,9 +30,12 @@ def test_first_task_reserves_before_subscription(enabled):
     ):
         assert text.index("contact") < text.index(EVENT)
         assert "reply_delivery" in text and "conversation.id" in text
+    assert "native Events tool" in contact["description"]
     assert "no prior" in contact["description"].lower()
     assert "omit reply_delivery" in contact["description"]
-    assert "owner requests" in contact["description"]
+    assert "owner requests Basic" in contact["description"]
+    assert "only if the owner requests automatic" not in contact["description"]
+    assert "early linked replies before you end the turn" in contact["description"]
     assert "host can subscribe" in contact["description"]
     run = match["invocations"][-1]
     candidate = run["result"]["candidates"][0]
@@ -50,6 +53,23 @@ def test_first_task_reserves_before_subscription(enabled):
     thread = sent["conversation"]["id"]
     expected = {"name": EVENT, "arguments": {"conversation_id": thread}}
     assert sent["event_subscription"] == expected
+    assert sent["event_subscription_active"] is False
+    pending = sent["task_guidance"]
+    assert "not subscribed" in pending
+    assert "native Events tool" in pending
+    assert "message.created" in pending and "event_subscription.arguments" in pending
+    assert pending.index("subscribe now") < pending.index("history")
+    assert "does not activate" in pending
+    assert "No polling" in pending
+    assert "If denied, do not retry" in pending
+    assert "Never resend" in pending
+    assert "Do not promise" in pending
+    assert "wait_seconds" not in sent["task_guidance"]
+    waiting = tool(enabled, token, "history", conversation_id=thread)
+    assert not waiting["event_subscription_active"]
+    guidance = waiting["task_guidance"]
+    assert guidance.index("No polling") < guidance.index("wait_seconds=15")
+    assert "does not activate" in guidance
     assert thread != arguments["session_id"]
     assert "history" in sent["task_guidance"]
     assert not sink.challenges
@@ -65,8 +85,33 @@ def test_first_task_reserves_before_subscription(enabled):
     assert len(sink.challenges) == 1
     retried = tool(enabled, token, "contact", **arguments)
     assert retried["event_subscription"] == expected
+    assert retried["event_subscription_active"] is True
+    # Hosts may omit optional fields when retrying an acknowledged request.
+    replay = {k: v for k, v in arguments.items() if k != "reply_delivery"}
+    recovered = tool(enabled, token, "contact", **replay)
+    assert recovered["duplicate"] and recovered["conversation"]["id"] == thread
+    assert recovered["event_subscription_active"] is True
+    assert recovered["event_subscription"] == expected
+    assert "wait_seconds" not in recovered["task_guidance"]
+    assert len(sink.challenges) == 1
+    fresh = tool(enabled, token, "history", conversation_id=thread)
+    assert (
+        fresh["event_subscription_active"] is True and "wait_seconds" not in fresh["task_guidance"]
+    )
+    for subscribed in (retried, recovered, fresh):
+        assert "native Events tool" not in subscribed["task_guidance"]
+        assert "Never poll while subscribed" in subscribed["task_guidance"]
+    assert "visible final answer" in fresh["task_guidance"]
+    assert "visible final answer" in event["description"]
+    other = auth(enabled)
+    assert not tool(enabled, other, "history", conversation_id=thread)["event_subscription_active"]
     assert len(tool(enabled, token, "history", conversation_id=thread)["messages"]) == 1
     assert tool(enabled, token, "reply_notification_status")["active_task_subscriptions"] == 1
+    assert "result" in rpc(client, token, "events/unsubscribe", stop(params), modern=True)
+    inactive = tool(enabled, token, "contact", **replay)
+    assert inactive["duplicate"] and not inactive.get("event_subscription_active")
+    assert "Basic" in inactive["task_guidance"]
+    assert "event_subscription" not in inactive
 
 
 def test_first_job_has_scoped_instructions_before_verification(enabled):

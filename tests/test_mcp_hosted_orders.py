@@ -38,6 +38,8 @@ def buyers(hosted, monkeypatch):
 
         def web(name):
             browser = TestClient(client.app, base_url=BASE, headers=BROWSER)
+            # Keep the application lifespan portal available for concurrent SSE requests.
+            browser.lifespan_client = client
             browser_login(browser, name, PASSWORD).raise_for_status()
             browser.headers["X-Hivelane-Account"] = browser.get("/api/me").json()["account_id"]
             return browser
@@ -74,8 +76,19 @@ def decide(owner, draft, action="approve"):
     return owner.post(ROOT + "/requests/" + draft["request_id"], json={"action": action})
 
 
-def test_hosted_order_through_review(buyers):
+def test_hosted_order_through_review(buyers, monkeypatch):
     owner, seller, stranger, agent, brief, call, connect, db = buyers
+
+    async def catalog(sdk):
+        return {t.name: t for t in (await sdk.list_tools()).tools}
+
+    tools = asyncio.run(mcp_session(owner.lifespan_client, agent, catalog))
+    status = tools["hosted_request_status"]
+    task = tools["hosted_task"]
+    assert "wait_seconds" not in status.description
+    assert "wait_seconds" not in status.input_schema["properties"]
+    assert "wait_seconds" in task.input_schema["properties"]
+    assert "wait_seconds=15" in task.description and "10 minutes" in task.description
     draft = call(agent, "prepare_hosted_request", **brief)
     rid = draft["request_id"]
     assert draft["status"] == "pending" and draft["task_id"] is None
@@ -97,6 +110,16 @@ def test_hosted_order_through_review(buyers):
     assert decide(owner, draft).json()["task_id"] == job
     assert workspace(owner)["wallet"]["held"] == 1
     assert call(agent, "hosted_task", task_id=job) == owner.get(ROOT + "/tasks/" + job).json()
+    from hivelane.adapters.mcp import waiting
+
+    delays = []
+
+    async def pause(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(waiting, "sleep", pause)
+    assert call(agent, "hosted_task", task_id=job, wait_seconds=15)["status"] == "requested"
+    assert delays == [15]
     call(agent, "review_hosted_task", denied=True, task_id=job, client_key="feedback", stars=4)
     act(seller, job, "approve").raise_for_status()
     for i, (state, action, body) in enumerate(
@@ -106,7 +129,8 @@ def test_hosted_order_through_review(buyers):
         ]
     ):
         expected = until(owner, job, state)
-        task = call(agent, "hosted_task", task_id=job)
+        task = call(agent, "hosted_task", task_id=job, wait_seconds=15)
+        assert delays == [15]
         assert task == expected
         assert workspace(owner)["wallet"]["available"] == 100 - i
         message = dict(

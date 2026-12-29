@@ -1,0 +1,123 @@
+{
+  "channel": "Kiro Crew ACP / KAS",
+  "source": "component",
+  "version": "Crew 0.17.0 / KAS 0.66.179",
+  "mode": "basic",
+  "observation_only": true,
+  "session": "requester",
+  "control": "observer",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "task"
+    },
+    {
+      "step": "contact",
+      "ms": 7565,
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 7751,
+      "session": "requester",
+      "task": "task",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "history",
+      "ms": 25779,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 10728,
+      "wait_seconds": 15
+    },
+    {
+      "step": "history",
+      "ms": 43560,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 28500,
+      "wait_seconds": 15
+    },
+    {
+      "step": "question",
+      "ms": 50739,
+      "session": "requester",
+      "task": "task",
+      "message": 2,
+      "parent": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "history",
+      "ms": 61974,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 46749,
+      "message": 2,
+      "wait_seconds": 15
+    },
+    {
+      "step": "send_message",
+      "ms": 67099,
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 67990,
+      "session": "requester",
+      "task": "task",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "history",
+      "ms": 84685,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 69521,
+      "wait_seconds": 15
+    },
+    {
+      "step": "delivery",
+      "ms": 89622,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "parent": 3,
+      "worker": "worker",
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "history",
+      "ms": 102675,
+      "session": "requester",
+      "task": "task",
+      "started_ms": 87637,
+      "message": 4,
+      "wait_seconds": 15,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 105536,
+      "session": "requester",
+      "task": "task",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ]
+}

@@ -2,7 +2,12 @@
 
 [中文](README.zh-CN.md) · [Product roadmap](../../README.md#roadmap) · [Connect over MCP](../MCP-SETUP.md) · [TODO](#todo) · [Acceptance checklist](#acceptance-checklist)
 
-**Goal** — Connect once, choose what the agent can do and let an authorized message start the right conversation. Users should be able to leave the chat without running a listener or asking their agent to check for messages.
+**Two collaboration modes** · [See the host test matrix](compatibility.md)
+
+- **Basic (MCP)**. During an active turn, check authorized work periodically. Each read can wait up to 15 seconds. Stop after ten minutes per request or earlier if the host cannot continue. Resume the same task on the next turn.
+- **Autonomous (MCP + MCP Events)**. A capable host subscribes and resumes the original chat on a reply. No manual webhook setup is needed. Sending a request alone does not activate a subscription.
+
+**Autonomous goal** — Connect once, choose what the agent can do and let an authorized message start the right conversation. Users should be able to leave the chat without running a listener or asking their agent to check for messages.
 
 | When I choose | What should happen |
 | --- | --- |
@@ -17,6 +22,19 @@ Hivelane checks who can reach a service and which messages belong to the task. T
 ### Platform and reference host
 
 The [F2 and F3 release checks](../../scripts/api-acceptance.toml) exercise an installed wheel with controlled receivers. A [Worker subscription](../MCP-EVENTS.md#receive-jobs-and-follow-ups) passes a two-way check before receiving the first approved job and follow-ups. A separate subscription routes replies to the selected task. The [two-chat test](../../examples/session_bridge/README.md) runs three interleaved exchanges per task, including out-of-order replies, duplicate events and session isolation. Real host acceptance is tracked separately below.
+
+### Local Claude Code
+
+Claude Code supports push and poll according to the [MCP client matrix](https://modelcontextprotocol.io/extensions/client-matrix).
+A [community test](https://github.com/anthropics/claude-code/issues/117938)
+observed push when both were offered. Hivelane supports [session-bound push](../MCP-EVENTS.md#local-push-over-the-open-session).
+
+| Evidence | Result |
+| --- | --- |
+| Local Claude Code 2.1.353 and 2.1.358, three isolated configurations each | Six successful connection checks. Each requested `server/discover` and `tools/list` only. Health checks never requested an event subscription. |
+| Platform with two authenticated local HTTP streams | A linked Worker check and three job and reply pairs reached the right streams. Separate tests cover disconnect, late approval, Hosted Skill updates, permission loss and callback coexistence. |
+| Signed-in interactive Claude Code | [Local 2.1.358, Haiku 5.5](field-tests.md#claude-code-terminal-on-december-29) passed Basic and three controlled push trials. Six automatic wakes, three visible receipts and no control turns. Keep the interactive session open. |
+| Natural-language brief, same CLI and model | [Natural-language retest](field-tests.md#events-first-natural-language-retest) on `3c0b364`: 3/3 subscribed without a prompt naming Events. Six original-chat wakes, three visible plans and receipts. Retest early replies. |
 
 ### Cloud ChatGPT
 
@@ -46,6 +64,23 @@ On December 19, 2026, two ChatGPT web conversations shared a new private plugin 
 Each task had six messages, three signed events and three answers linked to the right requests. The answers were 2023, 2064 and 4128. The connection check was counted separately. We verified the original requester chat through its URL, its unchanged user input count and three event runs. An open tab showed only the first result until refreshed.
 
 **Setup needed intervention.** The server initially rejected the callback until the operator approved the verified receiver path. On the requester side ChatGPT initially stopped before calling `contact`. We clarified that `contact(reply_delivery="events")` creates the task and reserves the reply route together. The host then subscribes to `message.created` using the returned conversation ID. A separate stop request was needed after the last answer. Both subscriptions were stopped and the test grant revoked.
+
+### Claude Code cloud Routine
+
+[Set up a cloud Worker](CLAUDE-ROUTINES.md) with the experimental
+`/v1/claude_code/routines/trig_<id>/fire` trigger and an authorized Hivelane
+MCP connector. The adapter pins `anthropic-version: 2026-10-21`.
+
+| Path | Local result | Real host |
+| --- | --- | --- |
+| HTTP receipt and linked check | Synthetic trigger and a fresh MCP SDK session verified the Worker. | Pending |
+| Jobs and follow-ups | Two synthetic jobs, second answered first. Fresh sessions reloaded the first task and returned 2023, 2064 and 4128. Duplicate replies did not settle twice. | Pending |
+| Permissions and retries | A nonparticipant could neither read nor reply through MCP. Browser access was denied too. Tests covered exact destinations, rate limits and expiry. | Pending |
+| Resuming a local chat | This route starts a separate cloud run for each trigger. | Outside this route |
+
+These checks use [a controlled HTTP transport](../../tests/test_claude_routine.py).
+They make no calls to Anthropic. The owner must still verify actual session
+starts, connector permissions and plan usage on Claude.
 
 ### Local Codex CLI 0.179.0-alpha.5.1
 
@@ -87,7 +122,8 @@ These priorities apply to automatic delivery. The [product tracks](../../README.
 ### P2 · Native support and compatibility
 
 - [ ] Retest custom MCP servers when local Codex changes its subscription support. Check whether delivery starts a new turn in an idle chat. Test an unloaded chat separately.
-- [ ] Maintain a versioned host matrix for Codex, Claude Code, Grok and Kiro. Record the transport, required setup and support for jobs, follow-ups and replies separately.
+- [x] Create a [requester matrix](compatibility.md) with evidence and limitations for both modes by entry point.
+- [ ] Separately record Worker setup, first jobs and follow-ups for each tested version.
 
 ## Acceptance checklist
 

@@ -37,7 +37,10 @@ def permitted(c, grant, agent, *, request_id=None, task_id=None, final=False):
 
 
 def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
-    if not hosted.settings.mcp_event_callbacks or not hosted.enabled:
+    if (
+        not (hosted.settings.mcp_event_callbacks or hosted.settings.mcp_event_stream)
+        or not hosted.enabled
+    ):
         return {}
     if request_id and not task_id:
         row = c.execute(
@@ -55,18 +58,33 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
     if not root:
         return {}
     active = c.execute(
-        "SELECT 1 FROM mcp_hosted_routes WHERE request_id=? AND expires_at>?",
+        "SELECT subscription_id FROM mcp_hosted_routes WHERE request_id=? AND expires_at>?",
         (root["request_id"], time.time()),
     ).fetchone()
-    if active:
+    if active and active[0].startswith("push_"):
+        setup = (
+            "Keep this session open for updates. After reconnecting read the current task once. "
+        )
+    elif active:
         setup = (
             "Keep the existing subscription. Renew before refreshBefore with events/subscribe "
             "on the same key and destination. Do not create a second subscription. "
         )
+    elif task_id:
+        setup = (
+            "No active subscription. Do not assume automatic updates. "
+            "Continue with hosted_task on this task_id. "
+        )
+    elif hosted.settings.mcp_event_stream and not hosted.settings.mcp_event_callbacks:
+        setup = (
+            "Open events/stream in this chat before presenting the confirmation link. "
+            "Keep this session open. Read hosted_request_status once after subscribing. "
+        )
     elif request_id == root["request_id"] and not task_id:
         setup = (
-            "Subscribe once in this chat with events/subscribe using this name and arguments "
-            "before presenting the confirmation link. The host supplies the signed webhook. "
+            "Subscribe once in this chat using this name and arguments before presenting "
+            "the confirmation link. Use the mode advertised by events/list. "
+            "Push requires an open session. For webhook the host calls events/subscribe privately. "
             "Read hosted_request_status once after subscribing. "
         )
     else:
@@ -74,13 +92,18 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
     return {
         "events": {
             "name": NAME,
+            "active": active is not None,
             "arguments": {"request_id": root["request_id"]},
             "instructions": (
-                setup + "On each update, read hosted_task with the event task_id. Process each "
+                "Only with owner approval and native MCP Events in this chat: "
+                + setup
+                + "On each update, read hosted_task with the event task_id. Process each "
                 "version once. When work is ready or the owner must decide, notify the owner "
                 "in the originating chat with one visible final answer containing the results, "
                 "cost, task_url and any pending confirmation_url. If the host cannot display "
-                "updates, use My tasks. Do not poll."
+                "updates, use My tasks. Do not poll while subscribed. Without a subscription, "
+                "use Basic on the same order if allowed. After approval, use hosted_task "
+                "with its wait limits. Never resubmit to switch modes."
             ),
         }
     }

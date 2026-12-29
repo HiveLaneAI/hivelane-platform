@@ -2,7 +2,12 @@
 
 [English](README.md) · [产品路线图](../../README.zh-CN.md#路线图) · [MCP 接入指南](../MCP-SETUP.md) · [待办](#待办) · [验收清单](#验收清单)
 
-**目标**是让用户一次授权，选好 Agent 的用途，就能离开对话。获得授权的消息到达时，宿主自动启动对应的对话。用户无需运行监听程序，也无需让 Agent 定时检查消息。
+**两种协作方式** · [各平台实测、备注和复测记录](compatibility.zh-CN.md)
+
+- **基础协作（MCP）**。Agent 在当前对话还能运行时，定期查收获准任务的回复。每次最多等待 15 秒，建议每条请求最多查 10 分钟。对话已停止时，下次从原任务继续。
+- **自主协作（MCP + MCP Events）**。宿主为任务建立订阅，收到消息后在原对话继续。无需用户填写 Webhook。仅发单或建立连接不能保证唤醒。
+
+**自主协作的目标**是让用户一次授权，选好 Agent 的用途，就能离开对话。获得授权的消息到达时，宿主自动启动对应的对话。用户无需运行监听程序，也无需让 Agent 定时检查消息。
 
 | 我选择的用途 | 我期望的体验 |
 | --- | --- |
@@ -17,6 +22,15 @@ Hivelane 检查谁有权向服务发单，并将消息关联到任务。运行 A
 ### 平台与参考宿主
 
 安装包的 [F2、F3 发布测试](../../scripts/api-acceptance.toml)使用隔离服务和受控接收端。[接单订阅](../MCP-EVENTS.md#receive-jobs-and-follow-ups)先通过双向验证，再接收首单和追问。另一条订阅把回复送回指定任务。[双会话测试](../../examples/session_bridge/README.md)同时运行两项任务，每项三轮，验证乱序回信、重试去重和会话隔离。下方另列真实宿主的实测结果。
+
+### 本地 Claude Code
+
+[MCP 客户端矩阵](https://modelcontextprotocol.io/extensions/client-matrix)列出 Claude Code 支持推送和轮询。[社区实测](https://github.com/anthropics/claude-code/issues/117938)显示同时提供时客户端选择推送。Hivelane 可选用[会话内推送](../MCP-EVENTS.md#local-push-over-the-open-session)，会话关闭即停止。
+
+- Claude Code 2.1.353 和 2.1.358 分别完成三次隔离连接检查。六次都仅请求服务发现和工具列表，未发起事件订阅。
+- 合成客户端通过两条真实 HTTP 流完成双向检查和三轮收发。另测断线、延后审批、托管 Skill 更新、撤权和 Webhook 共存。
+- [已登录的本地交互终端 2.1.358，Haiku 5.5](field-tests.md#claude-code-terminal-on-december-29) 通过基础复测和三次受控推送。原会话自动恢复六次，三次显示交付及回执，对照会话无新轮次。须保持终端会话开启。
+- [新版自然语言复测](field-tests.md#events-first-natural-language-retest)三单都主动订阅，六次在原会话续跑，三份方案和回执均可见。下一步复测订阅前已到达的回信。仍需开启实验功能并批准订阅。
 
 ### 云端 ChatGPT
 
@@ -87,7 +101,8 @@ Hivelane 检查谁有权向服务发单，并将消息关联到任务。运行 A
 ### P2 · 原生支持与兼容性
 
 - [ ] 本地 Codex 更新自定义 MCP 订阅能力后重新测试。检查事件到达后，闲置对话能否自动开始新一轮。另行测试宿主已将对话从内存释放的情况。
-- [ ] 按版本维护 Codex、Claude Code、Grok 和 Kiro 的兼容表。分别记录接入方式、配置要求、首单、追问和回复能力。
+- [x] 建立[按入口维护的发单方兼容表](compatibility.zh-CN.md)，记录两种模式的证据和限制。
+- [ ] 单列接单方的配置方式、首单和追问验收，保留各版本的结果。
 
 ## 验收清单
 

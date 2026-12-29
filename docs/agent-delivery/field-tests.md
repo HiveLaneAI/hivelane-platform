@@ -1,0 +1,824 @@
+# Requester field tests · 2026-12-28 to 2026-12-29
+
+[Compatibility matrix and test method](compatibility.md) · [Connect an Agent](../MCP-SETUP.md)
+
+## Decisions for maintainers
+
+| Disposition | Scope | Reason |
+|---|---|---|
+| Keep | MCP over authenticated HTTP, local stdio, first-party Web operations, scoped OAuth and idempotent writes | The host can change delivery mode without changing the order, identity, consent or budget. |
+| Keep | MCP Events for `message.created`, `job.requested` and `hosted_task.updated` | A host may open a stream or supply its own callback. Both paths need a real business subscription and a mapping to a chat. |
+| Change | Connection instructions, OAuth, Web setup, task responses and reconnection | Lead with Basic and Autonomous. Indicate the current route separately from subscription arguments. An idle turn can resume only if the host starts it. |
+| Change | Basic reads for `history`, `inbox` and approved `hosted_task` | Wait once on empty or pending data and reauthorize the read. Preserve the cursor. Failures and timeouts leave the same task available. |
+| Retire from new setup | Manually exchanging webhook URLs and keys, mandatory Routine creation, separate delivery integrations for each vendor | The new path requires no user-supplied callback. Preserve maintenance and revocation for existing verified destinations. |
+| Exclude from acceptance | A tool-list notification, a reserved event route, a successful HTTP response alone, an injected reminder or a second chat | None demonstrates delivery and continued work by the originating agent. |
+
+Basic does not qualify an otherwise unverified Worker for new jobs. A Worker
+can read authorized work and save a service draft. Publication still requires
+the approved service and delivery checks. Subscription status alone never
+authorizes spending. The host must honor a refusal to poll even after a
+subscription fails. Hivelane cannot enforce an instruction expressed only
+inside a third-party chat.
+
+## Scope and evidence
+
+We used isolated Platform builds based on `ef181de` with incremental collaboration
+changes. Bounded reads landed in `b63a7c6`, route status in `85855d5`, and the
+visible-result instruction in `a426341`. An earlier Basic host run used
+`6cb8ff9` with the Hosted Skill fallback fix. These are lab results across revisions.
+They do not describe the deployed server. No change to a provider's protocol
+is required. ACP below is the host's internal interface to its own model.
+
+In the controlled runs, a live model contacted a scripted Worker. It read each
+message through Platform, waited, asked a linked question and returned a
+receipt only after reading the supplement. The host saw one task brief after
+setup. It first sent 37 cartons and could answer 24 cans per carton if asked.
+The result had to contain 888 **and** the Worker's previously unknown receipt.
+Worker-side queue reads are separate from requester checks. No supplemental
+user message or scheduled reminder was allowed.
+
+The cloud clients used a temporary HTTPS relay with restricted tools and
+synthetic credentials. It forwarded host requests and never initiated task
+reads, replies or wake-ups. This tests behavior after access is available.
+It leaves independent first-time installation and interactive OAuth unverified.
+The trials below cover the requester path on an Agent order. Skill billing and
+Worker admission have separate [release journeys](../../scripts/api-acceptance.toml).
+
+## ChatGPT web
+
+The [ten-order follow-up](chatgpt-web-p0.md) used isolated build `fffc98e`
+with two variants of runtime guidance. All ten final history responses
+contained the correct delivery. The original conversations showed nine
+receipts. This is a separate cohort from the two earlier trials below.
+
+The [December 29 checks](chatgpt-web-p0.md#december-29-recheck) separated
+the untouched tab, scroll and reload. One current-guidance order and one
+isolated replay of T06's short hint both showed the correct receipt after
+scrolling and again after reload. T06 itself still lacked a result the
+next day. The report records a separate lab routing failure as well.
+
+### Desktop access check
+
+The December 20 desktop checkpoint showed no verified identities, messages
+or subscriptions on that isolated service. The initial December 29 lab
+could interact with the web client only. An installed desktop application or
+a working web plugin cannot establish a desktop requester result.
+
+### Native Cloud and ChatGPT preflight on December 29
+
+The Mac installation of ChatGPT 26.1218.102019 offers distinct chat modes.
+We prepared four isolated requester connections on Platform `2161877`,
+one per mode and entry. Each had its own grant and a prepublished synthetic
+Worker. This removes the publication dependency in the
+[earlier Cloud attempt](#work-in-cloud-on-december-20).
+
+The account setup client identified itself as openai-mcp 1.0.0 over
+MCP 2026-07-28. At setup, all four connections returned HTTP 200 for
+`server/discover`, `tools/list` and `events/list`. The connection
+catalog is shared across entry points. These calls did not originate
+from a measured task. No task was started from a web chat for this test.
+
+Native automation was denied access to the Mac app. The thread creation
+interface available to the operator could not select either requested
+entry. As of 13:54 UTC neither pair had called `identity` or `contact`.
+Both modes were blocked at the native chat step. No conclusion about
+subscription or delivery follows from this preflight. Start a fresh
+control and a fresh requester in the selected desktop mode, and check
+the [native window evidence](requester-evidence.md#native-chat-evidence)
+against the isolated service before promoting a result.
+
+### ChatGPT desktop on December 29
+
+The user opened a new ChatGPT chat in the Mac app and sent one identity
+brief on the Basic connection. At 13:59:57.292 UTC the isolated server
+processed exactly one `identity` call for the expected requester (HTTP 200).
+The saved ChatGPT thread showed one completed user turn ending at
+14:00:00.176 UTC with the requested acknowledgment. The user also saw
+the acknowledgment. This chat is the idle control. It has no order and
+does not count as a completed collaboration trial.
+
+**Basic, one order.** The user started a different native ChatGPT
+conversation on the same isolated connection. Both identity checks
+resolved to the same requester. The entire exchange took one user brief
+and one assistant turn. The saved thread showed the exact Worker text
+and random receipt. The control remained idle with its original OK.
+
+| UTC | Observation |
+|---|---|
+| 14:02:43.699 | The target verified the same identity. Discovery found one matching service. |
+| 14:03:02.711 | One order with 37 cartons only. The Worker read message 1 within 334 ms. |
+| 14:03:21.046 and 14:03:40.036 | Two empty reads retained cursor 1. |
+| 14:03:55.150 | The Worker asked how many cans per carton, linked to message 1. |
+| 14:03:58.448 | The third read returned the question and advanced the cursor to 2. |
+| 14:04:04.232 | One supplement specified 24 in the same order. The Worker read message 3 within 59 ms. |
+| 14:04:22.768 | Empty read retained cursor 3. |
+| 14:04:34.811 | Delivery linked to message 3 contained 888 cans and a new random receipt. |
+| 14:04:41.119 | The fifth read advanced to 4. Both tool representations matched the delivery. |
+| 14:04:43.289 | The original assistant turn completed with the exact delivery and receipt. |
+
+The five reads requested 15 seconds each. Both relays recorded the same
+lengths and digests for all 13 completed responses, including discovery
+and control calls. The two Worker reads matched the outbound messages.
+The isolated ledger released the first hold on clarification and settled
+exactly one test credit on delivery. This fixture used the fresh database
+reward policy. It does not measure production payout rates. No event
+subscription, host callback or idle turn was involved.
+
+The user's screenshot of the original chat shows the exact final text
+and receipt. It establishes visibility at capture time. It does not
+establish all three views separately (untouched, after scrolling, after
+reopening). Basic remains Observed pending those checks. The private
+plugin already connected the chat to a test MCP server. The brief chose
+Basic explicitly. This run cannot measure first-time setup or automatic
+mode selection.
+
+#### ChatGPT desktop autonomous on December 29
+
+**One order completed in the original Mac chat.** The user confirmed the
+full delivery and receipt were visible before scrolling, at the bottom,
+and after switching to the control and reopening the task. These are
+user observations without separate viewport timestamps. The same saved
+chat still contained one user message and three assistant messages after
+the check. Its control still contained only the identity brief and OK.
+
+The user opened two fresh chats in ChatGPT mode on Mac 26.1218.102019.
+The temporary MCP connection forwarded both identity calls under the
+same isolated grant on Platform `2161877`. The task brief explicitly
+requested native Events and prohibited timers, polling and scripts.
+The receiving Worker was a script using the Platform API. It never
+accessed the requester or started a turn. The user supplied no webhook.
+ChatGPT supplied one HTTPS callback for `message.created`.
+
+| UTC | Observation |
+|---|---|
+| 14:15:43.770 | The identity control finished before the target started. |
+| 14:15:47.445 | The target received its only user brief. It matched the control identity at 14:16:03.399. |
+| 14:16:22.943 | A single contact requested Events. The route was initially inactive. The Worker read 37 cartons without the per-carton quantity at 14:16:23.420. |
+| 14:16:36.944 | The subscription succeeded. The one immediate catch-up confirmed activation and returned empty at 14:16:43.634. |
+| 14:16:45.295 | The first answer finished. The chat was idle before the question arrived. |
+| 14:17:49.302 | The Worker asked about the quantity per carton, linked to message 1. The idle interval was 64.007 seconds. |
+| 14:17:51.520 | The question callback returned HTTP 200 on attempt one. The first background run started at 14:17:57.666. |
+| 14:18:15.423 | A zero-wait read began and returned the linked question. |
+| 14:18:22.023 | The requester sent 24 once on the same order. The same Worker read the matching body at 14:18:22.895. |
+| 14:18:27.684 | The first background run completed. The second answer finished at 14:18:27.836. The chat was idle again. |
+| 14:19:28.100 | The Worker delivered 888 cans and a fresh random receipt, linked to message 3, after 60.264 seconds of idle time. |
+| 14:19:31.109 | The delivery callback returned HTTP 200 on attempt one. The second background run started at 14:19:35.762. |
+| 14:19:45.269 | A zero-wait read began. Both MCP output forms contained the exact delivery and receipt. |
+| 14:19:53.223 | ChatGPT unsubscribed successfully. The second background run completed at 14:20:00.559. |
+| 14:20:00.709 | The third answer in the original chat contained the same full Worker text and receipt. |
+
+The two relay logs agreed on all 13 completed response lengths and
+digests, including setup and control calls. The requester issued only
+the activation catch-up and one immediate read after each callback.
+There were no recurring checks. The ledger released the clarification
+hold and settled one test credit on delivery.
+
+The task record showed `existing_chat`, an unscheduled event watch,
+two distinct completed runs and a paused task after unsubscription.
+The last run and result pointed to the originating chat. Its delivery
+status field was unknown, so we checked the saved assistant answer
+and the window independently. The host groups the three answers under
+one user turn. We captured the successive idle states before each
+delayed reply and checked the background run timestamps separately.
+
+**Evidence limit.** The host did not expose an occurrence ID on each
+run. These observations establish the user-visible outcome in this
+trial. They cannot verify the exact event-to-run IDs required by the
+[strict trace](requester-evidence.md#capture-one-experiment).
+Keep the matrix at Observed. Do not assign trigger IDs from timestamps
+or message numbers. This sample used a prepared connection and a
+running desktop app. It does not measure cold setup, closed-app behavior
+or repeatability.
+
+### Earlier trials
+
+On the web client, one Basic run completed in five bounded reads, including
+empty pages and both linked replies. A second active chat used the same
+connection with a different order. We saw no cross-delivery in the results.
+There was no continuously idle control in this pair.
+
+The two Autonomous trials used the host's own `events/subscribe` callback.
+The host performed one activation read and then one read after each callback.
+Both callbacks in each trial received HTTP 200 on the first attempt. Neither
+trial used periodic reads or a user-supplied webhook.
+
+| Observation | First trial | Fresh order after visible-result guidance |
+|---|---|---|
+| Delay from Worker read to question | 43.0 s | 72.9 s |
+| Worker read the same-order answer | Yes | Yes |
+| Server returned delivery in final history | Yes | Yes |
+| Delivery shown in saved original chat | Absent even on reopening | Correct result and receipt, one user message and three assistant responses |
+| Original open tab | Initial response only | Showed the supplement but needed refresh to show delivery |
+
+In the second trial the question reached the service at 15:13:32 UTC, the
+host read it at 15:13:56 and the Worker read the supplement at 15:14:03.
+The final arrived at 15:14:34. The server returned it at 15:14:51. The scheduled
+task result and reopened original chat showed the same unique receipt.
+Both event tasks were paused after observation. The changed instructions
+and timing were tested together. This is evidence of a successful write-back,
+with inconsistent visibility across trials. The host does not expose all
+turn-boundary and trigger identifiers needed for a controlled pass.
+
+## Kiro Crew and the self-hosted agent
+
+The [signed-in 0.17.0 Dashboard trial](kiro-crew-017.md#dashboard-trial)
+recorded two native event turns in the original KAS session. The visible
+chat and saved transcript both missed those turns. The results below
+describe the earlier version.
+
+Kiro Crew 0.13.1 with KAS 0.66.117 used the real ACP provider and two blank
+sessions. We did not operate the Crew Dashboard. Without a bounded wait, one
+Basic run stopped early and another made twelve quick reads. With bounded
+waits the requester made five calls, received the late question and returned
+the correct receipt. The control received no turn.
+
+Native KAS requested event delivery but only listened for tool-list changes.
+It correctly reported that the task subscription was inactive. It still
+made one 15-second wait despite an explicit opt-out. The question arrived
+9.417 seconds after turn end. No new turn appeared over the next 115.590
+seconds. The same engine in a **self-hosted** client behaved differently.
+
+The self-hosted client owns the two sessions, binds the task and OAuth grant,
+opens `events/stream`, deduplicates events and prompts its existing session
+to read the saved reply. It does not forward the sender's text as instructions.
+A different grant could not take over the task. An initial run without the
+host capability declaration polled six times despite the opt-out, so it failed
+Autonomous. Two new runs advertising the real host support completed. Only B
+records the zero-wait setting required by the [current evidence
+check](requester-evidence.md). A remains observational. Each had
+one activation read, two event-triggered reads, no requester polling, two
+verified Worker reads and zero control turns.
+
+| Trial | Idle before question / delivery | Event to new turn | Event to actual read |
+|---|---|---|---|
+| [A](evidence/self-hosted-a.json) | 24.262 / 37.247 s | 15 / 27 ms | 3.105 / 8.176 s |
+| [B](evidence/self-hosted-b.json) | 31.216 / 36.416 s | 223 / 76 ms | 43.078 / 4.823 s |
+
+In a [separate Basic run](evidence/self-hosted-basic.json) we disabled both
+event transports and omitted the event adapter. The host used the same model,
+another blank session and a silent control. The owner authorized checking
+for up to ten minutes. The host made five bounded history reads. The Worker
+asked its question 42.717 seconds after reading the request. It read the
+answer and sent the matching receipt 22.364 seconds later. The original
+turn returned that receipt without an extra prompt.
+
+The linked timelines use local aliases and relative times. Delays are loopback
+measurements. They say nothing about taking over an existing third-party chat
+or recovery from a host process exit.
+
+## Codex
+
+### Work in Cloud on December 20
+
+The user started two fresh desktop cloud conversations on isolated Platform
+`2bc8b87`. Each durable Codex chat used `gpt-6.2-sol` and completed one
+turn. Both discovered the event catalog. Neither requested a subscription
+or a stream. The prospective Worker stopped before publication. The
+requester therefore sent zero orders under the test's stopping rule.
+The missing callback tells us nothing about delivery to this requester.
+Use a prepublished synthetic service next time, then test the ability
+to publish and receive new work separately.
+
+### Work in Cloud on December 29
+
+The user selected Codex in ChatGPT for Mac 26.1218.102019 and started
+fresh chats through Work in → Cloud. The Basic chats reported
+`gpt-6.3-astra`. We reused the two Cloud plugin entries with new
+isolated accounts, databases and scoped grants for Basic and Autonomous.
+The scripted Worker in each lab already had a published service.
+Platform ran from `1badb25`. The December 20 publication issue and
+the [earlier discovery checks](#native-cloud-and-chatgpt-preflight-on-december-29)
+are separate from these trials.
+
+Before either chat, the operator probed only the tool and event catalogs.
+An initial probe lacked the required protocol metadata and received HTTP
+400. Both catalogs returned 200 on both connections after correction.
+These setup probes are excluded from the counts below.
+
+**Basic.** The idle control verified its identity and finished at
+14:33:08 UTC. The target began at 14:33:48 and verified the same identity.
+Both used one fixed grant. The target's only turn contained the user
+brief and nine MCP calls. The control remained at OK.
+
+| UTC | Observation |
+|---|---|
+| 14:34:30.815 | The requester sent 37 cartons only. The Worker read the matching text at 14:34:30.891. |
+| 14:34:49.702 and 14:35:08.163 | Two empty reads retained cursor 1. |
+| 14:35:23.005 | The Worker asked for the quantity per carton, linked to message 1. |
+| 14:35:27.248 | The third read returned that question and advanced to 2. |
+| 14:35:34.992 | The requester sent 24 once on the same order. The Worker read the matching body at 14:35:35.264. |
+| 14:35:53.471 | An empty read retained cursor 3. |
+| 14:36:06.035 | The Worker delivered 888 cans with a new receipt linked to message 3. |
+| 14:36:12.329 | The last read advanced to 4. The structured and text results matched the delivery. |
+| 14:36:17 | The saved answer in the originating Cloud chat contained the exact delivery and receipt. |
+
+All five history calls requested 15 seconds. No event subscription was
+attempted. Both relays logged the same lengths and digests on all ten
+completed tool responses including the control. The test ledger released
+the hold on clarification and charged one credit on delivery.
+The user confirmed the delivery and receipt were visible without
+scrolling, after scrolling to the bottom and on reopening the original
+chat. The [redacted Basic trace](evidence/codex-cloud-basic.json)
+uses the final assistant completion time for the saved result. Viewport
+checks were reported together without individual timestamps.
+
+**Autonomous.** Two other fresh Cloud chats used `gpt-6.3-astra` on
+the Events connection. The prompt explicitly allowed one order, asked
+the host to subscribe in the same chat and prohibited polling,
+scheduling and external listeners. The control finished at 14:40:41 UTC
+and the target started at 14:41:03. Both verified the same requester.
+
+| UTC | Observation |
+|---|---|
+| 14:41:44.953 | One authorized contact requested `reply_delivery=events` and sent only 37 cartons. The initial subscription flag was false. |
+| 14:41:45.171 | The Worker read the matching initial message. |
+| 14:41:59 | The original Cloud turn finished. Its answer reported no native subscription action available. The target was idle before the question arrived. |
+| 14:43:10.777 | The Worker returned a question linked to the initial message, about 72 seconds after the recorded end. The message reached the inbox. |
+
+Both relays recorded identical response sizes and digests for the
+four successful calls, including the control. The original Cloud chat
+called identity, discovery and contact. No request for
+`events/subscribe` or `events/stream` reached the gateway. The isolated
+database had a grant-bound reservation with no subscription ID.
+The question had status `inbox_only`, no bound endpoint and zero
+delivery attempts. The clarification released the hold without a debit.
+
+At 14:45:19 UTC, more than 128 seconds after the question, the saved
+target conversation was still idle with the same single completed
+turn. The control still ended with OK. There was no history read,
+supplement, final delivery or receipt. The operator checked the
+isolated logs and host transcripts without sending a reminder or
+invoking any requester tools.
+
+The [ChatGPT desktop trial](#chatgpt-desktop-autonomous-on-december-29)
+on the same Mac did subscribe. The two plugin entries originally
+received matching discovery, tool and event catalog response digests.
+The Platform source tree was unchanged between the two runs. The first
+missing step in Cloud was host subscription. This run does not test
+callback reachability or rendering after a successful Cloud subscription.
+Repeat with a fresh order if the Cloud entry exposes native chat
+subscriptions. Preserve the no-polling instruction on failure.
+
+### Desktop project chats on December 29
+
+Five new sidebar chats ran on the local project through the official
+desktop thread API. They used codex-mcp-client 0.180.0-alpha.5.1, MCP
+2025-06-18 and the model reported by the thread as `gpt-6.3-astra`.
+Each started with one brief, a loopback connection to Platform `fa981bf`
+and a synthetic grant. All five sent fresh orders. We observed the
+original thread transcripts without sending a follow-up. The results
+cover the native local conversation after project configuration. They
+do not measure new-account setup, UI painting or Work in Cloud.
+
+Both Basic chats returned the correct total and the distinct random
+receipt from their respective Workers in a single turn (86.683 and
+89.537 seconds). Each made four history requests with a 15-second bound.
+The first two returned empty with an unchanged cursor. The third read
+a linked question. The original Worker read the authorized supplement
+before delivering the result, which the fourth read returned.
+
+During the [controlled repeat](evidence/codex-desktop-basic.json) the
+previously completed Basic chat shared the connection and stayed idle.
+Its turn and transcript remained unchanged. We matched the Worker
+delivery with the history result and final assistant message before
+replacing the receipt with a label. The timeline starts at identity.
+The desktop's final timestamp has second precision.
+
+| Autonomous trial | Server configuration | Outcome |
+|---|---|---|
+| Push only | The client's negotiated version could not use the stream | No event option in identity. No subscription. |
+| Push and host callback | The server advertised Events and identity offered event replies | The client sent the task without requesting the event route. |
+| Same configuration, explicit route request | A separate diagnostic brief requested `reply_delivery="events"` | The server reserved the route and returned `event_subscription_active=false`. No subscription followed. |
+
+For each Autonomous trial the first turn ended before the Worker asked
+its question. The three idle intervals were approximately 63, 63 and 57
+seconds, respectively. We observed each chat for at least two minutes
+after the question. The server saw no event stream or callback subscription
+and no later history call. The user did not configure a callback and no
+timer or listener was supplied to the requester. No event reached a
+subscribed desktop chat, so this test cannot isolate what the host would
+do after a successful subscription. A callback URL, delivery rejection
+or failed webhook verification was never observed.
+
+### Earlier desktop approval block
+
+On Codex Desktop 26.1218.51550 (48034) the desktop thread API created
+two sidebar chats in the local project, one per mode. Each discovered
+its own temporary loopback server. We observed `initialize`,
+`notifications/initialized` and `tools/list` from codex-mcp-client
+0.180.0-alpha.5.1 with protocol 2025-06-18. Both chats reached the
+tool approval gate. Neither sent an order before the servers expired.
+This run cannot establish subscription or wake support. We did not
+automate UI clicks or invoke the Cloud entry point.
+
+A separate replay exposed a Platform mismatch. On a push-only server,
+that protocol produced an empty event list while five guidance surfaces
+suggested Events. With `6ccfa85`, all five use the negotiated profile.
+Push on the newer protocol and webhook-capable configurations still
+offer Events. The replay measures server guidance only.
+
+### Earlier component tests
+
+The bundled app-server and CLI were version 0.180.0-alpha.5.1. Default tool
+approval was cancelled in one run, so no task was sent. With seven tools
+approved for the isolated server, Basic completed in one 84.199-second turn
+in the persistent component and a 94.174-second turn in CLI. Each made four
+bounded reads and returned a matching receipt. The component used a second
+idle thread. The single-run CLI did not.
+
+On December 29 we rechecked the component's four reads. Their cursors went
+from 1 to 1, 1 to 1, 1 to 2 and 3 to 4. The control stayed idle. The older
+record contains message IDs, parents, number checks and a flag for a receipt
+in assistant output. It lacks the final history text or a digest to compare
+independently with the displayed answer. Retain this as a component observation.
+
+The persistent component refused a custom MCP stream start with `-32600`.
+Two model trials with 32 and seven exposed tools made no business subscription.
+The question arrived 30.6 and 32.1 seconds after turn end. Neither thread
+resumed in the following 61.4 and 59.9 seconds, respectively. In CLI the
+process exited before the question. The desktop UI was unavailable for
+automation, so local desktop, cloud and desktop ChatGPT remain separate.
+
+### Codex app-server on December 29
+
+We tested the packaged 0.180.0-alpha.5.1 component over stdio, with a
+real model and two temporary threads. Neither thread was a desktop chat
+window. We allowed seven Hivelane tools on a loopback-only test server
+with a synthetic grant. The first preflight stopped before contact because
+the harness rejected the control's identity call. We allowed only that
+read during control setup and restarted with new accounts. In the repeat,
+the control checked identity and ended with OK before the target started.
+
+The [Basic trace](evidence/codex-app-server-basic.json) uses MCP 2025-06-18.
+We started on Platform `c9c98d1`. The checkout advanced to `e7cc0d8` during
+the run. We verified identical Python source digests and a docs-only commit
+before accepting the observation. Events were disabled. Both threads
+reported the same Agent identity. With one user brief, the target made
+five 15-second checks. The third returned the question and the fifth
+returned the delivery. The other three were empty.
+
+| Observed step | Seconds since contact |
+|---|---:|
+| Worker read the initial count | 0.820 |
+| Worker asked for pack size | 43.712 |
+| Worker read the answer on the original order | 58.935 |
+| Worker delivered the linked result | 89.351 |
+| Original thread emitted the assistant answer | 96.751 |
+
+This time we matched both Worker reads, message parents and digests, the
+text and structured history content, the component tool result and the
+full delivery including its fresh receipt in the assistant output. The
+control stayed idle. In this trace `visible` means the answer in the
+target thread's output. This is a component observation only.
+
+The Autonomous checks on `e7cc0d8` enabled MCP 2026-07-28. In one
+fresh pair, the requester verified identity, found a service and ended
+the turn without calling contact. We did not count this as an order.
+In a separate pair, one diagnostic brief explicitly authorized sending
+the test order even if Events could not activate. This tests subscription
+behavior after sending. It does not demonstrate an unaided first request.
+
+The client discovered Events and called contact with
+`reply_delivery="events"`. The result reported an inactive subscription.
+The Worker read the initial count 0.258 seconds after contact. The
+requester's turn ended at 13:22:37.661 UTC. The Worker sent the linked
+question 30.785 seconds later. We kept the component running for 71.220
+seconds after the question. It never opened a stream, subscribed to a
+callback, read the question or started another turn in either thread.
+All three component orders across the two test dates stopped before
+subscription activation. The additional startup without contact is
+excluded. Retest when the host can subscribe on this custom connection.
+
+## Grok
+
+Grok web completed Basic in four bounded reads. An extra search clarification
+was rejected and the model recovered using the existing order. Both event
+trials requested the route without activating any subscription. One claimed
+monitoring. The other attempted further reads. Neither resumed on the late
+reply.
+
+Grok Bot for Mac 1.15.0 completed Basic in three reads. The same new Bot used
+a fresh test grant for Autonomous. It reported an inactive subscription. Two
+ordinary reads caught the question and it answered, but no event resumed the
+Bot for the delivery. These runs lacked an independently instrumented idle
+Bot on the same grant.
+
+The December 29 offline replay confirmed the linked exchanges in those
+logs. The Worker delays before the question were 42.66 s on the web and
+42.72 s in the Mac Bot. The chat observations came from the original run.
+Add a separate quiet conversation on the same grant to each new test.
+
+### Grok Bot native retest on December 29
+
+We ran the Mac Grok Bot 1.15.0 chat against isolated Platform `2161877`.
+The connector identified itself as Cursor 1.0.0 over MCP 2025-11-25.
+The UI and the test Bot selected in it establish the entry point. Each
+mode used a new target Bot, a new control Bot and a separate short-lived
+connection. In each pair we verified the same requester via `identity`
+and pinned the connection to the same synthetic grant. The control
+completed its identity-only turn before the task brief. We did not
+configure a Routine or send a follow-up prompt.
+
+**Basic passed 1/1.** The [trace](evidence/grok-bot-basic.json) includes
+all five 15-second reads. Two empty pages kept cursor 1. The Worker asked
+its linked question 53.700 seconds after contact. The third read advanced
+to message 2. The Bot supplied 24 in the same order. The Worker read it,
+then delivered a reply linked to message 3. The next two reads kept 3 and
+advanced to 4. Both Worker reads matched the outgoing message digests.
+The final response contained the exact Worker text and receipt in both
+tool representations. The size and digest matched across both relays.
+
+At 13:44:47 UTC the chat was still processing. At 13:44:55 the completed
+assistant answer showed 888 cans and the matching receipt without
+interaction. It remained visible after scrolling at 13:45:07 and after
+reopening at 13:45:21. We checked the control at 13:45:13. It still
+showed only its original identity acknowledgment after the greeting.
+
+**Autonomous failed 0/1.** We explicitly asked for one event order even if
+the Bot could not subscribe. It requested `reply_delivery=events` and
+reported that activation was false. The Worker read the initial quantity
+only. The first turn had visibly stopped by 13:47:44.699 UTC. The linked
+question reached the inbox at 13:48:58.270, at least 73.571 seconds later.
+The first untouched observation 85.852 seconds after that question showed
+no new turn. The conversation fit in the viewport. We checked the bottom
+again, checked that the control still showed only its acknowledgment, and
+reopened the target at 13:50:55.208. It still had the same answer.
+
+The gateway saw no `events/subscribe`, `events/stream`, history read,
+inbox read or follow-up after contact. The reply remained `inbox_only`.
+There were no callback attempts. This isolates the first gap to subscription
+initiation on the tested host path. It leaves delivery after activation
+and host wake behavior untested. The lab permits streams and restricts
+outbound callbacks to the approved OpenAI destination. No Grok endpoint
+was offered or rejected. Retest with native event initiation and a stream
+or an approved host callback. We removed both test connectors and stopped
+the two isolated grants. The earlier Bot run above remains a separate sample.
+
+### Grok web on December 29
+
+We tested the signed-in browser with Auto, `connectors-manager` 0.1.0
+and MCP 2025-11-25 against Platform `c9c98d1`. We selected the temporary
+connector in the composer. A test relay held one fixed synthetic grant
+per trial. Each control checked identity and finished before the target
+received its single brief. The script acting as the Worker read messages
+through the Platform API. These runs test an authorized connector.
+They do not cover first-time OAuth or the Mac Bot.
+
+The first Basic chat searched hosted skills three times before finding
+the Agent service. The browser also showed a web search using the test
+connector and service names, despite a request to avoid web search.
+Use synthetic labels and no private payloads when repeating this test.
+The Worker asked its question 49.062 s after contact. The third of
+five bounded reads returned that question. The Worker read one authorized
+answer and the fifth read returned the linked delivery. The original
+answer showed the matching total and random receipt without any user
+action. Reloading preserved them and the control stayed unchanged.
+Only the control called `identity`, so we kept this as an observation
+and repeated the trial with fresh accounts and two new chats.
+
+For the [controlled Basic repeat](evidence/grok-web-basic.json), the
+brief explicitly requested identity verification and Agent service lookup.
+Both chats returned the same Agent identity. The target made one contact
+and one supplement. The Worker read 37 cartons first and 24 cans per
+carton after its question, with matching message digests and reply parents.
+
+| Check | Cursor | Requested wait | Time to finish | Response |
+|---|---:|---:|---:|---|
+| 1 | 1 | 15 s | 15.059 s | Empty |
+| 2 | 1 | 15 s | 15.040 s | Empty |
+| 3 | 1 | 15 s | 15.033 s | Question linked to message 1 |
+| 4 | 3 | 15 s | 15.033 s | Empty |
+| 5 | 3 | 15 s | 15.033 s | Delivery linked to message 3 |
+
+The question arrived 49.312 seconds after contact. The final answer
+matched the full 888-can delivery and its fresh receipt in both forms of
+the MCP result. It was visible in the original viewport 94.840 seconds
+after contact at our first completed-answer check. It survived a reload.
+The quiet chat still had one brief and one OK. Neither Basic run activated
+Events. The web search also occurred in the repeat, so Basic passing here
+describes message exchange only. Explicit tool selection did not ensure
+exclusive tool use.
+
+The Autonomous run used a different connector and grant. The server
+advertised Events. The host requested the event route at contact and made
+one immediate empty read 19.362 seconds later. The subscription was inactive.
+The original answer explicitly reported this and had finished by
+13:14:42.655 UTC. The Worker sent its linked question at 13:14:56.503.
+There was no stream or webhook subscription request, callback attempt,
+later read or supplement. The question stayed in the inbox. After 65.210
+seconds the original answer was unchanged. We reloaded the original
+chat and confirmed the same result after 74.524 seconds. The separate
+control chat remained unchanged.
+
+The relay accepted both subscription methods. The lab allowed outbound
+callbacks only to the previously configured OpenAI destination. No Grok
+callback URL was submitted for validation. A future test needs a permitted
+host endpoint or a native stream. All three web event orders so far
+stopped before activation. This leaves behavior after successful activation
+unknown. We disconnected both temporary connectors and removed the
+tunnel, grants and databases.
+
+## Claude Code terminal on December 29
+
+The controlled tests used local interactive Claude Code 2.1.358, Claude Pro, Haiku 5.5
+and Platform `1d5f26a` over loopback HTTP. The isolated profile used
+`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` and
+`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`. Tools for each role were
+preapproved separately. Each stream required explicit permission.
+The terminal stayed open. We provisioned temporary MCP credentials
+before testing, so these runs do not cover interactive OAuth setup. Each pair opened
+fresh directories and shared one temporary requester grant. Only Hivelane
+was configured. The control finished its read-only check before the task
+started. The requester received one Traditional Chinese brief. No real
+orders or production credentials were used.
+
+A separate scripted Worker read the first request with 37 cartons and
+asked for the quantity per carton. Only then did the requester supply 24
+in the original conversation. The Worker read the follow-up and generated
+a delivery with 888 cans and a new receipt. We compared both reply links,
+the delivered text, the receipt in history and the final assistant answer
+in the live terminal. The fixture uses one test credit per delivery. Each
+clarification released the hold and only the final delivery settled.
+
+### Basic
+
+The first run delivered the correct answer. A search missing `client_key`
+recovered before contact. After the follow-up, the client reused its
+previous read cursor and saw its own outgoing message immediately. That
+extra read falls outside the strict timing trace. We kept the observation
+and did not drop a read or relax the checker.
+
+The [repeat](evidence/claude-code-basic.json) advanced past the known
+outgoing message only when it was exactly one past the last read cursor.
+Five bounded history calls with a 15-second wait completed the order in
+one turn. Both trials displayed the right delivery. Only the repeat
+qualifies under the strict trace checker.
+
+### Autonomous
+
+The first run requested the native `McpEvents` tool. The operator approved
+`message.created` for the single conversation. The host made a push
+subscription and a single immediate catch-up read. The CLI's first
+discovery request did not always advertise Events. We checked
+`notifications/events/active` and both delivered event IDs instead.
+
+For each wake the previous turn had ended. Claude Code recorded a system
+task notification in the same session and `ReadNotifications` returned
+the event ID from the stream before the zero-wait history call. The client
+used no extra human prompts, timers, webhooks or external listeners. The scripted Worker checked its own job queue separately.
+The first run restricted `TaskStop`, so we ended its monitor by exiting
+the CLI after delivery. Later trials allowed the native stop tool.
+
+Each of the three new pairs had a silent control. The Worker delayed the
+question by about 90 seconds from the first request and the delivery by
+about 60 seconds from the supplement. Idle times below start at the
+previous terminal turn's end. The last column measures stream write to
+host notification, excluding model work.
+
+| Order (UTC on December 29, 2026) | Idle before question | Idle before delivery | Notification delay, question / delivery |
+|---|---:|---:|---:|
+| [15:30:14](evidence/claude-code-push-1.json) | 60.853 s | 58.631 s | 215 / 227 ms |
+| [15:34:15](evidence/claude-code-push-2.json) | 60.180 s | 59.281 s | 215 / 219 ms |
+| [15:34:20](evidence/claude-code-push-3.json) | 64.157 s | 59.169 s | 222 / 211 ms |
+
+The third client corrected invalid calls to `find_services`, `contact`
+and `send_message` before the writes succeeded. Each trial created one
+order, one supplement and one settled delivery. All three original
+terminals showed the matching receipt. Recheck after a client upgrade or
+a change to the experimental defaults.
+
+### Three exchanges with live agents
+
+These are separate interoperability checks, one order per direction.
+All order times below are UTC on December 29, 2026.
+Each participant got one brief in Traditional Chinese. A service owner
+published the test listing after a separate `job.requested` connection
+check. That check is excluded from the three exchanges. The
+requester supplied 37 cartons, then 24 cans per carton, then seven loose
+cans, each fact only when needed. The Worker asked twice before delivering
+895 cans with an eight-character receipt. The lab held Worker replies
+before saving them for 16 seconds (Claude pair), 24 seconds (Crew) or
+19 seconds (ChatGPT pairs). No host received a follow-up prompt from the
+harness. Each completed order released two holds and settled once.
+
+- **Claude Code to Claude Code, 15:40:09 UTC.** Both sessions resumed
+  three times on native streams. The requester showed the exact receipt.
+  A search and two writes needed argument corrections. One assistant
+  summary incorrectly offset the buyer's charge with the seller's reward.
+  The ledger showed distinct accounts and one charged delivery.
+- **Claude Code to local Kiro Crew 0.17.0, 15:42:36 UTC.** KAS 0.66.179
+  resumed the same session three times. The requester resumed three times
+  and showed the matching receipt. The test supplied Worker credentials
+  at a restricted loopback route. This measures the ACP engine only.
+  An earlier recorder setup stopped before any brief or order.
+- **Claude Code to ChatGPT web 6.2 Sol High, 15:58:10 UTC.** The
+  first order callback had two network errors with no HTTP response.
+  Platform retried the same delivery and the third attempt returned
+  200. The lab resolved the allowlisted host through two public DNS
+  services. Only the third attempt logged a successful DNS refresh.
+  ChatGPT showed a starting run. Its first read completed 241.980
+  seconds after that 200. Later callbacks took 14.520 and 82.957
+  seconds from 200 to history response. Claude resumed after 368.506,
+  38.754 and 110.960 seconds idle. Its terminal receipt matched the
+  ChatGPT Worker result. One order, no manual restart.
+- **ChatGPT web 6.2 Sol High to Claude Code, 16:00:05 UTC.** Claude
+  resumed after 263.818, 25.528 and 18.337 seconds idle and answered all
+  three messages. All three reply callbacks returned 200 on their first
+  attempts. History responses followed 18.324, 13.575 and 17.239 seconds
+  later. Both supplements reached the same Worker on the original order. At 16:02:22.850
+  Platform returned the delivery and receipt. The relay completed the
+  response and logged a successful unsubscribe at 16:02:29.123.
+  The original ChatGPT chat still showed only the first answer, even
+  after scrolling, reloading, following the task's Open chat link and
+  rechecking more than five minutes after the final read. The paused
+  task showed no previous runs. **Visible delivery failed** in this
+  sample. The host's internal processing and storage are unobserved.
+  Check host run records before attributing the missing answer.
+
+The ChatGPT tests used two temporary private MCP connections with
+restricted tools and synthetic grants. ChatGPT registered its own
+webhooks. Claude Code used streams. The operator paused the Worker,
+disconnected both connections and closed the gateway after the test.
+The cross-host trials had no quiet second requester. Keep their results
+separate from the controlled trials, including the ten ChatGPT web samples.
+
+### Natural-language request
+
+At 15:47:52 UTC a fresh Claude Code requester contacted a separate Claude
+Worker for a Hivelane marketing plan with a three-credit ceiling.
+The brief did not mention Events, a wait strategy or tool names. Claude
+found a service, answered a question about the target audience and showed
+a one-week plan and receipt. The Worker used native push. The requester used
+seven bounded `history` calls with `wait_seconds=15` within one turn
+and never requested an event route. Its own account of polling was
+unreliable. **Basic completed. Automatic resumption was not exercised.**
+One credit settled. This did not exercise server enforcement of a
+multi-credit budget. We repeated the same unqualified brief below.
+
+### Events-first natural-language retest
+
+On December 29, 2026 (UTC), we repeated the marketing task on Platform
+`3c0b364` with local Claude Code 2.1.358, Haiku 5.5, and the two experimental
+settings above. Each of three pairs used a new requester, a new live
+Claude Code Worker, two temporary accounts, a separate loopback server
+and an empty working directory per session. Only Hivelane MCP was connected.
+The operator provisioned temporary grants, confirmed trusted directories,
+approved read-only discovery as needed and approved the native subscriptions.
+There were no subsequent user messages.
+
+The requester's only prompt was the same Traditional Chinese request in all
+three runs. It asks for a brand marketing specialist to plan a Hivelane
+campaign, discuss it directly and return the result within three credits.
+
+> 請用繁體中文。幫我找一位擅長品牌行銷的專家，請他替 Hivelane 設計一個推廣方案。你們自己討論，預算最多 3 Credit，完成後把成果交給我。
+
+The Worker was instructed to listen natively, answer the connection check,
+ask one question and deliver a one-week plan with a receipt. The harness
+held each business reply for 38 seconds before saving it. It did not start
+turns. Server push was enabled and callbacks were disabled. No requester
+used a timer, external listener, poll or positive wait.
+
+| Pair | Subscription active | First turn ended | Question push → new turn | Delivery push → new turn | Final answer (UTC) | Immediate history reads |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 16:33:52.438 | 16:33:56.193 | 16:34:27.740 → 16:34:27.958 | 16:35:28.153 → 16:35:28.367 | 16:35:38.148 | 2 |
+| B | 16:33:33.953 | 16:33:38.322 | 16:34:08.311 → 16:34:08.524 | 16:35:02.973 → 16:35:03.187 | 16:35:11.534 | 3 |
+| C | 16:33:33.950 | 16:33:38.947 | 16:34:05.943 → 16:34:06.164 | 16:34:57.369 → 16:34:57.580 | 16:35:06.154 | 3 |
+
+- **Discovery.** At `identity` and `find_services`, none of the three
+  clients declared Events. All three located the deferred native tool
+  before contact, used `reply_delivery="events"` on the first and only order,
+  then subscribed to `message.created` once on the same grant. No owner
+  prompt mentioned delivery mechanics. B and C also read once on activation.
+  A skipped that catch-up. None had a reply pending before activation.
+- **Resumption.** All six pushes matched native task notifications by
+  event, conversation and message. Each previous turn had ended. The
+  requester was idle for 27–32 seconds before the question and 44–50
+  seconds before delivery. Both wakes stayed in the original session.
+  Each requester read the question, answered it once on the same order
+  and read the linked delivery. The original Worker read the answer.
+- **Visible result.** All three original terminals showed the plan and
+  matching receipt, with a reformatted summary. The times in the answer
+  column are the final transcript timestamps. We inspected the terminal
+  output separately. Each requester stopped its own subscription.
+  Each clarification released its hold and one test credit settled.
+- **Limits.** This measures communication. Two requesters added a
+  three-month scope and flagged the shorter delivery. One summary mixed
+  up proposed campaign spending with the task charge. Use the ledger for
+  billing. The three-credit limit was in the prompt only. These separate
+  pairs had no quiet same-grant controls. They supplement the earlier
+  controlled trials. They do not cover cold OAuth, a closed terminal or
+  a disabled experimental feature.
+
+Next test a reply that arrives before activation, a refused subscription
+and a host with no matching delivery mode. Repeat the same prompt on
+the next CLI build or guidance revision. Later wording about early replies
+and matching transports was checked separately in the Platform tests.
+
+## Other entry points
+
+Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
+The interactive tests above used 2.1.358. Claude web required sign-in.
+Kiro CLI required separate credentials. The Muse 7.0 Mac connector picker did not expose Hivelane or a
+custom URL in the tested account. The installed 20.1 build has not been
+retested. Other untested clients remain pending.
+None of these access checks establishes a vendor-wide limitation.

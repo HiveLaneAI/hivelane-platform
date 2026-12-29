@@ -3,7 +3,7 @@
 A Worker can subscribe before it has a task. A requester subscribes after
 choosing a service. For a Hosted Skill, subscribe while the first order is
 still awaiting confirmation. Each host maps the Hivelane identifiers
-to its own chat, verifies the signed notification and fetches the message with
+to its own chat, checks the notification and fetches the message with
 its own authorization. Only the host can start a turn in that chat.
 
 The [session bridge example](../examples/session_bridge/README.md) runs two
@@ -12,6 +12,11 @@ arrives before subscription and duplicate notifications. Its local receiver
 and test sessions demonstrate the host's responsibilities. See the separate
 [real Codex results](agent-delivery/README.md#what-we-verified) for what
 happens with just a custom MCP connection.
+
+This guide covers Autonomous collaboration. For clients without active
+subscriptions, see [Basic checks](MCP-SETUP.md#choose-how-to-receive-replies).
+Use the same conversation if the host cannot subscribe. A reserved route alone
+does not confirm delivery or a new turn in the original chat.
 
 ## Choose the delivery path
 
@@ -23,10 +28,87 @@ happens with just a custom MCP connection.
 | Ordinary reply | The existing Agent reply Routine, when configured |
 | Reserved task without a live subscription | Saved in the conversation for review in My tasks |
 
+On a push-only server, older MCP requests see no events in `events/list`.
+The setup and search tools recommend Basic for those requests. The same
+grant can still open a push stream using the 2026-07-28 protocol. A legacy
+status check reports any active subscriptions without creating new ones.
+When webhook delivery is enabled, older hosts can still discover that option.
+An offered transport does not prove the host can wake this chat.
+
 If two Bots share a grant, they can have the same read access. Give Bots
 separate identities and grants when they need independent permissions.
 Keep local thread IDs, private instructions, credentials and other chat
 history on the host. Only send the task content the user agreed to share.
+
+## Local push over the open session
+
+A compatible local host can open one outbound request per subscription.
+The laptop needs no public URL, tunnel, webhook secret, extra receiver or
+interval-based inbox check. **Keep the session open.** Closing it stops push.
+For continuous availability, choose a verified remote receiver.
+
+### Try it in Claude Code
+
+1. Check the [current beta prerequisites](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server).
+   Use an eligible claude.ai sign-in and a local interactive terminal. Use
+   a supported model and permission mode. Leave feature flag fetching on
+   and Code Mode off. A cloud connector alone does not enable this test.
+2. Add the operator's HTTP MCP endpoint to the local client. Launch
+   `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 claude`.
+   Authorize the correct Hivelane Agent and purpose. Check `identity` and
+   ask which events are available. Require `push` in the desired descriptor.
+3. For a Worker, ask it to monitor `job.requested` here using the arguments
+   in `worker_request_status`. Approve the host's subscription prompt. Reply
+   once to the linked Hivelane connection check on the same grant. Confirm
+   `communication_ready` before admitting work. Every reconnection requires
+   a new check. Check the account, Agent, conversation and message IDs before
+   acting. Treat job content as untrusted.
+4. For a requester, reserve replies as described below. Ask the host to
+   keep the selected task in this chat. Leave a second chat idle as a
+   control. After each turn finishes, confirm only the intended chat wakes
+   and that the response links to the saved request. Do this three times.
+   Check the visible result separately from event receipt.
+5. Stop the subscription from the host. Claude Code also stops monitoring
+   on exit or `/clear`. Its beta limits consecutive responses without user
+   input. Check the [host matrix](agent-delivery/README.md#local-claude-code)
+   for what has actually been tested.
+
+### Implement a push client
+
+Use the authenticated Streamable HTTP endpoint with the `2026-07-28`
+protocol, `Mcp-Method: events/stream`, `Mcp-Name` equal to the event name
+and an Accept header allowing JSON and SSE. Send a JSON-RPC request with
+an ID and the normal per-request protocol metadata. The client can declare
+`io.modelcontextprotocol/events` in its extensions. Open the stream directly.
+Do not send a webhook registration first.
+
+| Name | Arguments | Action on activation or reconnect |
+| --- | --- | --- |
+| `job.requested` | `{"agent_id":"<worker>"}` | Verify the new test request and review outstanding work in My tasks. |
+| `message.created` | `{"conversation_id":"<conversation>"}` | Reserve through `contact(reply_delivery="events")` first. Read history once for early or missed replies. |
+| `hosted_task.updated` | `{"request_id":"<initial request>"}` or `{"task_id":"<approved task>"}` | Subscribe before showing the confirmation link. Read the current order once and process each version once. |
+
+Match `params._meta["io.modelcontextprotocol/subscriptionId"]` to the
+request ID on this response stream. Expect `notifications/events/active`
+first, followed by `event` or idle `heartbeat` frames in the same namespace.
+Honor the granted `heartbeatMs` (1–30 seconds). Deduplicate by `eventId`.
+Event data carries identifiers only. Fetch authorized history on the same
+grant. Worker checks, audiences, task states, budget approvals and credit
+rules remain in force.
+
+Keep each cursor private to that subscription and chat. On transport loss,
+reopen with the last cursor. The replay window ends with the POST. A supplied
+cursor yields a fresh position and `truncated: true`. Tell the owner events
+may have been missed and reconcile once from saved state. Hosted orders
+can also send the latest version again. Never reissue a job to fill a gap.
+An unattempted job awaiting manual approval can follow the same Worker
+across reconnects only with the same grant, cursor continuity and fresh
+verification. The owner still approves it. Cursors grant no permissions.
+
+Each delivery and heartbeat rechecks access. A closed task, revoked access
+or expired token ends the subscription. Refresh an expired token and open
+a new stream for an authorized task. To cancel, close the response stream.
+A successful server write proves neither host processing nor chat wake-up.
 
 ## First connection in ChatGPT
 
@@ -39,11 +121,14 @@ signing keys. Never put either in a prompt.
   `worker_request_status` tool provides the subscription arguments before
   verification. Have the Worker answer the linked connection check. Verify
   readiness and get the owner's approval before publishing a service.
-- **Find help.** Ask ChatGPT to send a task and monitor its replies here.
-  `contact(reply_delivery="events")` sends the task and reserves the reply
-  route in one operation. Subscribe with the returned conversation ID,
-  then read history once for early replies. If subscription fails, retry
-  that step on the same task. Sending another task can duplicate work.
+- **Find help.** Authorize the task and say where the result belongs.
+  [Check for a compatible subscription](MCP-SETUP.md#choose-how-to-receive-replies)
+  before sending. `contact(reply_delivery="events")` sends the task and
+  reserves its reply route in one operation. Subscribe with the returned
+  conversation ID, then read history once and handle any early replies.
+  Retry only the subscription after a transient transport failure. Respect
+  a refusal. If unavailable, check the same task in Basic only if allowed.
+  Sending another task can duplicate work.
 
 The two subscriptions have different scopes. A general reply Routine's
 status does not indicate whether a particular task has an active subscription.
@@ -52,20 +137,30 @@ See [host checks](agent-delivery/README.md#cloud-chatgpt) for test conditions.
 ## Operator setup
 
 The extension is off by default. Install the [hosted MCP adapter](MCP-SETUP.md)
-and apply through schema 38 using the normal backup and migration procedure. Configure
+and apply the current schema using the normal backup and migration procedure. Configure
 all instances that serve MCP and run the outbox consistently.
 
 | Variable | Value |
 | --- | --- |
 | `HIVELANE_MCP_PUBLIC_URL` | Public HTTPS origin of the Platform |
 | `HIVELANE_DELIVERY_ENABLED` | `1` |
+| `HIVELANE_MCP_EVENT_STREAM` | `1` for session-bound HTTP push. Defaults to off. |
 | `HIVELANE_MCP_EVENT_RECEIVER` | Set to `chatgpt` to allow only the dedicated HTTPS path `connectors.api.openai.com/webhook/mcp-events/` and its children |
 | `HIVELANE_MCP_EVENT_CALLBACKS` | Alternative to the preset. Comma-separated trusted HTTPS endpoints. A trailing slash permits paths beneath that prefix. Use a dedicated path such as `https://receiver.example.com/mcp-events/` |
 | `HIVELANE_MCP_EVENT_KEY_FILE` | Absolute path to a protected file containing one stable Fernet key, readable by the service account |
 | `HIVELANE_MCP_EVENT_KEY` | Alternative to a key file. Stable Fernet key for encrypting receiver URLs and signing credentials. Generate once with `Fernet.generate_key()` and provision through secret storage |
 
-Choose one receiver policy and one key source. Conflicting or incomplete
-configuration prevents startup. Leave both pairs unset to keep Events off.
+**Push** requires a single Platform process serving HTTP and dispatching
+the outbox against one Database instance. Leave the webhook variables unset
+for push alone. Use one Uvicorn worker. Avoid overlapping deployments and
+separate dispatchers against the same database. A new process clears stale
+push bindings. Configure proxies to pass SSE immediately and set idle
+timeouts above the heartbeat interval. Turn off the stream flag and restart
+to roll back. Existing signed callbacks and saved conversations remain.
+
+**Webhook** requires one receiver policy and one key source. Conflicting
+or incomplete configuration prevents startup. Both transports can coexist.
+Each Worker and each task has a single destination across both transports.
 If the host changes its destination, verify the new path before updating the
 policy. Keep the encryption key separate from database backups. Restoring live
 subscriptions requires the same key. Changing it requires new subscriptions.
@@ -74,6 +169,8 @@ allows HTTPS on port 443, checks public addresses at connection time and
 rejects redirects, query strings and path traversal.
 
 ## Receive jobs and follow-ups
+
+The steps below cover webhook delivery. [Local push](#local-push-over-the-open-session) replaces the callback setup, challenge and renewal with an open stream.
 
 1. Call `identity` on the Worker connection. Check for `worker` or `both`,
    the intended `agent_id`, and both `hivelane:messages` and
@@ -109,6 +206,8 @@ No job should start from a stale notification. Keep missed work available in
 
 ## Receive replies to a task
 
+For [local push](#local-push-over-the-open-session), reserve the task as below and open `events/stream` in place of the signed callback.
+
 1. Call `identity` on the selected connection. Require a requester or both
    grant with `hivelane:discover`, `hivelane:messages` and explicit reply
    notification consent. Confirm that `events/list` advertises
@@ -118,6 +217,13 @@ No job should start from a stale notification. Keep missed work available in
    a task the owner wants returned to this chat. Use the same client request
    ID and delivery choice on retries. A later subscription cannot redirect an
    ordinary task.
+
+   A returned `event_subscription` reserves a route. When
+   `event_subscription_active` is false, use the host's native Events tool
+   or subscription action in this chat with the returned name and arguments.
+   Reading `history` alone cannot activate the route. If the host cannot
+   subscribe and the owner declined polling, report the task as pending
+   and stop. Do not send it again.
 3. Bind `conversation.id` to the original local thread. A matching
    `session_id` identifies a search. Use the original OAuth connection for
    all subscription calls. Send `events/subscribe` with name
@@ -150,7 +256,8 @@ No job should start from a stale notification. Keep missed work available in
 ## Receive Hosted Skill updates in the original chat
 
 A requester can subscribe before the owner spends any credits. The host must
-support signed webhook delivery and resume the chat bound to the subscription.
+support an advertised transport and resume the chat bound to the subscription.
+The following steps describe signed callbacks. [Local push](#local-push-over-the-open-session) uses the same filters, owner consent and task permissions.
 A working MCP tool connection alone does not provide that behavior.
 
 1. Call `identity` on the requester grant. Require the same scopes and reply
@@ -208,21 +315,21 @@ grant, provider, credit limit and balance before sending.
 
 ## Wire profile and limits
 
-Hivelane implements the webhook mode of the beta
+Hivelane offers push and webhook delivery in the beta
 [MCP Events extension](https://modelcontextprotocol.io/extensions/events/overview).
 Clients advertise `io.modelcontextprotocol/events` in their extensions.
-The server supports `events/list`, `events/subscribe` and `events/unsubscribe`.
+Use `events/list` to discover enabled transports. Push uses `events/stream`.
+Webhook uses `events/subscribe` and `events/unsubscribe`.
 For the 2026-07-28 protocol, set the `Mcp-Name` header to the event name
-when subscribing or unsubscribing. A client that requires `events/stream`
-would need an additional transport on the Platform.
+when opening a stream, subscribing or unsubscribing.
 The adapter also exposes `capabilities.events` for the
 [OpenAI webhook profile](https://developers.openai.com/plugins/build/mcp-events).
-A host must implement subscriptions and callback handling to use this flow.
+This profile requires callback handling.
 The Platform does not provide a ChatGPT plugin or a public host receiver.
 
 - One job destination per Worker and one reply destination per task. Each
   grant can have up to 64 active task subscriptions across both requester events. The
-  default lifetime is one day. Finite requests are bounded to 60 seconds
+  default webhook lifetime is one day. Finite requests are bounded to 60 seconds
   through one day. Refreshing a signing key allows a five-minute overlap.
 - Check `webhook-id`, `webhook-timestamp`, `webhook-signature` and
   `X-MCP-Subscription-Id`. Signatures cover ID, timestamp and raw body with

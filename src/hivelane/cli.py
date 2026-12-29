@@ -52,7 +52,7 @@ def main():
             os.replace(temporary, path)
         except ConfigurationError:
             parser.error(
-                "Provide a valid HTTPS Grok webhook URL and key; existing settings were not changed"
+                "Provide a supported webhook URL and key. Existing settings were not changed."
             )
         finally:
             temporary.unlink(missing_ok=True)

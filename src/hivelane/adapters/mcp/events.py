@@ -1,8 +1,9 @@
-"""Webhook profile of MCP Events. Credentials never enter MCP tool arguments."""
+"""Webhook and push profiles of MCP Events. Credentials never enter MCP tool arguments."""
 
 import json
 import secrets
 import time
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -17,6 +18,7 @@ from hivelane.errors import DomainError
 from hivelane.modules.hosted import events as hosted_queue
 from hivelane.modules.messaging.event_routes import (
     EVENT_PREFIX,
+    StreamResult,
     job_binding,
     job_check_key,
     job_grant,
@@ -28,8 +30,15 @@ from hivelane.modules.messaging.event_routes import (
 from hivelane.security import token_digest
 
 from . import hosted_events
-from .event_guidance import REPLY_SETUP
+from .event_guidance import EVENT_RESULT, REPLY_SETUP, reply_setup
 from .event_webhook import CallbackEndpointError, EventWebhook
+from .push import PushStreams
+from .stream_transport import VERSION as PUSH_VERSION
+
+# A grant can be shared by a legacy tools client and a modern push connection.
+# A client may first advertise Events when its native subscription tool loads.
+# Treat this optional hint separately from authorization and active routing.
+_event_profile = ContextVar("mcp_event_profile", default=(False, False))
 
 NAME = "message.created"
 JOB = "job.requested"
@@ -72,6 +81,16 @@ class Stop(BaseModel):
     delivery: Target
 
 
+class Stream(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    meta: dict | None = Field(default=None, alias="_meta")
+    name: str
+    arguments: Filter | JobFilter | hosted_events.RequestFilter | hosted_events.TaskFilter
+    cursor: str | None = None
+    max_age_ms: int | None = Field(default=None, ge=0, le=2**53 - 1, alias="maxAgeMs")
+    heartbeat_ms: int | None = Field(default=None, ge=0, le=2**53 - 1, alias="heartbeatMs")
+
+
 class Subscribe(Stop):
     delivery: SignedTarget
     cursor: str | None = None
@@ -83,7 +102,8 @@ DESCRIPTOR = {
     "name": NAME,
     "description": "A specialist's reply on one task. "
     + REPLY_SETUP
-    + " Read history on each event and continue in the originating chat.",
+    + " Read history on each event. "
+    + EVENT_RESULT,
     "delivery": ["webhook"],
     "inputSchema": Filter.model_json_schema(),
     "payloadSchema": {
@@ -134,6 +154,7 @@ def allowed(row):
 
 class DeliveryEvents(Extension):
     identifier = "io.modelcontextprotocol/events"
+    maximum = MAX_ACTIVE
     allowed = staticmethod(allowed)
     jobs_allowed = staticmethod(jobs_allowed)
 
@@ -141,32 +162,71 @@ class DeliveryEvents(Extension):
         self.client = client
         self.hosted_enabled = bool(configuration.hosted_skill_key)
         self.database = client.oauth.database
-        self.cipher = Fernet(configuration.mcp_event_key)
+        self.streams = PushStreams(self) if configuration.mcp_event_stream else None
+        self.cipher = Fernet(configuration.mcp_event_key) if configuration.mcp_event_key else None
         self.webhook = EventWebhook(configuration.mcp_event_callbacks)
 
     def methods(self):
-        return (
-            MethodBinding("events/list", types.PaginatedRequestParams, self.handle),
-            MethodBinding("events/subscribe", Subscribe, self.handle),
-            MethodBinding("events/unsubscribe", Stop, self.handle),
-        )
+        methods = [MethodBinding("events/list", types.PaginatedRequestParams, self.handle)]
+        if self.cipher:
+            methods.extend(
+                (
+                    MethodBinding("events/subscribe", Subscribe, self.handle),
+                    MethodBinding("events/unsubscribe", Stop, self.handle),
+                )
+            )
+        if self.streams:
+            methods.append(
+                MethodBinding(
+                    "events/stream",
+                    Stream,
+                    self.handle,
+                    protocol_versions=frozenset({PUSH_VERSION}),
+                )
+            )
+        return tuple(methods)
 
-    @staticmethod
-    async def advertise(ctx, call_next):
-        result = await call_next(ctx)
+    def delivery_modes(self):
+        modes = ["webhook"] if self.cipher else []
+        modern, _ = _event_profile.get()
+        if self.streams and modern:
+            modes.append("push")
+        return modes
+
+    def reply_guidance(self):
+        _, declared = _event_profile.get()
+        return reply_setup(self.delivery_modes(), declared)
+
+    async def advertise(self, ctx, call_next):
+        caps = ctx.session.client_capabilities
+        declared = bool(caps and caps.extensions and self.identifier in caps.extensions)
+        token = _event_profile.set((ctx.protocol_version == PUSH_VERSION, declared))
+        try:
+            result = await call_next(ctx)
+        finally:
+            _event_profile.reset(token)
         # OpenAI's webhook profile uses the earlier top-level capability. The SDK
         # separately advertises the official extension on the modern wire.
-        if ctx.method in ("initialize", "server/discover"):
+        if self.cipher and ctx.method in ("initialize", "server/discover"):
             result["capabilities"]["events"] = {}
         return result
 
     async def handle(self, ctx, params):
         caps = ctx.session.client_capabilities
-        beta = bool(caps and caps.extensions and self.identifier in caps.extensions)
-        if ctx.protocol_version == "2026-07-28" and ctx.method != "events/list":
+        beta = bool(
+            ctx.protocol_version == PUSH_VERSION
+            and caps
+            and caps.extensions
+            and self.identifier in caps.extensions
+        )
+        if ctx.protocol_version == PUSH_VERSION and ctx.method != "events/list":
             if decode_header_value(ctx.request.headers.get("mcp-name")) != params.name:
                 raise MCPError(-32020, "Mcp-Name must match event name")
         try:
+            if ctx.method == "events/stream":
+                return await self.streams.listen(ctx, params)
+            # A modern client MAY declare Events. Do not require the optional
+            # signal for push or infer the legacy webhook signature from push.
             return await run_in_threadpool(self._handle, ctx.method, params, beta)
         except DomainError as exc:
             if exc.status_code == 429:
@@ -181,9 +241,37 @@ class DeliveryEvents(Extension):
         except (InvalidToken, ValueError):
             raise MCPError(-32602, "Invalid subscription parameters") from None
 
-    def _handle(self, method, params, beta):
+    def subscription_grant(self, params):
         row = self.client.grant()
+        self.client.oauth.rate_limit("mcp-events:" + row["grant_id"], 120, 60)
+        if params.name == JOB:
+            if not isinstance(params.arguments, JobFilter):
+                raise MCPError(-32602, "Expected a Worker agent_id")
+            if (
+                not jobs_allowed(row)
+                or not row["identity_verified_at"]
+                or params.arguments.agent_id != row["agent_id"]
+            ):
+                raise job_forbidden()
+        elif self.hosted_enabled and params.name == hosted_events.NAME:
+            if not allowed(row):
+                raise forbidden()
+            if not isinstance(
+                params.arguments, (hosted_events.RequestFilter, hosted_events.TaskFilter)
+            ):
+                raise MCPError(-32602, "Expected a hosted request_id or task_id")
+        elif params.name == NAME:
+            if not allowed(row):
+                raise forbidden()
+            if not isinstance(params.arguments, Filter):
+                raise MCPError(-32602, "Expected a task conversation_id")
+        else:
+            raise MCPError(-32023, "Event not found", {"kind": "event"})
+        return row
+
+    def _handle(self, method, params, beta):
         if method == "events/list":
+            row = self.client.grant()
             if params.cursor is not None:
                 raise MCPError(-32602, "No further event pages")
             choices = [DESCRIPTOR] if allowed(row) else []
@@ -191,34 +279,19 @@ class DeliveryEvents(Extension):
                 choices.append(hosted_events.DESCRIPTOR)
             if jobs_allowed(row):
                 choices.append(JOB_DESCRIPTOR)
-            return {"events": choices}
-        if params.name not in (NAME, JOB) and not (
-            self.hosted_enabled and params.name == hosted_events.NAME
-        ):
-            raise MCPError(-32023, "Event not found", {"kind": "event"})
+            modes = self.delivery_modes()
+            return {"events": [dict(d, delivery=modes) for d in choices] if modes else []}
+        row = self.subscription_grant(params)
         if params.delivery.mode != "webhook":
             raise MCPError(
-                -32026, "Only webhook delivery is available", {"feature": "deliveryMode"}
+                -32026, "Use webhook delivery with this method", {"feature": "deliveryMode"}
             )
         grant, agent = row["grant_id"], row["agent_id"]
         url = params.delivery.url
-        self.client.oauth.rate_limit("mcp-events:" + grant, 120, 60)
         if params.name == JOB:
-            if not isinstance(params.arguments, JobFilter):
-                raise MCPError(-32602, "Expected a Worker agent_id")
-            if (
-                not jobs_allowed(row)
-                or not row["identity_verified_at"]
-                or params.arguments.agent_id != agent
-            ):
-                raise job_forbidden()
             return self._jobs(method, params, beta, grant, agent)
-        if not allowed(row):
-            raise forbidden()
         if params.name == hosted_events.NAME:
             return hosted_events.handle(self, method, params, beta, grant, agent, MAX_ACTIVE)
-        if not isinstance(params.arguments, Filter):
-            raise MCPError(-32602, "Expected a task conversation_id")
         thread = params.arguments.conversation_id
         key = "sub_" + token_digest(json.dumps([grant, url, NAME, thread]))
         if method == "events/unsubscribe":
@@ -487,6 +560,10 @@ class DeliveryEvents(Extension):
 
     def _post(self, row, event, delivery_id):
         key = row["subscription_id"]
+        if key.startswith("push_"):
+            return self.streams.send(key, event) if self.streams else StreamResult.CLOSED
+        if not self.cipher:
+            return 410
         try:
             url, secret = self._open(row)
             previous = None

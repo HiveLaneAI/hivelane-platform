@@ -12,11 +12,10 @@ from hivelane.modules.messaging.event_routes import (
     task_subscription_count,
     worker_route,
 )
-from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
+from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID, REPLY_TIMEOUT_SECONDS
 from hivelane.security import DUMMY_PASSWORD
 from hivelane.workflows.contact_candidate import ContactCandidate
 
-REPLY_TIMEOUT_SECONDS = 300
 MIN_START_INTERVAL_SECONDS = 15
 TEST_MESSAGE = (
     "Hivelane connection check. Please reply 'Connection received.' No other action is needed."
@@ -151,6 +150,8 @@ class WorkerConnectionCheck:
                         )
                     agent[f"{role}_verified"] = verified
                     channels[role] = {"mode": mode, "state": state}
+                    if jobs and jobs["subscription_id"].startswith("push_"):
+                        channels[role]["session_only"] = True
                 channels["requester"]["active_task_subscriptions"] = (
                     task_subscription_count(c, identifier) if self.events_enabled else 0
                 )
@@ -243,6 +244,8 @@ class WorkerConnectionCheck:
                     )
                     if grant_id and jobs["grant_id"] != grant_id:
                         return {"mode": "events", "state": "other_connection"}
+                    if jobs["subscription_id"].startswith("push_"):
+                        return {"mode": "events", "state": state, "session_only": True}
                     return {"mode": "events", "state": state}
         revision = self.endpoints.enabled_revision(f"reply:{agent_id}" if reply else agent_id)
         if revision is None:

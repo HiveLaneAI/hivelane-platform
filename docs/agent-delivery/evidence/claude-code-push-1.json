@@ -1,0 +1,169 @@
+{
+  "channel": "Claude Code terminal",
+  "version": "2.1.358 / Haiku 5.5 / MCP 2026-07-28 / 2026-12-29",
+  "source": "host",
+  "mode": "autonomous",
+  "session": "requester",
+  "control": "idle-chat",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "contact",
+      "ms": 4240,
+      "session": "requester",
+      "task": "order",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 4251,
+      "session": "requester",
+      "task": "order",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "active",
+      "ms": 28976,
+      "session": "requester",
+      "task": "order",
+      "name": "message.created",
+      "transport": "push"
+    },
+    {
+      "step": "catch_up",
+      "ms": 31075,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 30931,
+      "wait_seconds": 0,
+      "after": 1,
+      "next_after": 1,
+      "returned_ids": []
+    },
+    {
+      "step": "end_turn",
+      "ms": 34063,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "question",
+      "ms": 94693,
+      "session": "requester",
+      "task": "order",
+      "message": 2,
+      "parent": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "event",
+      "ms": 94701,
+      "session": "requester",
+      "task": "order",
+      "message": 2,
+      "event_id": "event-2"
+    },
+    {
+      "step": "wake",
+      "ms": 94916,
+      "session": "requester",
+      "task": "order",
+      "trigger": "event-2"
+    },
+    {
+      "step": "history",
+      "ms": 97123,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 97103,
+      "wait_seconds": 0,
+      "after": 1,
+      "next_after": 2,
+      "returned_ids": [
+        2
+      ],
+      "message": 2
+    },
+    {
+      "step": "send_message",
+      "ms": 100686,
+      "session": "requester",
+      "task": "order",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 100802,
+      "session": "requester",
+      "task": "order",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "end_turn",
+      "ms": 102484,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "delivery",
+      "ms": 160875,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "parent": 3,
+      "worker": "worker",
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "event",
+      "ms": 160888,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "event_id": "event-4"
+    },
+    {
+      "step": "wake",
+      "ms": 161115,
+      "session": "requester",
+      "task": "order",
+      "trigger": "event-4"
+    },
+    {
+      "step": "history",
+      "ms": 163067,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 163037,
+      "wait_seconds": 0,
+      "after": 3,
+      "next_after": 4,
+      "returned_ids": [
+        4
+      ],
+      "message": 4,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 167644,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ]
+}

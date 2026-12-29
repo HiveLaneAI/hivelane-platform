@@ -7,7 +7,12 @@ from hivelane.models import NewMessage
 from hivelane.modules.catalog.access import can_request
 from hivelane.modules.commerce import turns
 from hivelane.modules.messaging import turn_billing
-from hivelane.modules.messaging.event_routes import EVENT_PREFIX, live_worker, worker_route
+from hivelane.modules.messaging.event_routes import (
+    EVENT_PREFIX,
+    live_worker,
+    same_approval_route,
+    worker_route,
+)
 from hivelane.modules.messaging.repository import (
     CONNECTION_CHECK_AGENT_ID,
     MessagingRepository,
@@ -81,23 +86,19 @@ class Messaging:
                     )
                 routes = self.repository.endpoints.delivery_routes()
                 binding = delivery_binding(c, routes, thread, agent_id, delivery["requester_grant"])
-                if (
-                    not binding
-                    or binding
-                    != (
-                        delivery["endpoint_key"],
-                        delivery["endpoint_revision"],
-                        delivery["reply_grant"],
-                    )
-                    or not can_request(c, thread["initiator_id"], thread["service_id"])
+                if not same_approval_route(delivery, binding) or not can_request(
+                    c, thread["initiator_id"], thread["service_id"]
                 ):
                     raise DomainError(409, "The original service or delivery route is unavailable")
                 now = time.time()
-                c.execute(
-                    """UPDATE deliveries SET status='pending',created_at=?,next_attempt_at=?
+                updated = c.execute(
+                    """UPDATE deliveries SET status='pending',created_at=?,next_attempt_at=?,
+                       endpoint_key=?,endpoint_revision=?
                        WHERE id=? AND status='inbox_only' AND attempts=0""",
-                    (now, now, delivery["id"]),
+                    (now, now, binding[0], binding[1], delivery["id"]),
                 )
+                if updated.rowcount:
+                    c.mark_delivery(delivery["message_id"])
             return {"job_status": state}
 
     def progress(self, agent_id, report):

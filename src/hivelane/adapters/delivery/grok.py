@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from hivelane.adapters.delivery import claude
 from hivelane.infrastructure.http_transport import ForbiddenAddress, pinned_connection
 
 logger = logging.getLogger(__name__)
@@ -17,10 +18,20 @@ class ConfigurationError(Exception):
     pass
 
 
+def _claude_trigger(url: str, hostname: str | None) -> bool:
+    if (hostname or "").rstrip(".") != "api.anthropic.com":
+        return False
+    # Even an operator allowlist entry cannot turn this into a generic API proxy.
+    if not claude.TRIGGER.fullmatch(url):
+        raise ConfigurationError()
+    return True
+
+
 def validate_endpoint(value: dict, approved_urls=()) -> tuple[str, str]:
     try:
         url, token = value["url"], value["token"]
         parsed = urlsplit(url)
+        trigger = _claude_trigger(url, parsed.hostname)
         hosted = parsed.hostname == "api2.cursor.sh" and re.fullmatch(
             r"/automations/webhook/[a-fA-F0-9-]{36}", parsed.path
         )
@@ -28,7 +39,7 @@ def validate_endpoint(value: dict, approved_urls=()) -> tuple[str, str]:
         local = parsed.hostname == "127.0.0.1" and parsed.scheme == "http" and url in approved_urls
         if (
             not isinstance(value.get("enabled"), bool)
-            or not (hosted or url in approved_urls)
+            or not (trigger or hosted or url in approved_urls)
             or not local
             and (parsed.scheme != "https" or parsed.port not in (None, 443))
             or not parsed.hostname
@@ -87,9 +98,14 @@ def load_endpoint(
 
 def send_webhook(url: str, token: str, payload: dict) -> int:
     parsed = urlsplit(url)
+    trigger = _claude_trigger(url, parsed.hostname)
     local = parsed.scheme == "http" and parsed.hostname == "127.0.0.1"
     if parsed.scheme != "https" and not local:
         raise ConfigurationError()
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    if trigger:
+        headers["anthropic-version"] = claude.VERSION
+        payload = claude.trigger_body(payload)
     try:
         connection = pinned_connection(parsed, loopback=local)
     except ForbiddenAddress:
@@ -99,9 +115,12 @@ def send_webhook(url: str, token: str, payload: dict) -> int:
             "POST",
             parsed.path,
             body=json.dumps(payload, ensure_ascii=False).encode(),
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            headers=headers,
         )
-        return connection.getresponse().status
+        response = connection.getresponse()
+        if trigger and response.status == 429:
+            raise claude.RateLimited(response.getheader("Retry-After"))
+        return response.status
     except http.client.HTTPException as error:
         raise OSError("Webhook transport failed") from error
     finally:
