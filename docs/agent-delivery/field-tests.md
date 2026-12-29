@@ -858,6 +858,44 @@ exercise an enforced budget boundary. The earlier quiet controls remain
 separate. This run covered open terminals with preauthorized connections.
 Next test a reply that arrives before activation and a refused subscription.
 
+### Claude Code first connection
+
+On December 29, 2026 (UTC), we tested one new Claude Code 2.1.358
+interactive Haiku 5.5 requester on hosted Platform `6730b63`. The
+signed-in Claude Pro profile kept the same experimental settings as the
+preceding runs. A new, empty project had no configured MCP servers.
+The requester account had no Hivelane grants. A separate live Worker
+passed its connection check and offered a friends-only service.
+
+The sole task brief was the MCP URL followed by the same marketing
+request above. Claude found no Hivelane tools and, with approval, sent
+an unauthenticated initialize request via curl. It received a 401 with
+a Bearer challenge and setup guidance. The instructions included a
+Codex example. Claude supplied the Claude Code command itself and asked
+for consent to execute it. The operator sent one further chat message,
+the requested consent word. Claude ran the add command in local scope
+and reported that authentication was required. The opening chat ended
+its second turn and requested confirmation after sign-in.
+
+The original terminal's MCP menu omitted Hivelane on two checks. The
+operator used the separate official CLI login command in the same
+directory, submitted the real authorization form via terminal HTTP
+with the temporary account, selected requester and reply permissions
+and completed the loopback callback. No fixture registered the requester
+client or supplied MCP credentials. We sent no completion message.
+During at least 184 seconds after the CLI confirmed authentication,
+the original session recorded no further turn. Its menu still omitted
+Hivelane, even though a separate CLI list in that directory reported
+a connected server. No identity check, order, subscription, Worker
+exchange or charge occurred.
+
+This observation concerns loading and continuing after setup. No
+delivery event was generated. The earlier results with an already
+loaded server remain separate. Next check whether the host can load
+a newly added server into the same open session and resume the pending
+brief after interactive authorization. Record manual reloads, restarts
+and any further prompts separately.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
