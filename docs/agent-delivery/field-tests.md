@@ -950,6 +950,25 @@ added, followed by continuation after sign-in. Require a new host turn or
 an uninterrupted original turn and a real identity call before testing
 the two delayed Worker messages. Keep operator reloads separate.
 
+### Claude Code session visibility control
+
+On December 29, 2026 (UTC), one independent pair of Claude Code 2.1.358
+interactive terminals (Haiku selected) shared an empty directory, profile
+and single synthetic requester grant on loopback Platform `f735224`.
+Terminal A started before the operator added the local HTTP server.
+OAuth completed at 19:15:52.960. The original `/mcp` still listed four
+servers without Hivelane. We started terminal B with a fresh session ID
+in that directory. Its first successful `tools/list` was at 19:16:08.286.
+B showed five servers including Hivelane with 32 tools. A still showed
+four. After a manual `/reload-plugins` in A, its catalog returned HTTP
+200 at 19:16:34.547 and A showed all 32 Hivelane tools too.
+
+This isolates discovery across running processes. A new terminal worked,
+and the original terminal could also load the tools on manual refresh.
+We used only CLI controls, no model prompts, orders or delivery events.
+This control does not establish automatic continuation or change the
+three URL-only results. Retest automatic discovery on a future client.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
