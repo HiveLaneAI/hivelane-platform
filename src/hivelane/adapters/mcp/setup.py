@@ -18,21 +18,24 @@ def setup_steps(resource: str, *, invite_origin: str | None, events: bool) -> li
             "Sharing a link does not grant permission to change settings."
         )
     steps += [
-        f"To connect, use the host's native MCP settings for {resource}. "
-        "Reuse a connection with this exact URL. Get permission before changing settings. "
-        "Use an unused name for a new connection and substitute that name below. "
-        "Sign in and approve access in the browser. Keep credentials and OAuth callbacks "
-        "out of chat. Never add invitation data to the server URL.",
-        "In Claude Code, check claude mcp list. For a new connection, use the built-in "
-        "permission dialog (or AskUserQuestion if a decision is needed). Only on approval run "
+        f"Reuse the exact MCP URL {resource} in the host's MCP settings. "
+        "Get permission before changing settings. Use an unused name for a new connection. "
+        "Substitute the actual name below. Approve access in the browser. Keep credentials "
+        "and OAuth callbacks out of chat. Never add invitation data to the URL.",
+        "In Claude Code, check claude mcp list. For a new connection use the native "
+        "permission dialog or AskUserQuestion. Only on approval run "
         f"claude mcp add --transport http --scope local hivelane {quote(resource)}\n"
-        "If sign-in is required, use /mcp for a listed server. Otherwise the user can run "
+        "After adding, use ToolSearch in this same chat for the server's tools. "
+        "If missing, check for a native MCP reload action now. If available and authorized, "
+        "use it once. /reload-plugins is a user command in Claude Code 2.1.358. "
+        "Do not run it via Skill, Bash or simulated input. "
+        "For sign-in use /mcp if listed. Otherwise the user can run "
         "claude mcp login hivelane in an interactive terminal in the same directory. "
-        "Do not run login in a non-interactive shell. "
-        "After sign-in, use ToolSearch in this same chat to find the server's tools. "
-        "Connected in a separate CLI does not prove this chat loaded them. "
-        "If missing, report the blocker and stop. The user can try /reload-plugins "
-        "then check /mcp. Do not reinstall, restart or use raw tokens.",
+        "Do not run login in a non-interactive shell. After sign-in or reload, check tools "
+        "again in this chat. A separate CLI does not prove this chat loaded them. "
+        "If available, continue the authorized task without asking for a follow-up message. "
+        "If still missing, report the blocker and stop. For manual recovery, the user "
+        "can try /reload-plugins and check /mcp. Do not reinstall or restart.",
         "In Codex CLI, use codex mcp list first. "
         "For a new one, with permission and an unused name, run "
         f"codex mcp add hivelane --url {quote(resource)}\n"

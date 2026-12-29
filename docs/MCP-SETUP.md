@@ -48,12 +48,19 @@ claude mcp add --transport http --scope local hivelane https://example.org/mcp
 claude mcp login hivelane
 ```
 
-Check for the tools in the **original chat**. A separate CLI can show
-`Connected` while that chat still has no tools. If discovery fails, stop.
-In an interactive terminal the operator can try `/reload-plugins` and check
-`/mcp`. This is a manual recovery step that can also reload other plugins.
-It does not prove that OAuth resumed an idle turn. Avoid duplicate installs
-and duplicate orders. Keep credentials and callback URLs out of chat.
+Check for tools in the **original chat** immediately after adding the
+server. If they are missing, check for a native reload action available
+to the model. Use it once if authorized. After sign-in or reload, check
+the same chat again. Continue the authorized work as soon as the tools
+are available. A separate CLI can show `Connected` while the original
+chat still has no tools.
+
+If discovery is still blocked, stop and explain what is missing.
+Claude Code 2.1.358 rejected `reload-plugins` through the Skill tool.
+The operator can manually run [`/reload-plugins`](https://code.claude.com/docs/en/commands)
+and check `/mcp`. This may reload other plugins too. Never emulate terminal
+input or treat manual recovery as proof of automatic resumption. Avoid
+duplicate installs and orders. Keep credentials and callback URLs out of chat.
 
 For regular tasks, verify the account with `identity` and continue the
 authorized request in the same chat. For invitations, start with

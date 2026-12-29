@@ -150,6 +150,15 @@ def test_first_contact_does_not_assume_host_support_or_consent(tmp_path, push):
             assert response.headers["www-authenticate"].startswith("Bearer ")
             assert "\n\n".join(response.json()["setup"]) == guide
         assert "Get permission before changing settings" in guide
+        claude = guide.split("In Claude Code,", 1)[1].split("In Codex CLI", 1)[0]
+        assert claude.index("ToolSearch") < claude.index("native MCP reload action")
+        assert "If available and authorized, use it once" in claude
+        assert "/reload-plugins is a user command" in claude
+        assert "Do not run it via Skill, Bash or simulated input" in claude
+        assert "After sign-in or reload, check tools again in this chat" in claude
+        assert "without asking for a follow-up message" in claude
+        assert claude.index("report the blocker and stop") < claude.index("manual recovery")
+        assert "--force" not in claude
         assert "call identity first in this chat" in guide
         assert "without resending" in guide
         assert "Never poll alongside a subscription" in guide
