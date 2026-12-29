@@ -18,6 +18,11 @@ ZH_STATUSES = {
     "Failed": "未通过",
     "Passed": "通过",
 }
+DESKTOP_ENTRIES = {
+    "Grok Bot": (("Grok Bot", "Bot chat"),),
+    "Codex Desktop cloud": (("ChatGPT", "Work in Cloud"), ("Codex", "Work in Cloud")),
+    "ChatGPT desktop": (("ChatGPT", "ChatGPT"),),
+}
 REQUIRED = {
     "ChatGPT web",
     "ChatGPT desktop",
@@ -142,6 +147,39 @@ def check_matrix(path=MATRIX, translation=None):
         )
 
 
+def verify_desktop(run, observation_only):
+    # The same native app can offer both Codex and ChatGPT. Record the actual mode.
+    evidence = run.get("desktop")
+    require(run["source"] == "host" and isinstance(evidence, dict), "Need native chat evidence")
+    require(
+        (evidence.get("app"), evidence.get("entry")) in DESKTOP_ENTRIES[run["channel"]],
+        "Wrong desktop entry point",
+    )
+    for field in ("identity", "grant"):
+        target = evidence.get(f"target_{field}")
+        control = evidence.get(f"control_{field}")
+        require(
+            isinstance(target, str) and target.strip() and target == control,
+            f"Verify the same {field} in both chats",
+        )
+    views = [evidence.get(stage) for stage in ("untouched", "after_scroll", "reopened")]
+    require(all(type(v) is bool for v in views) and any(views), "Record original-chat visibility")
+    require(observation_only or all(views), "Partial desktop visibility is observation only")
+
+
+def verify_desktop_cursor(check, sent):
+    # This fixture has one linked reply per outgoing message and no pagination.
+    after, next_after = check.get("after"), check.get("next_after")
+    require("started_ms" in check, "Capture desktop read start time")
+    require(type(after) is int and 0 < after == sent["message"], "Use the outgoing message cursor")
+    require(
+        type(next_after) is int
+        and next_after >= after
+        and next_after == check.get("message", after),
+        "Advance only to the received message or retain the empty page cursor",
+    )
+
+
 def verify_event_read(read, trigger, observation_only):
     # A reply arriving before the read returns does not prove an event started it.
     start = read.get("started_ms")
@@ -182,6 +220,11 @@ def verify(run):
     require(mode in ("basic", "autonomous"), "Choose Basic or Autonomous")
     observation_only = run.get("observation_only", False)
     require(type(observation_only) is bool, "Invalid observation flag")
+    desktop = run["channel"] in DESKTOP_ENTRIES
+    if desktop:
+        verify_desktop(run, observation_only)
+    else:
+        require("desktop" not in run, "Wrong channel for desktop evidence")
     for field, expected in (("prompts", 1), ("control_turns", 0)):
         require(type(run[field]) is int and run[field] == expected, "Check both transcripts")
     require(run["control"] and run["control"] != run["session"], "Use a separate control chat")
@@ -260,6 +303,8 @@ def verify(run):
         else:
             previous = sent["ms"]
             for check in [*checks, history]:
+                if desktop:
+                    verify_desktop_cursor(check, sent)
                 # Older captures may omit both fields. Reject contradictory timing
                 # even when only the requested wait was recorded.
                 if "started_ms" in check or "wait_seconds" in check:

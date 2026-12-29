@@ -71,6 +71,105 @@ def test_compatibility_matrix():
     checker["check_matrix"]()
 
 
+def desktop_capture(mode="basic"):
+    # Exercise the host-only schema with a fixture. This is never published as evidence.
+    trace = capture(mode)
+    trace.update(
+        source="host",
+        channel="Codex Desktop cloud",
+        desktop=dict(
+            app="ChatGPT",
+            entry="Work in Cloud",
+            target_identity="agent-a",
+            control_identity="agent-a",
+            target_grant="grant-a",
+            control_grant="grant-a",
+            untouched=True,
+            after_scroll=True,
+            reopened=True,
+        ),
+    )
+    if mode == "basic":
+        reads = [s for s in trace["steps"] if s["step"] == "history"]
+        for row, start, cursor in zip(reads, [10, 30010, 50000], [1, 1, 3], strict=True):
+            row.update(
+                started_ms=start,
+                wait_seconds=15,
+                after=cursor,
+                next_after=row.get("message", cursor),
+            )
+    return trace
+
+
+@pytest.mark.parametrize("mode", ["basic", "autonomous"])
+@pytest.mark.parametrize(
+    "channel,app,entry",
+    [
+        ("Grok Bot", "Grok Bot", "Bot chat"),
+        ("Codex Desktop cloud", "ChatGPT", "Work in Cloud"),
+        ("Codex Desktop cloud", "Codex", "Work in Cloud"),
+        ("ChatGPT desktop", "ChatGPT", "ChatGPT"),
+    ],
+)
+def test_desktop_entry_must_match_the_measured_channel(mode, channel, app, entry):
+    trace = desktop_capture(mode)
+    trace["channel"] = channel
+    trace["desktop"].update(app=app, entry=entry)
+    assert verify(trace) == f"host {mode} trace complete"
+    for change in [
+        {"source": "component"},
+        {"source": "synthetic"},
+        {"channel": "ChatGPT web"},
+        {"channel": "ChatGPT desktop" if channel != "ChatGPT desktop" else "Codex Desktop cloud"},
+        {"desktop": None},
+        {"desktop": trace["desktop"] | {"app": "Browser"}},
+        {"desktop": trace["desktop"] | {"entry": "Local"}},
+    ]:
+        with pytest.raises(ValueError):
+            verify(trace | change)
+    del trace["desktop"]
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+def test_desktop_control_requires_the_same_verified_identity_and_grant():
+    trace = desktop_capture()
+    for key in ("target_identity", "control_identity", "target_grant", "control_grant"):
+        for invalid in ("other", " ", None):
+            with pytest.raises(ValueError):
+                verify(trace | {"desktop": trace["desktop"] | {key: invalid}})
+
+
+@pytest.mark.parametrize("stage", ["untouched", "after_scroll", "reopened"])
+def test_desktop_partial_visibility_is_observation_only(stage):
+    trace = desktop_capture()
+    trace["desktop"][stage] = False
+    with pytest.raises(ValueError):
+        verify(trace)
+    trace["observation_only"] = True
+    assert verify(trace) == "host basic observation only"
+    trace["desktop"][stage] = "true"
+    with pytest.raises(ValueError):
+        verify(trace)
+    trace["desktop"].update(untouched=False, after_scroll=False, reopened=False)
+    with pytest.raises(ValueError):
+        verify(trace)
+
+
+@pytest.mark.parametrize("field", ["started_ms", "wait_seconds", "after", "next_after"])
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_desktop_basic_checks_require_observed_timing_and_matching_cursors(field, index):
+    trace = desktop_capture()
+    check = [r for r in trace["steps"] if r["step"] == "history"][index]
+    original = check.pop(field)
+    with pytest.raises(ValueError):
+        verify(trace)
+    for value in (original + 100000, float(original), None):
+        check[field] = value
+        with pytest.raises(ValueError):
+            verify(trace)
+
+
 @pytest.fixture
 def matrix_copy(tmp_path):
     matrix = checker["MATRIX"]

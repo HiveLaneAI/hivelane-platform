@@ -56,6 +56,37 @@ Use only the documented fields for `active` and `result`. Keep host-specific
 observations in the accompanying report. See [B](evidence/self-hosted-b.json)
 and [Basic](evidence/self-hosted-basic.json) for complete redacted examples.
 
+## Native chat evidence
+
+For a Grok Bot chat, a Codex cloud chat or ChatGPT desktop, record the native
+application and the mode selected in its composer. Use the desktop version
+in `version`. An MCP client name, a plugin discovery request or a cloud
+environment marked ready cannot establish which window started a task.
+
+| Matrix channel | `desktop.app` | `desktop.entry` |
+|---|---|---|
+| Grok Bot | Grok Bot | Bot chat |
+| Codex Desktop cloud | ChatGPT or Codex | Work in Cloud |
+| ChatGPT desktop | ChatGPT | ChatGPT |
+
+Use `source: host`. In the top-level `desktop` object record matching
+`target_identity` and `control_identity` aliases after both chats call
+`identity`. Record matching `target_grant` and `control_grant` aliases after
+verifying the authorization separately. A shared display name does not
+establish that the two chats used the same grant. The control finishes
+its identity check before the target starts. Count only subsequent control
+turns in `control_turns`.
+
+Check the assistant's delivery and receipt in the original window at three
+points. Record booleans for `untouched`, `after_scroll` and `reopened` in
+`desktop`. A result visible at only some stages needs `observation_only: true`.
+If the result never appears or any stage was unobserved, report the gap
+in the field notes. Never fill in missing UI evidence from a server log.
+
+For Basic, record `started_ms`, `wait_seconds`, `after` and `next_after` on
+each read. In this single-reply fixture, start at the outgoing message ID,
+retain it on an empty page and advance to the exact reply ID on receipt.
+
 ## Historical evidence
 
 The original self-hosted trials used the existing ACP session's final assistant
