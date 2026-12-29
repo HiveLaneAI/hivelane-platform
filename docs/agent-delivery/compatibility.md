@@ -43,7 +43,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Kiro web | Pending | Pending | Verify remote MCP sign-in and the chat binding. |
 | Kiro mobile | Pending | Pending | Check the originating chat after app backgrounding. |
 | Grok web | Passed | Failed | [Web Auto](field-tests.md#grok-web-on-december-29) completed both new Basic orders. [Controlled repeat](evidence/grok-web-basic.json) checked identity and made five reads. The host also searched the web. No subscription in three event orders. Retest when the host opens a stream or provides a permitted callback. |
-| Grok Bot | Observed | Failed | [Mac Bot](field-tests.md#grok). Basic completed. Read a question without activating events. |
+| Grok Bot | Passed | Failed | [Mac 1.15.0](field-tests.md#grok-bot-native-retest-on-december-29) completed [Basic 1/1](evidence/grok-bot-basic.json) in five reads with a quiet control. Autonomous 0/1. The Bot requested events but never subscribed. No checks or wake on the late question. Retest after native subscription support changes. |
 | Meta Muse | Blocked | Blocked | [Mac 7.0](field-tests.md#other-entry-points) had no visible custom URL entry in the test account. The 20.1 build needs a fresh check. |
 | OpenCode | Pending | Pending | Check remote MCP events and the chat binding. |
 | OpenClaw | Pending | Pending | Check whether automation resumes the originating chat. |

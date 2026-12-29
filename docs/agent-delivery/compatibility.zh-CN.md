@@ -4,7 +4,7 @@
 
 **最近一次实测为 2026 年 12 月 29 日。** 26 个入口中，9 个实际发过单，6 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
 
-- **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地聊天和 Grok 网页均已通过基础协作。用户仍需让当前轮保持运行。
+- **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地聊天、Grok 网页和 Grok Bot 均已通过基础协作。用户仍需让当前轮保持运行。
 - **希望交代一次后离开**，自建宿主通过了完整验收。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
 - **使用 Kiro Crew Dashboard**，可以让当前轮持续查收。基础协作的原窗口和保存记录都有交付。自主协作只在引擎里续跑，窗口和保存记录都只有第一轮。
 
@@ -22,7 +22,7 @@
 | Kiro Crew Dashboard | 通过 | 未通过 | [本机 Dashboard 0.17.0](kiro-crew-017.md#dashboard-basic) 基础 1/1，关闭 Events 后[查收 5 次](evidence/kiro-dashboard-basic.json)，原窗口和保存记录均有回执，对照会话无新轮。[自主 0/1](kiro-crew-017.md#dashboard-trial)，引擎有 3 轮，窗口只有 1 轮。等宿主写回机制更新后复测。 |
 | Kiro Crew ACP / KAS | 已观察 | 已观察 | [引擎组件](kiro-crew-017.md) 0.66.179。基础组拿到回执。调整指引后 6 次均订阅并读到两条回复，其中 4 次捕获助手回执。组件记录不能代替窗口验收。 |
 | Grok web | 通过 | 未通过 | [网页 Auto](field-tests.md#grok-web-on-december-29) 基础复测 2/2，第二单[同授权对照](evidence/grok-web-basic.json)查收 5 次，原窗口和重开都显示回执。明确要求不搜索时仍出现网页搜索。自主三次均未激活订阅，需先确认宿主发起长连接或注册回调。 |
-| Grok Bot | 已观察 | 未通过 | [Mac 1.15.0](field-tests.md#grok) 基础组查收 3 次。自主组靠普通读取碰到追问，未被交付唤醒。复测须排除 Routine，并加同连接对照。 |
+| Grok Bot | 通过 | 未通过 | [Mac 1.15.0 复测](field-tests.md#grok-bot-native-retest-on-december-29)基础 [1/1](evidence/grok-bot-basic.json)，查收 5 次，三个窗口检查点回执一致，对照无新消息。自主 0/1，已发单但未订阅，迟到追问只进收件箱。等宿主能发起原生订阅后复测。 |
 | Codex app-server | 已观察 | 未通过 | [内置组件 0.180.0-alpha.5.1](field-tests.md#codex-app-server-on-december-29) 基础复测[查收 5 次](evidence/codex-app-server-basic.json)，助手输出与完整交付和回执一致。三笔自主订单均未订阅，另一次未发单。组件不代表桌面窗口。 |
 | Codex CLI | 已观察 | 未通过 | [一次性命令](field-tests.md#earlier-component-tests)获准使用工具后，基础组 4 次查收完成。自主组进程先于追问退出。待验证持续打开的终端会话。 |
 | Claude Code terminal | 受阻 | 受阻 | [2.1.353 和 2.1.358](README.zh-CN.md#本地-claude-code) 各做 3 次连接检查，只观察到发现与列工具。按计划暂缓登录后的交互发单。 |
@@ -80,6 +80,7 @@
 
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
+| 2026-12-29 | [Grok Bot 原生聊天](field-tests.md#grok-bot-native-retest-on-december-29) | 两组各用新的目标和对照 Bot。基础通过。自主首轮结束至少 73.571 秒后追问入箱，116.938 秒后重开仍无新轮，零回调尝试。保留此前无对照的记录。 |
 | 2026-12-29 | [Codex 内置组件](field-tests.md#codex-app-server-on-december-29) | 补齐基础组正文和回执证据。自主诊断组明确指定事件路由，Worker 在首轮结束 30.785 秒后发出追问，继续观察 71.220 秒仍未查收或开新轮。 |
 | 2026-12-29 | [ChatGPT 网页基础复测](chatgpt-web-p0.md#basic-checks) | 一单共用插件但不同授权，单独记录。另一单两会话共用同一授权，只有目标会话收到了正确回执，基础改为通过。 |
 | 2026-12-29 | [Grok 网页复测](field-tests.md#grok-web-on-december-29) | 基础首单跳过身份查询，第二单补足同授权对照，基础改为通过。自主首轮已结束，追问进入收件箱 65 秒后原聊天没变化，刷新仍缺失。Mac Bot 未重测。 |

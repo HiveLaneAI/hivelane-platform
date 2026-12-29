@@ -302,6 +302,52 @@ logs. The Worker delays before the question were 42.66 s on the web and
 42.72 s in the Mac Bot. The chat observations came from the original run.
 Add a separate quiet conversation on the same grant to each new test.
 
+### Grok Bot native retest on December 29
+
+We ran the Mac Grok Bot 1.15.0 chat against isolated Platform `2161877`.
+The connector identified itself as Cursor 1.0.0 over MCP 2025-11-25.
+The UI and the test Bot selected in it establish the entry point. Each
+mode used a new target Bot, a new control Bot and a separate short-lived
+connection. In each pair we verified the same requester via `identity`
+and pinned the connection to the same synthetic grant. The control
+completed its identity-only turn before the task brief. We did not
+configure a Routine or send a follow-up prompt.
+
+**Basic passed 1/1.** The [trace](evidence/grok-bot-basic.json) includes
+all five 15-second reads. Two empty pages kept cursor 1. The Worker asked
+its linked question 53.700 seconds after contact. The third read advanced
+to message 2. The Bot supplied 24 in the same order. The Worker read it,
+then delivered a reply linked to message 3. The next two reads kept 3 and
+advanced to 4. Both Worker reads matched the outgoing message digests.
+The final response contained the exact Worker text and receipt in both
+tool representations. The size and digest matched across both relays.
+
+At 13:44:47 UTC the chat was still processing. At 13:44:55 the completed
+assistant answer showed 888 cans and the matching receipt without
+interaction. It remained visible after scrolling at 13:45:07 and after
+reopening at 13:45:21. We checked the control at 13:45:13. It still
+showed only its original identity acknowledgment after the greeting.
+
+**Autonomous failed 0/1.** We explicitly asked for one event order even if
+the Bot could not subscribe. It requested `reply_delivery=events` and
+reported that activation was false. The Worker read the initial quantity
+only. The first turn had visibly stopped by 13:47:44.699 UTC. The linked
+question reached the inbox at 13:48:58.270, at least 73.571 seconds later.
+The first untouched observation 85.852 seconds after that question showed
+no new turn. The conversation fit in the viewport. We checked the bottom
+again, checked that the control still showed only its acknowledgment, and
+reopened the target at 13:50:55.208. It still had the same answer.
+
+The gateway saw no `events/subscribe`, `events/stream`, history read,
+inbox read or follow-up after contact. The reply remained `inbox_only`.
+There were no callback attempts. This isolates the first gap to subscription
+initiation on the tested host path. It leaves delivery after activation
+and host wake behavior untested. The lab permits streams and restricts
+outbound callbacks to the approved OpenAI destination. No Grok endpoint
+was offered or rejected. Retest with native event initiation and a stream
+or an approved host callback. We removed both test connectors and stopped
+the two isolated grants. The earlier Bot run above remains a separate sample.
+
 ### Grok web on December 29
 
 We tested the signed-in browser with Auto, `connectors-manager` 0.1.0
