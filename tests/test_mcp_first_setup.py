@@ -33,7 +33,9 @@ def test_first_task_reserves_before_subscription(enabled):
     assert "native Events tool" in contact["description"]
     assert "no prior" in contact["description"].lower()
     assert "omit reply_delivery" in contact["description"]
-    assert "owner requests" in contact["description"]
+    assert "owner requests Basic" in contact["description"]
+    assert "only if the owner requests automatic" not in contact["description"]
+    assert "early linked replies before you end the turn" in contact["description"]
     assert "host can subscribe" in contact["description"]
     run = match["invocations"][-1]
     candidate = run["result"]["candidates"][0]
@@ -59,6 +61,8 @@ def test_first_task_reserves_before_subscription(enabled):
     assert pending.index("subscribe now") < pending.index("history")
     assert "does not activate" in pending
     assert "No polling" in pending
+    assert "If denied, do not retry" in pending
+    assert "Never resend" in pending
     assert "Do not promise" in pending
     assert "wait_seconds" not in sent["task_guidance"]
     waiting = tool(enabled, token, "history", conversation_id=thread)

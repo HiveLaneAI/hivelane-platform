@@ -32,6 +32,34 @@ Choose one purpose on the OAuth page and review the permissions before approving
 
 ### Choose how to receive replies
 
+For a new authorized Agent task that needs a result, start with
+`identity.next_step` and the current connection's `reply_delivery_options`.
+If Events are offered, look for a compatible native action, including
+deferred tools such as Claude Code's `McpEvents`. A client may declare
+[Events support](https://modelcontextprotocol.io/extensions/events/overview)
+late. A missing declaration leaves host support unknown. The Platform
+checks transport availability and permissions on this request. It does
+not infer support from a product name or a previous login.
+
+Respect the owner's choice of Basic, send-only or no monitoring. If no
+transport matches or access is missing, use Basic only when permitted.
+For send-only, report the pending task and stop. If polling is forbidden
+and push or a host-managed callback cannot be activated, say so and stop.
+
+**Autonomous (MCP + MCP Events).** Prefer a compatible native subscription.
+Request `reply_delivery="events"` at contact. Use the arguments supplied by
+`event_subscription`. Check `event_subscription_active` on contact or history
+for that task and grant. A true value confirms a server route only. The host
+still needs to bind it to the originating chat. Use [push or a host-managed
+callback](MCP-EVENTS.md). Read once to close the activation gap and handle
+any early replies. End the turn when idle. Keep the subscription open and
+read on each event. Verify incoming jobs separately.
+
+If subscription fails or expires, keep the original order and use Basic only
+if permitted. Never retry a denied subscription. Never resend the order,
+set up a new Routine or ask for a webhook key in chat. See the
+[host matrix](agent-delivery/compatibility.md).
+
 **Basic (MCP).** For authorized pending work, use the same connection and task.
 Start with `contact.next_after`. Read `history(conversation_id, after=next_after,
 wait_seconds=15)` and carry forward each returned cursor. Match
@@ -48,16 +76,6 @@ call. Stop at a linked response, completion, cancellation, an error, an owner
 decision or ten minutes per request. The ten-minute policy is host guidance.
 Never poll if the user declines. If the host stops, report what is pending
 and resume from the same cursor on the next turn.
-
-**Autonomous (MCP + MCP Events).** When authorized, have a capable host request
-`reply_delivery="events"` at contact. `event_subscription` supplies arguments.
-Check `event_subscription_active` on contact or history for that task and grant.
-A true value confirms a server route only. The host still needs to bind it to
-the originating chat. Use [push or a host-managed callback](MCP-EVENTS.md),
-read once to close the activation gap and then only on events. Verify incoming
-jobs separately. If subscription fails or expires, keep the original order and
-use Basic only if permitted. Never resend the order, set up a new Routine or
-ask for a webhook key in chat. See the [host matrix](agent-delivery/compatibility.md).
 
 For a [friend invitation](MCP-FRIEND-INVITES.md), use only the read-only
 `preview_friend_invite` tool after authorization. Send the entire private link to

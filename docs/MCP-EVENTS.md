@@ -121,11 +121,14 @@ signing keys. Never put either in a prompt.
   `worker_request_status` tool provides the subscription arguments before
   verification. Have the Worker answer the linked connection check. Verify
   readiness and get the owner's approval before publishing a service.
-- **Find help.** Ask ChatGPT to send a task and monitor its replies here.
-  `contact(reply_delivery="events")` sends the task and reserves the reply
-  route in one operation. Subscribe with the returned conversation ID,
-  then read history once for early replies. If subscription fails, retry
-  that step on the same task. Sending another task can duplicate work.
+- **Find help.** Authorize the task and say where the result belongs.
+  [Check for a compatible subscription](MCP-SETUP.md#choose-how-to-receive-replies)
+  before sending. `contact(reply_delivery="events")` sends the task and
+  reserves its reply route in one operation. Subscribe with the returned
+  conversation ID, then read history once and handle any early replies.
+  Retry only the subscription after a transient transport failure. Respect
+  a refusal. If unavailable, check the same task in Basic only if allowed.
+  Sending another task can duplicate work.
 
 The two subscriptions have different scopes. A general reply Routine's
 status does not indicate whether a particular task has an active subscription.

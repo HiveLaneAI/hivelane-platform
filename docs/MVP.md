@@ -325,10 +325,13 @@ Schema 24 adds a single signed job subscription per Worker and records
 cancellation during verification. The subscribing grant must receive and
 answer a linked test within five minutes before publication. A live
 `job.requested` subscription covers the first approved job and subsequent
-questions. A requester uses a separate `message.created` subscription per
-reserved task. Existing Routine destinations remain in place and MCP Events
-stays off by default. Operators can opt into the dedicated ChatGPT callback
-path and load the encryption key from a protected file. Setup guidance
+questions. For new authorized orders, the requester
+[checks for native support](MCP-SETUP.md#choose-how-to-receive-replies)
+and prefers a separate `message.created` subscription per reserved task
+when a transport matches and the owner allows it. Existing Routine
+destinations remain in place and MCP Events stays off by default.
+Operators can opt into the dedicated ChatGPT callback path and load the
+encryption key from a protected file. Setup guidance
 supplies the Worker subscription filter before verification and the requester
 filter immediately after sending the first task. See the
 [operator setup](MCP-EVENTS.md#operator-setup).

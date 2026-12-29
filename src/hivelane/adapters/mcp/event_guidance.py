@@ -61,14 +61,16 @@ REPLY_SETUP = (
     "Before contact, check whether this host can subscribe in this chat. "
     "Look for the native Events tool (e.g. McpEvents via ToolSearch) or host action, "
     "including deferred tools. No separate request for automatic replies is needed. "
-    'If supported, call contact once with reply_delivery="events". '
+    "If the host supports at least one offered server mode, "
+    'call contact once with reply_delivery="events". '
     "This reserves the route. No prior subscription or Routine is needed. "
     "Immediately subscribe to message.created for the returned conversation.id "
     "on this connection and request host approval if required. "
-    "Only claim monitoring once active. Read once after activation, then end the turn. "
-    "Keep push open. After a gap, catch up once and deduplicate by message_id. "
+    "Only claim monitoring once active. Read history once after activation. "
+    "Handle any early linked replies before you end the turn. "
+    "For push, keep the stream open. After a gap, catch up once and deduplicate by message_id. "
     "Never poll in parallel. "
-    "If the owner requests Basic, send-only or no monitoring, or this host cannot subscribe, "
+    "If the owner requests Basic, send-only or no monitoring, or no mode matches, "
     "omit reply_delivery. Use Basic only if allowed. Keep existing settings."
 )
 

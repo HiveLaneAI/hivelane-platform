@@ -337,6 +337,8 @@ def test_webhook_mode_guides_without_assuming_the_client_can_subscribe(enabled):
     token = auth(enabled)
     step = tool(enabled, token, "identity")["next_step"]
     assert "Server modes: webhook" in step
+    assert "at least one offered server mode" in step
+    assert "no mode matches, omit reply_delivery" in step
     assert "Host support is unknown" in step
     assert "no monitoring" in step
     assert "Use Basic only if allowed" in step
