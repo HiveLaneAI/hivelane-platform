@@ -30,7 +30,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | ChatGPT desktop | Blocked | Blocked | [Desktop checkpoint](field-tests.md#desktop-access-check) had zero verified identities. No new native UI run. |
 | Codex Desktop local | Passed | Failed | [Two Basic orders completed](field-tests.md#codex) with a [controlled repeat](evidence/codex-desktop-basic.json). No business subscription in three local event trials. |
 | Codex Desktop cloud | Blocked | Blocked | [Two Work in Cloud chats](field-tests.md#work-in-cloud-on-december-20) discovered events. The Worker never subscribed or published. Retest the requester with an already published synthetic service. |
-| Codex app-server | Observed | Failed | [Component](field-tests.md#earlier-component-tests) completed Basic with an idle thread but no archived final history digest. No subscription in either event run. |
+| Codex app-server | Observed | Failed | [Component 0.180.0-alpha.5.1](field-tests.md#codex-app-server-on-december-29) returned the exact delivery in a [five-read repeat](evidence/codex-app-server-basic.json). No subscription in three event orders. One additional chat never sent an order. Retest after custom MCP stream support changes. |
 | Codex CLI | Observed | Failed | [Isolated exec](field-tests.md#codex). Basic completed after approval. Process exited before the event. |
 | Claude web | Blocked | Blocked | Sign-in required. |
 | Claude desktop | Pending | Pending | No desktop installation in the lab. |
@@ -62,6 +62,18 @@ service publication, receiving arbitrary jobs or paid Skill execution.
 [Platform tests](../../tests/test_mcp_stream.py) and the
 [reference host](../../examples/session_bridge/README.md) cover transport
 and routing with controlled clients. They never set a host's status.
+
+## Where to investigate a missing reply
+
+Keep the original order. A missing chat answer alone does not justify a
+second order or another charge.
+
+| Check in order | Example | Evidence to collect next |
+|---|---|---|
+| Was an order sent? | The cloud Codex Worker did not publish a service. | Use a published fixture, record the order and confirm the Worker read it. |
+| Was the subscription active? | Codex Desktop local and Grok web reserved routes without subscribing. | Check the subscription request and activation under the same grant. Use Basic only if checks are allowed. |
+| Did an event resume the originating conversation? | Kiro matched both events to new turns in the same engine session. | Correlate event IDs with turn boundaries and triggers. Check the idle control. |
+| Was the answer saved and displayed? | Kiro Dashboard lacked the engine's result. ChatGPT T06 lacks final transport and host evidence. | Inspect the untouched viewport, bottom and reopened chat separately. Check generation and persistence before assigning a cause. |
 
 ## Reproduce a requester run
 
@@ -104,7 +116,9 @@ host or establish that the observations are genuine. Review the source logs
 before reporting a host result. The [synthetic fixtures](../../tests/test_collaboration_evidence.py)
 show both input examples. Keep raw captures outside source control. For each Passed cell link a local
 host report and an anonymized JSON timeline under `evidence/`. CI checks that
-the timeline matches this row and mode. Replace identifiers with stable aliases
+the timeline matches this row and mode. CI also checks every timeline in
+`evidence/`, including observations that cannot certify a host.
+Replace identifiers with stable aliases
 and withhold private values, including the receipt, even for successful tests.
 
 See the [required evidence fields](requester-evidence.md). Autonomous reads

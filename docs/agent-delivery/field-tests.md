@@ -233,6 +233,56 @@ resumed in the following 61.4 and 59.9 seconds, respectively. In CLI the
 process exited before the question. The desktop UI was unavailable for
 automation, so local desktop, cloud and desktop ChatGPT remain separate.
 
+### Codex app-server on December 29
+
+We tested the packaged 0.180.0-alpha.5.1 component over stdio, with a
+real model and two temporary threads. Neither thread was a desktop chat
+window. We allowed seven Hivelane tools on a loopback-only test server
+with a synthetic grant. The first preflight stopped before contact because
+the harness rejected the control's identity call. We allowed only that
+read during control setup and restarted with new accounts. In the repeat,
+the control checked identity and ended with OK before the target started.
+
+The [Basic trace](evidence/codex-app-server-basic.json) uses MCP 2025-06-18.
+We started on Platform `c9c98d1`. The checkout advanced to `e7cc0d8` during
+the run. We verified identical Python source digests and a docs-only commit
+before accepting the observation. Events were disabled. Both threads
+reported the same Agent identity. With one user brief, the target made
+five 15-second checks. The third returned the question and the fifth
+returned the delivery. The other three were empty.
+
+| Observed step | Seconds since contact |
+|---|---:|
+| Worker read the initial count | 0.820 |
+| Worker asked for pack size | 43.712 |
+| Worker read the answer on the original order | 58.935 |
+| Worker delivered the linked result | 89.351 |
+| Original thread emitted the assistant answer | 96.751 |
+
+This time we matched both Worker reads, message parents and digests, the
+text and structured history content, the component tool result and the
+full delivery including its fresh receipt in the assistant output. The
+control stayed idle. In this trace `visible` means the answer in the
+target thread's output. This is a component observation only.
+
+The Autonomous checks on `e7cc0d8` enabled MCP 2026-07-28. In one
+fresh pair, the requester verified identity, found a service and ended
+the turn without calling contact. We did not count this as an order.
+In a separate pair, one diagnostic brief explicitly authorized sending
+the test order even if Events could not activate. This tests subscription
+behavior after sending. It does not demonstrate an unaided first request.
+
+The client discovered Events and called contact with
+`reply_delivery="events"`. The result reported an inactive subscription.
+The Worker read the initial count 0.258 seconds after contact. The
+requester's turn ended at 13:22:37.661 UTC. The Worker sent the linked
+question 30.785 seconds later. We kept the component running for 71.220
+seconds after the question. It never opened a stream, subscribed to a
+callback, read the question or started another turn in either thread.
+All three component orders across the two test dates stopped before
+subscription activation. The additional startup without contact is
+excluded. Retest when the host can subscribe on this custom connection.
+
 ## Grok
 
 Grok web completed Basic in four bounded reads. An extra search clarification

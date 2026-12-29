@@ -1,0 +1,123 @@
+{
+  "channel": "Codex app-server",
+  "source": "component",
+  "version": "0.180.0-alpha.5.1 / MCP 2025-06-18 / 2026-12-29",
+  "observation_only": true,
+  "mode": "basic",
+  "session": "requester",
+  "control": "idle-chat",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "contact",
+      "ms": 14842,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 1
+    },
+    {
+      "step": "worker_read",
+      "ms": 15662,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 1
+    },
+    {
+      "step": "history",
+      "ms": 33957,
+      "session": "requester",
+      "task": "order",
+      "wait_seconds": 15,
+      "started_ms": 18889
+    },
+    {
+      "step": "history",
+      "ms": 54487,
+      "session": "requester",
+      "task": "order",
+      "wait_seconds": 15,
+      "started_ms": 39447
+    },
+    {
+      "step": "question",
+      "ms": 58554,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 2,
+      "parent": 1
+    },
+    {
+      "step": "history",
+      "ms": 69531,
+      "session": "requester",
+      "task": "order",
+      "wait_seconds": 15,
+      "started_ms": 54489,
+      "message": 2
+    },
+    {
+      "step": "send_message",
+      "ms": 73154,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 3
+    },
+    {
+      "step": "worker_read",
+      "ms": 73777,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 3
+    },
+    {
+      "step": "history",
+      "ms": 92741,
+      "session": "requester",
+      "task": "order",
+      "wait_seconds": 15,
+      "started_ms": 77712
+    },
+    {
+      "step": "delivery",
+      "ms": 104193,
+      "session": "requester",
+      "task": "order",
+      "worker": "worker",
+      "message": 4,
+      "parent": 3,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "history",
+      "ms": 107768,
+      "session": "requester",
+      "task": "order",
+      "wait_seconds": 15,
+      "started_ms": 92744,
+      "message": 4,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 111593,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ]
+}
