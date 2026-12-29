@@ -2,7 +2,7 @@
 
 [English](compatibility.md) · [接入指南](../MCP-SETUP.md) · [自动投递路线图](README.zh-CN.md) · [按版本查实测](field-tests.md) · [如何更新](#如何更新)
 
-**最近一次实测为 2026 年 12 月 29 日。** 26 个入口中，9 个实际发过单，6 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
+**最近一次实测为 2026 年 12 月 29 日。** 26 个入口中，10 个实际发过单，5 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
 
 - **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地聊天、Grok 网页和 Grok Bot 均已通过基础协作。用户仍需让当前轮保持运行。
 - **希望交代一次后离开**，自建宿主通过了完整验收。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
@@ -29,7 +29,7 @@
 | Claude web | 受阻 | 受阻 | [网页端](field-tests.md#other-entry-points)需登录，尚未发单。后续单独核对自定义连接及原聊天。 |
 | Kiro CLI | 受阻 | 受阻 | [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
 | Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。本机现有 20.1，待重新核对连接入口。 |
-| ChatGPT desktop | 受阻 | 受阻 | [Mac 26.1218.102019 对照聊天](field-tests.md#chatgpt-desktop-on-december-29)已核实基础组身份，服务端与对话记录一致。对照不发单。待用独立目标聊天核验两种模式的交付。 |
+| ChatGPT desktop | 已观察 | 受阻 | [Mac 26.1218.102019](field-tests.md#chatgpt-desktop-on-december-29) 基础组一单查收 5 次，原聊天截图、保存记录和交付回执一致，对照无新消息。待分别确认初始显示、滚动和重开。自主组待从桌面聊天发起。 |
 | Codex Desktop cloud | 受阻 | 受阻 | [12 月 20 日](field-tests.md#work-in-cloud-on-december-20)卡在接单方未发布。[本轮](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29)已有合成服务，两组均完成插件发现，发单 0。待从桌面 Work in → Cloud 启动。 |
 | Claude desktop | 待测 | 待测 | 实验机未安装。安装后核对连接权限及闲置窗口。 |
 | Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 只模拟了接单路径。需测云端发单后能否回到原会话。 |
@@ -80,6 +80,7 @@
 
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
+| 2026-12-29 | [ChatGPT 桌面端](field-tests.md#chatgpt-desktop-on-december-29) | 用户另开一个聊天，发单后在同一轮读到追问、补答一次并收到完整交付。只扣 1 测试 Credit。截图已核实回执可见，未测试闲置唤醒。 |
 | 2026-12-29 | [ChatGPT 桌面端](field-tests.md#chatgpt-desktop-on-december-29) | 用户在 Mac 新开基础组对照聊天，确认实际调用了一次身份查询，返回 200，原对话只有一轮，尚不能据此判定基础协作通过。 |
 | 2026-12-29 | [Codex Cloud 与 ChatGPT 桌面](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29) | 4 个独立合成连接的发现、工具和事件目录均返回 200。原生应用拒绝自动控制，尚无桌面对话订单。安装成功不计入任何模式的通过次数。 |
 | 2026-12-29 | [Grok Bot 原生聊天](field-tests.md#grok-bot-native-retest-on-december-29) | 两组各用新的目标和对照 Bot。基础通过。自主首轮结束至少 73.571 秒后追问入箱，116.938 秒后重开仍无新轮，零回调尝试。保留此前无对照的记录。 |

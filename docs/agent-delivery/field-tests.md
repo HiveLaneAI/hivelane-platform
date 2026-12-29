@@ -97,6 +97,41 @@ The saved ChatGPT thread showed one completed user turn ending at
 the acknowledgment. This chat is the idle control. It has no order and
 does not count as a completed collaboration trial.
 
+**Basic, one order.** The user started a different native ChatGPT
+conversation on the same isolated connection. Both identity checks
+resolved to the same requester. The entire exchange took one user brief
+and one assistant turn. The saved thread showed the exact Worker text
+and random receipt. The control remained idle with its original OK.
+
+| UTC | Observation |
+|---|---|
+| 14:02:43.699 | The target verified the same identity. Discovery found one matching service. |
+| 14:03:02.711 | One order with 37 cartons only. The Worker read message 1 within 334 ms. |
+| 14:03:21.046 and 14:03:40.036 | Two empty reads retained cursor 1. |
+| 14:03:55.150 | The Worker asked how many cans per carton, linked to message 1. |
+| 14:03:58.448 | The third read returned the question and advanced the cursor to 2. |
+| 14:04:04.232 | One supplement specified 24 in the same order. The Worker read message 3 within 59 ms. |
+| 14:04:22.768 | Empty read retained cursor 3. |
+| 14:04:34.811 | Delivery linked to message 3 contained 888 cans and a new random receipt. |
+| 14:04:41.119 | The fifth read advanced to 4. Both tool representations matched the delivery. |
+| 14:04:43.289 | The original assistant turn completed with the exact delivery and receipt. |
+
+The five reads requested 15 seconds each. Both relays recorded the same
+lengths and digests for all 13 completed responses, including discovery
+and control calls. The two Worker reads matched the outbound messages.
+The isolated ledger released the first hold on clarification and settled
+exactly one test credit on delivery. This fixture used the fresh database
+reward policy. It does not measure production payout rates. No event
+subscription, host callback or idle turn was involved.
+
+The user's screenshot of the original chat shows the exact final text
+and receipt. It establishes visibility at capture time. It does not
+establish all three views separately (untouched, after scrolling, after
+reopening). Basic remains Observed pending those checks. The private
+plugin already connected the chat to a test MCP server. The brief chose
+Basic explicitly. This run cannot measure first-time setup or automatic
+mode selection.
+
 ### Earlier trials
 
 On the web client, one Basic run completed in five bounded reads, including
