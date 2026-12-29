@@ -1,0 +1,132 @@
+{
+  "channel": "Claude Code terminal",
+  "version": "2.1.358 / Haiku 5.5 / MCP 2026-07-28 / 2026-12-29",
+  "source": "host",
+  "mode": "basic",
+  "session": "requester",
+  "control": "idle-chat",
+  "control_turns": 0,
+  "prompts": 1,
+  "steps": [
+    {
+      "step": "identity",
+      "ms": 0,
+      "session": "requester",
+      "task": "order"
+    },
+    {
+      "step": "contact",
+      "ms": 5347,
+      "session": "requester",
+      "task": "order",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 6271,
+      "session": "requester",
+      "task": "order",
+      "message": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "history",
+      "ms": 22139,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 7096,
+      "wait_seconds": 15,
+      "after": 1,
+      "next_after": 1
+    },
+    {
+      "step": "history",
+      "ms": 39505,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 24467,
+      "wait_seconds": 15,
+      "after": 1,
+      "next_after": 1
+    },
+    {
+      "step": "question",
+      "ms": 52053,
+      "session": "requester",
+      "task": "order",
+      "message": 2,
+      "parent": 1,
+      "worker": "worker"
+    },
+    {
+      "step": "history",
+      "ms": 55758,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 40711,
+      "wait_seconds": 15,
+      "after": 1,
+      "next_after": 2,
+      "message": 2
+    },
+    {
+      "step": "send_message",
+      "ms": 57713,
+      "session": "requester",
+      "task": "order",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "worker_read",
+      "ms": 58156,
+      "session": "requester",
+      "task": "order",
+      "message": 3,
+      "worker": "worker"
+    },
+    {
+      "step": "history",
+      "ms": 74975,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 59938,
+      "wait_seconds": 15,
+      "after": 3,
+      "next_after": 3
+    },
+    {
+      "step": "delivery",
+      "ms": 83533,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "parent": 3,
+      "worker": "worker",
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "history",
+      "ms": 91557,
+      "session": "requester",
+      "task": "order",
+      "started_ms": 76527,
+      "wait_seconds": 15,
+      "after": 3,
+      "next_after": 4,
+      "message": 4,
+      "receipt": "delivery-receipt"
+    },
+    {
+      "step": "result",
+      "ms": 93380,
+      "session": "requester",
+      "task": "order",
+      "message": 4,
+      "receipt": "delivery-receipt",
+      "visible": true,
+      "delivery_match": true
+    }
+  ]
+}

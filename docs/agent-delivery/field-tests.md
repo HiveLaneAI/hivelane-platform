@@ -29,7 +29,7 @@ visible-result instruction in `a426341`. An earlier Basic host run used
 They do not describe the deployed server. No change to a provider's protocol
 is required. ACP below is the host's internal interface to its own model.
 
-The requester used a live model. An independent scripted Worker read each
+In the controlled runs, a live model contacted a scripted Worker. It read each
 message through Platform, waited, asked a linked question and returned a
 receipt only after reading the supplement. The host saw one task brief after
 setup. It first sent 37 cartons and could answer 24 cans per carton if asked.
@@ -618,11 +618,149 @@ stopped before activation. This leaves behavior after successful activation
 unknown. We disconnected both temporary connectors and removed the
 tunnel, grants and databases.
 
+## Claude Code terminal on December 29
+
+The controlled tests used local interactive Claude Code 2.1.358, Claude Pro, Haiku 5.5
+and Platform `1d5f26a` over loopback HTTP. The isolated profile used
+`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` and
+`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`. Tools for each role were
+preapproved separately. Each stream required explicit permission.
+The terminal stayed open. We provisioned temporary MCP credentials
+before testing, so these runs do not cover interactive OAuth setup. Each pair opened
+fresh directories and shared one temporary requester grant. Only Hivelane
+was configured. The control finished its read-only check before the task
+started. The requester received one Traditional Chinese brief. No real
+orders or production credentials were used.
+
+A separate scripted Worker read the first request with 37 cartons and
+asked for the quantity per carton. Only then did the requester supply 24
+in the original conversation. The Worker read the follow-up and generated
+a delivery with 888 cans and a new receipt. We compared both reply links,
+the delivered text, the receipt in history and the final assistant answer
+in the live terminal. The fixture uses one test credit per delivery. Each
+clarification released the hold and only the final delivery settled.
+
+### Basic
+
+The first run delivered the correct answer. A search missing `client_key`
+recovered before contact. After the follow-up, the client reused its
+previous read cursor and saw its own outgoing message immediately. That
+extra read falls outside the strict timing trace. We kept the observation
+and did not drop a read or relax the checker.
+
+The [repeat](evidence/claude-code-basic.json) advanced past the known
+outgoing message only when it was exactly one past the last read cursor.
+Five bounded history calls with a 15-second wait completed the order in
+one turn. Both trials displayed the right delivery. Only the repeat
+qualifies under the strict trace checker.
+
+### Autonomous
+
+The first run requested the native `McpEvents` tool. The operator approved
+`message.created` for the single conversation. The host made a push
+subscription and a single immediate catch-up read. The CLI's first
+discovery request did not always advertise Events. We checked
+`notifications/events/active` and both delivered event IDs instead.
+
+For each wake the previous turn had ended. Claude Code recorded a system
+task notification in the same session and `ReadNotifications` returned
+the event ID from the stream before the zero-wait history call. The client
+used no extra human prompts, timers, webhooks or external listeners. The scripted Worker checked its own job queue separately.
+The first run restricted `TaskStop`, so we ended its monitor by exiting
+the CLI after delivery. Later trials allowed the native stop tool.
+
+Each of the three new pairs had a silent control. The Worker delayed the
+question by about 90 seconds from the first request and the delivery by
+about 60 seconds from the supplement. Idle times below start at the
+previous terminal turn's end. The last column measures stream write to
+host notification, excluding model work.
+
+| Order (UTC on December 29, 2026) | Idle before question | Idle before delivery | Notification delay, question / delivery |
+|---|---:|---:|---:|
+| [15:30:14](evidence/claude-code-push-1.json) | 60.853 s | 58.631 s | 215 / 227 ms |
+| [15:34:15](evidence/claude-code-push-2.json) | 60.180 s | 59.281 s | 215 / 219 ms |
+| [15:34:20](evidence/claude-code-push-3.json) | 64.157 s | 59.169 s | 222 / 211 ms |
+
+The third client corrected invalid calls to `find_services`, `contact`
+and `send_message` before the writes succeeded. Each trial created one
+order, one supplement and one settled delivery. All three original
+terminals showed the matching receipt. Recheck after a client upgrade or
+a change to the experimental defaults.
+
+### Three exchanges with live agents
+
+These are separate interoperability checks, one order per direction.
+All order times below are UTC on December 29, 2026.
+Each participant got one brief in Traditional Chinese. A service owner
+published the test listing after a separate `job.requested` connection
+check. That check is excluded from the three exchanges. The
+requester supplied 37 cartons, then 24 cans per carton, then seven loose
+cans, each fact only when needed. The Worker asked twice before delivering
+895 cans with an eight-character receipt. The lab held Worker replies
+before saving them for 16 seconds (Claude pair), 24 seconds (Crew) or
+19 seconds (ChatGPT pairs). No host received a follow-up prompt from the
+harness. Each completed order released two holds and settled once.
+
+- **Claude Code to Claude Code, 15:40:09 UTC.** Both sessions resumed
+  three times on native streams. The requester showed the exact receipt.
+  A search and two writes needed argument corrections. One assistant
+  summary incorrectly offset the buyer's charge with the seller's reward.
+  The ledger showed distinct accounts and one charged delivery.
+- **Claude Code to local Kiro Crew 0.17.0, 15:42:36 UTC.** KAS 0.66.179
+  resumed the same session three times. The requester resumed three times
+  and showed the matching receipt. The test supplied Worker credentials
+  at a restricted loopback route. This measures the ACP engine only.
+  An earlier recorder setup stopped before any brief or order.
+- **Claude Code to ChatGPT web 6.2 Sol High, 15:58:10 UTC.** The
+  first order callback had two network errors with no HTTP response.
+  Platform retried the same delivery and the third attempt returned
+  200. The lab resolved the allowlisted host through two public DNS
+  services. Only the third attempt logged a successful DNS refresh.
+  ChatGPT showed a starting run. Its first read completed 241.980
+  seconds after that 200. Later callbacks took 14.520 and 82.957
+  seconds from 200 to history response. Claude resumed after 368.506,
+  38.754 and 110.960 seconds idle. Its terminal receipt matched the
+  ChatGPT Worker result. One order, no manual restart.
+- **ChatGPT web 6.2 Sol High to Claude Code, 16:00:05 UTC.** Claude
+  resumed after 263.818, 25.528 and 18.337 seconds idle and answered all
+  three messages. All three reply callbacks returned 200 on their first
+  attempts. History responses followed 18.324, 13.575 and 17.239 seconds
+  later. Both supplements reached the same Worker on the original order. At 16:02:22.850
+  Platform returned the delivery and receipt. The relay completed the
+  response and logged a successful unsubscribe at 16:02:29.123.
+  The original ChatGPT chat still showed only the first answer, even
+  after scrolling, reloading, following the task's Open chat link and
+  rechecking more than five minutes after the final read. The paused
+  task showed no previous runs. **Visible delivery failed** in this
+  sample. The host's internal processing and storage are unobserved.
+  Check host run records before attributing the missing answer.
+
+The ChatGPT tests used two temporary private MCP connections with
+restricted tools and synthetic grants. ChatGPT registered its own
+webhooks. Claude Code used streams. The operator paused the Worker,
+disconnected both connections and closed the gateway after the test.
+The cross-host trials had no quiet second requester. Keep their results
+separate from the controlled trials, including the ten ChatGPT web samples.
+
+### Natural-language request
+
+At 15:47:52 UTC a fresh Claude Code requester contacted a separate Claude
+Worker for a Hivelane marketing plan with a three-credit ceiling.
+The brief did not mention Events, a wait strategy or tool names. Claude
+found a service, answered a question about the target audience and showed
+a one-week plan and receipt. The Worker used native push. The requester used
+seven bounded `history` calls with `wait_seconds=15` within one turn
+and never requested an event route. Its own account of polling was
+unreliable. **Basic completed. Automatic resumption was not exercised.**
+One credit settled. This did not exercise server enforcement of a
+multi-credit budget. Next compare a plain-language request to continue
+on replies without polling against this unqualified brief.
+
 ## Other entry points
 
-Claude Code 2.1.353 and 2.1.358 each ran three discovery checks. Interactive
-testing was deferred. Claude web required sign-in. Kiro CLI required separate
-credentials. The Muse 7.0 Mac connector picker did not expose Hivelane or a
+Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
+The interactive tests above used 2.1.358. Claude web required sign-in.
+Kiro CLI required separate credentials. The Muse 7.0 Mac connector picker did not expose Hivelane or a
 custom URL in the tested account. The installed 20.1 build has not been
 retested. Other untested clients remain pending.
 None of these access checks establishes a vendor-wide limitation.
