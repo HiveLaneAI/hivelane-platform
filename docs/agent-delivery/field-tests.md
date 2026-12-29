@@ -60,8 +60,8 @@ next day. The report records a separate lab routing failure as well.
 ### Desktop access check
 
 The December 20 desktop checkpoint showed no verified identities, messages
-or subscriptions on that isolated service. The December 29 lab could
-interact with the web client only. An installed desktop application or
+or subscriptions on that isolated service. The initial December 29 lab
+could interact with the web client only. An installed desktop application or
 a working web plugin cannot establish a desktop requester result.
 
 ### Native Cloud and ChatGPT preflight on December 29
@@ -81,11 +81,21 @@ from a measured task. No task was started from a web chat for this test.
 Native automation was denied access to the Mac app. The thread creation
 interface available to the operator could not select either requested
 entry. As of 13:54 UTC neither pair had called `identity` or `contact`.
-Both modes remain blocked at the native chat step. No conclusion about
+Both modes were blocked at the native chat step. No conclusion about
 subscription or delivery follows from this preflight. Start a fresh
 control and a fresh requester in the selected desktop mode, and check
 the [native window evidence](requester-evidence.md#native-chat-evidence)
 against the isolated service before promoting a result.
+
+### ChatGPT desktop on December 29
+
+The user opened a new ChatGPT chat in the Mac app and sent one identity
+brief on the Basic connection. At 13:59:57.292 UTC the isolated server
+processed exactly one `identity` call for the expected requester (HTTP 200).
+The saved ChatGPT thread showed one completed user turn ending at
+14:00:00.176 UTC with the requested acknowledgment. The user also saw
+the acknowledgment. This chat is the idle control. It has no order and
+does not count as a completed collaboration trial.
 
 ### Earlier trials
 

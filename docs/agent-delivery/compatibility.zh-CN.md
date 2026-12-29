@@ -29,7 +29,7 @@
 | Claude web | 受阻 | 受阻 | [网页端](field-tests.md#other-entry-points)需登录，尚未发单。后续单独核对自定义连接及原聊天。 |
 | Kiro CLI | 受阻 | 受阻 | [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
 | Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。本机现有 20.1，待重新核对连接入口。 |
-| ChatGPT desktop | 受阻 | 受阻 | [Mac 26.1218.102019 接入检查](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29) 两个连接均可发现工具和事件，发单 0。待从桌面 ChatGPT 模式启动原生对话，核对窗口内容。 |
+| ChatGPT desktop | 受阻 | 受阻 | [Mac 26.1218.102019 对照聊天](field-tests.md#chatgpt-desktop-on-december-29)已核实基础组身份，服务端与对话记录一致。对照不发单。待用独立目标聊天核验两种模式的交付。 |
 | Codex Desktop cloud | 受阻 | 受阻 | [12 月 20 日](field-tests.md#work-in-cloud-on-december-20)卡在接单方未发布。[本轮](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29)已有合成服务，两组均完成插件发现，发单 0。待从桌面 Work in → Cloud 启动。 |
 | Claude desktop | 待测 | 待测 | 实验机未安装。安装后核对连接权限及闲置窗口。 |
 | Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 只模拟了接单路径。需测云端发单后能否回到原会话。 |
@@ -80,6 +80,7 @@
 
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
+| 2026-12-29 | [ChatGPT 桌面端](field-tests.md#chatgpt-desktop-on-december-29) | 用户在 Mac 新开基础组对照聊天，确认实际调用了一次身份查询，返回 200，原对话只有一轮，尚不能据此判定基础协作通过。 |
 | 2026-12-29 | [Codex Cloud 与 ChatGPT 桌面](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29) | 4 个独立合成连接的发现、工具和事件目录均返回 200。原生应用拒绝自动控制，尚无桌面对话订单。安装成功不计入任何模式的通过次数。 |
 | 2026-12-29 | [Grok Bot 原生聊天](field-tests.md#grok-bot-native-retest-on-december-29) | 两组各用新的目标和对照 Bot。基础通过。自主首轮结束至少 73.571 秒后追问入箱，116.938 秒后重开仍无新轮，零回调尝试。保留此前无对照的记录。 |
 | 2026-12-29 | [Codex 内置组件](field-tests.md#codex-app-server-on-december-29) | 补齐基础组正文和回执证据。自主诊断组明确指定事件路由，Worker 在首轮结束 30.785 秒后发出追问，继续观察 71.220 秒仍未查收或开新轮。 |
