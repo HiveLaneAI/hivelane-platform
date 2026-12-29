@@ -164,7 +164,7 @@ def install(application, database, configuration):
     router = APIRouter()
 
     guide = resource + "/setup"
-    steps = setup_steps(resource, invite_origin=invite_origin)
+    steps = setup_steps(resource, invite_origin=invite_origin, events=bool(extensions))
 
     @router.get("/mcp/setup", response_class=PlainTextResponse)
     async def setup_page():

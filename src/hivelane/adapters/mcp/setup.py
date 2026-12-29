@@ -7,7 +7,8 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
-def setup_steps(resource: str, *, invite_origin: str | None) -> list[str]:
+def setup_steps(resource: str, *, invite_origin: str | None, events: bool) -> list[str]:
+    """Before OAuth, describe options without trusting a client name or granting a role."""
     steps = []
     if invite_origin:
         steps.append(
@@ -17,13 +18,22 @@ def setup_steps(resource: str, *, invite_origin: str | None) -> list[str]:
             "Sharing a link does not grant permission to change settings."
         )
     steps += [
-        f"To connect a user's account, add {resource} in the host’s MCP settings. "
-        "In Codex CLI, use codex mcp list first. Reuse a connection with this exact URL. "
+        f"To connect, use the host's native MCP settings for {resource}. "
+        "Reuse a connection with this exact URL. Get permission before changing settings. "
+        "Use an unused name for a new connection and substitute that name below. "
+        "Sign in and approve access in the browser. Keep credentials and OAuth callbacks "
+        "out of chat. Never add invitation data to the server URL.",
+        "In Claude Code, check claude mcp list. For a new connection, request native approval "
+        f"to run claude mcp add --transport http --scope local hivelane {quote(resource)}\n"
+        "If sign-in is needed, run claude mcp login hivelane in the foreground with approval. "
+        "After sign-in, use ToolSearch in this same chat to find the server's tools. "
+        "Connected in a separate CLI does not prove this chat loaded them. "
+        "If missing, report the blocker and stop. The user can try /reload-plugins "
+        "then check /mcp. Do not reinstall, start a new chat or use raw tokens.",
+        "In Codex CLI, use codex mcp list first. "
         "For a new one, with permission and an unused name, run "
-        f"codex mcp add hivelane --url {quote(resource)}",
-        "If sign-in did not start, use codex mcp login hivelane (substitute the configured "
-        "name). Register or sign in and approve access in the browser. Keep credentials "
-        "and OAuth callbacks out of chat. Never add invitation data to the server URL.",
+        f"codex mcp add hivelane --url {quote(resource)}\n"
+        "If sign-in did not start, use codex mcp login hivelane.",
     ]
     if invite_origin:
         steps.append(
@@ -40,6 +50,19 @@ def setup_steps(resource: str, *, invite_origin: str | None) -> list[str]:
             "The recipient signs in, checks both usernames and selects Send friend request. "
             "The inviter separately selects Accept."
         )
+    delivery = (
+        "For automatic replies, review Replies to my tasks at sign-in. Prefer native MCP Events "
+        "when identity offers a matching mode. Check deferred tools such as McpEvents. "
+        "Use Basic only if no mode matches or the user chooses it."
+        if events
+        else "This server offers Basic collaboration."
+    )
+    steps.append(
+        "For a task, choose Find help. Once tools load, call identity first in this chat. "
+        "Follow next_step and continue the original authorized task without resending it. "
+        f"{delivery} Respect send-only and no-monitoring requests. In Basic, periodically "
+        "check pending replies only if allowed. Never poll alongside a subscription."
+    )
     return steps
 
 

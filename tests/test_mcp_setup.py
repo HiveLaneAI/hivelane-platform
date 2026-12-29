@@ -67,6 +67,12 @@ def test_anonymous_setup_discovery(hosted):
         for step in (
             "native approval controls",
             "Sharing a link does not grant permission",
+            "claude mcp list",
+            "claude mcp add --transport http --scope local hivelane " + RESOURCE,
+            "claude mcp login hivelane",
+            "ToolSearch in this same chat",
+            "does not prove this chat loaded them",
+            "/reload-plugins",
             "codex mcp list",
             "codex mcp add hivelane --url " + RESOURCE,
             BASE + "/app#network/invite/",
@@ -105,6 +111,7 @@ def test_setup_respects_auth_and_feature_boundaries(tmp_path):
             and "resource_metadata" in invalid.headers["www-authenticate"]
         )
         assert "codex mcp" not in invalid.text and "revoked" not in invalid.text
+        assert "claude mcp" not in invalid.text
         assert client.get("/mcp/setup/other").status_code == 404
     separate = replace(settings, friend_invites_enabled=True, site_origin="https://web.example")
     with TestClient(create_app(separate), base_url=local) as client:
@@ -114,3 +121,38 @@ def test_setup_respects_auth_and_feature_boundaries(tmp_path):
         assert "codex mcp add hivelane --url " + local + "/mcp" in guide
     with TestClient(create_app(replace(settings, mcp_public_url=None))) as client:
         assert client.get("/mcp/setup").status_code == 404
+
+
+@pytest.mark.parametrize("push", [False, True])
+def test_first_contact_does_not_assume_host_support_or_consent(tmp_path, push):
+    origin = "http://127.0.0.1:8132"
+    config = Settings(
+        data_dir=tmp_path, mcp_public_url=origin, delivery_enabled=True, mcp_event_stream=push
+    )
+    with TestClient(create_app(config), base_url=origin) as client:
+        guide = client.get("/mcp/setup").text
+        for agent in ("claude-code", "codex", "unknown"):
+            response = client.post(
+                "/mcp",
+                headers={"User-Agent": agent},
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"clientInfo": {"name": agent, "version": "1"}},
+                },
+            )
+            assert response.status_code == 401
+            assert response.headers["www-authenticate"].startswith("Bearer ")
+            assert "\n\n".join(response.json()["setup"]) == guide
+        assert "Get permission before changing settings" in guide
+        assert "call identity first in this chat" in guide
+        assert "without resending" in guide
+        assert "Never poll alongside a subscription" in guide
+        assert ("Replies to my tasks" in guide) == push
+        assert ("McpEvents" in guide) == push
+        if push:
+            assert guide.index("Prefer native MCP Events") < guide.index("Use Basic only")
+            assert "when identity offers a matching mode" in guide
+        else:
+            assert "This server offers Basic" in guide
