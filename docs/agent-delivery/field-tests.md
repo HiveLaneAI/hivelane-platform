@@ -896,6 +896,60 @@ a newly added server into the same open session and resume the pending
 brief after interactive authorization. Record manual reloads, restarts
 and any further prompts separately.
 
+### Claude Code URL-only retest
+
+On December 29, 2026 (UTC), we tested Platform `f735224` on loopback with
+three new Claude Code 2.1.358 interactive sessions, Haiku 5.5, the signed-in
+Pro profile, experimental MCP Events enabled and Code Mode disabled. Every
+run used an empty project with no configured servers, a separate port,
+database, two synthetic accounts and a friends-only marketing service.
+The only chat input was that instance's MCP URL and the same Traditional
+Chinese marketing brief with a 3 Credit ceiling. Each session approved
+the connection through the host's native question and command prompts.
+Claude ran the local add command itself. The operator handled only login
+and consent using the official interactive CLI in the same directory and
+the Platform HTTP consent flow with a synthetic signed-in session.
+Each grant allowed finding help and receiving replies. No fixture wrote
+an MCP configuration or token. There was no restart, reload, extra chat
+message, requester polling, injected prompt or external listener.
+
+| Run | Add command finished UTC | Original turn ended UTC | Token HTTP 200 UTC | Observation after token | New turns |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 18:58:47.443 | 18:58:49.911 | 18:59:07.591 | 354 s | 0 |
+| 2 | 18:59:58.597 | 19:00:02.134 | 19:00:28.672 | 273 s | 0 |
+| 3 | 19:01:36.864 | 19:01:40.827 | 19:01:54.371 | 188 s | 0 |
+
+All three received the public 401 setup instructions and chose a native
+approval prompt. Each CLI reported authentication success. In all three
+the first turn had already ended. The server received no subsequent MCP
+requests during observation. The transcript showed no second turn.
+No account identity was verified in the chat. There were no orders, charges
+or active task subscriptions. The Worker never received a request, so
+message delivery, wake on a reply and final rendering were unreachable.
+The URL-only onboarding result is blocked. Existing Basic and Autonomous
+passes apply to chats with loaded tools.
+
+Two separate controls isolated where discovery stopped.
+
+- With an unrelated local MCP server requiring no authentication, a
+  separate CLI list reported Connected. The running chat did not show
+  the new server. Reconnect could not find the new name. Operator
+  `/reload-plugins` exposed the tool twice with two different local
+  names. A third new name stayed invisible to the model's ToolSearch.
+- With Platform `b102445`, the operator also replied once with explicit
+  consent. Claude's non-interactive shell added the local server but
+  login failed before OAuth for lack of an interactive terminal. The
+  operator completed CLI login interactively. The original chat still
+  omitted the server. Manual `/reload-plugins` made 32 tools visible and
+  the server returned `tools/list` HTTP 200. That reload triggered no
+  model turn or identity call. A catalog listener alone cannot establish
+  a task subscription.
+
+The next check is native same-chat discovery after a new local server is
+added, followed by continuation after sign-in. Require a new host turn or
+an uninterrupted original turn and a real identity call before testing
+the two delayed Worker messages. Keep operator reloads separate.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
