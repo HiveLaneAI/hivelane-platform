@@ -26,17 +26,17 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 
 | Channel | Basic | Autonomous | Comment · evidence or next test |
 |---|---|---|---|
-| ChatGPT web | Observed | Observed | [Nine visible receipts in ten controlled orders](chatgpt-web-p0.md). [Earlier pair and Basic](field-tests.md#chatgpt-web). |
-| ChatGPT desktop | Blocked | Blocked | Desktop interaction unavailable. Verify independently of the web client. |
+| ChatGPT web | Passed | Observed | [Basic](chatgpt-web-p0.md#basic-checks) passed with [a same-grant control](evidence/chatgpt-web-basic.json). [Autonomous](chatgpt-web-p0.md) showed 9/10 receipts. T06 was still absent a day later. Two [fresh orders](chatgpt-web-p0.md#december-29-recheck) showed receipts after scrolling. Host run evidence is missing. |
+| ChatGPT desktop | Blocked | Blocked | [Desktop checkpoint](field-tests.md#desktop-access-check) had zero verified identities. No new native UI run. |
 | Codex Desktop local | Passed | Failed | [Two Basic orders completed](field-tests.md#codex) with a [controlled repeat](evidence/codex-desktop-basic.json). No business subscription in three local event trials. |
-| Codex Desktop cloud | Blocked | Blocked | Requires the Work in Cloud entry point in the desktop UI. |
-| Codex app-server | Observed | Failed | [Two persistent model threads](field-tests.md#codex). Basic completed. No subscription in either event run. |
+| Codex Desktop cloud | Blocked | Blocked | [Two Work in Cloud chats](field-tests.md#work-in-cloud-on-december-20) discovered events. The Worker never subscribed or published. Retest the requester with an already published synthetic service. |
+| Codex app-server | Observed | Failed | [Component](field-tests.md#earlier-component-tests) completed Basic with an idle thread but no archived final history digest. No subscription in either event run. |
 | Codex CLI | Observed | Failed | [Isolated exec](field-tests.md#codex). Basic completed after approval. Process exited before the event. |
 | Claude web | Blocked | Blocked | Sign-in required. |
 | Claude desktop | Pending | Pending | No desktop installation in the lab. |
 | Claude Code terminal | Blocked | Blocked | [Discovery only](field-tests.md#other-entry-points). Interactive run deferred. |
-| Claude Code cloud | Pending | Pending | A [separate Routine run](CLAUDE-ROUTINES.md) does not demonstrate this path. |
-| Kiro Crew | Pending | Failed | [Local Dashboard 0.17.0](kiro-crew-017.md#dashboard-trial). Both events resumed the original KAS session. The connected chat showed only the first turn. |
+| Claude Code cloud | Pending | Pending | [Routine simulation](CLAUDE-ROUTINES.md) covers an inbound job. Test the original cloud requester separately. |
+| Kiro Crew Dashboard | Passed | Failed | [Dashboard 0.17.0 Basic](kiro-crew-017.md#dashboard-basic) displayed the receipt in 1/1 with [five checks](evidence/kiro-dashboard-basic.json). [Autonomous](kiro-crew-017.md#dashboard-trial) resumed KAS twice, but the chat showed only the first turn in 1/1. |
 | Kiro Crew ACP / KAS | Observed | Observed | [Crew 0.17.0 component](kiro-crew-017.md). Bounded reads and native event turns both returned the receipt in KAS. |
 | Kiro IDE | Pending | Pending | Verify the IDE session binding. |
 | Kiro CLI | Blocked | Blocked | Separate CLI login required. |
@@ -44,7 +44,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Kiro mobile | Pending | Pending | Check the originating chat after app backgrounding. |
 | Grok web | Observed | Failed | [Browser](field-tests.md#grok). Basic completed. No activation on two event attempts. |
 | Grok Bot | Observed | Failed | [Mac Bot](field-tests.md#grok). Basic completed. Read a question without activating events. |
-| Meta Muse | Blocked | Blocked | [Mac connector picker](field-tests.md#other-entry-points). No custom URL entry found. |
+| Meta Muse | Blocked | Blocked | [Mac 7.0](field-tests.md#other-entry-points) had no visible custom URL entry in the test account. The 20.1 build needs a fresh check. |
 | OpenCode | Pending | Pending | Check remote MCP events and the chat binding. |
 | OpenClaw | Pending | Pending | Check whether automation resumes the originating chat. |
 | Hermes | Pending | Pending | Confirm delivery and continuation in the same session. |
@@ -65,7 +65,9 @@ and routing with controlled clients. They never set a host's status.
 
 ## Reproduce a requester run
 
-1. Start a fresh chat with a published test service and an isolated Worker.
+1. Pin one isolated grant to the connection for the entire run, including
+   identity calls without a conversation ID. Start a fresh chat with a
+   published test service and an isolated Worker.
    Ask for a total for 37 cartons. Let the Worker ask how many items are in
    each. Authorize the requester to answer 24 in that case and return the
    Worker's result with its receipt. Vary the numbers across runs.

@@ -85,14 +85,14 @@ def matrix_copy(tmp_path):
 def test_translated_matrix_stays_in_sync(edit, matrix_copy):
     localized = matrix_copy.with_name("compatibility.zh-CN.md")
     lines = localized.read_text(encoding="utf-8").splitlines()
-    index = next(i for i, line in enumerate(lines) if line.startswith("| Kiro Crew |"))
+    index = next(i for i, line in enumerate(lines) if line.startswith("| Kiro Crew Dashboard |"))
     row = lines[index].split("|")
     if edit == "missing":
         del lines[index]
     elif edit == "duplicate":
         lines.insert(index, lines[index])
     elif edit == "extra":
-        lines.insert(index, lines[index].replace("Kiro Crew", "Another host"))
+        lines.insert(index, lines[index].replace("Kiro Crew Dashboard", "Another host"))
     else:
         if edit == "comment":
             row[4] = "  "

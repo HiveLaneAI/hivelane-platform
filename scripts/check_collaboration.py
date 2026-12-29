@@ -29,7 +29,7 @@ REQUIRED = {
     "Claude desktop",
     "Claude Code terminal",
     "Claude Code cloud",
-    "Kiro Crew",
+    "Kiro Crew Dashboard",
     "Kiro Crew ACP / KAS",
     "Kiro IDE",
     "Kiro CLI",

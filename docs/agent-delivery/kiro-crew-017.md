@@ -1,8 +1,48 @@
 # Kiro Crew 0.17.0 and KAS 0.66.179
 
-The signed-in local Dashboard failed the visible delivery check in one
-Autonomous trial. KAS handled both messages on its original session.
+The signed-in local Dashboard displayed the delivery in one Basic trial.
+It failed the visible delivery check in a separate Autonomous trial,
+even though KAS handled both messages on its original session.
 The [component runs](#component-setup) below test the engine separately.
+
+## Dashboard basic
+
+One [Dashboard run](evidence/kiro-dashboard-basic.json) passed on
+2026-12-29. Two fresh, temporary chats shared the same Crew profile.
+The requester used only `@hivelane` for external tools. A local fixture
+provided two synthetic accounts, an existing OAuth grant and a scripted
+Worker. Platform `bba0cbb` disabled both Events transports. The two discovery
+responses offered Basic guidance. The ordinary subscription filters
+covered only tool and resource list changes.
+
+One prompt authorized up to five minutes of checking for replies and a
+same-order answer if asked. Crew recorded one user turn. The requester
+called `history` five times with `wait_seconds=15`. Calls 1, 2 and 4
+returned empty pages. The Worker read the initial 37-carton question
+without the pack size, then read the authorized 24 cans per carton on
+the same order.
+
+| Checkpoint | Seconds after contact |
+|---|---:|
+| Worker read the question | 0.363 |
+| Worker asked for the pack size | 48.174 |
+| Third read returned the follow-up | 54.288 |
+| Worker read the answer | 59.361 |
+| Worker delivered the result | 80.721 |
+| Fifth read returned the delivery | 93.174 |
+| Dashboard saved the assistant's answer | 96.699 |
+
+The original tab showed one user message and the exact 888-can delivery
+with the Worker's random receipt. An offline check matched this observation
+to the Worker reply, MCP history, Crew's final message and the saved chat.
+Both Worker reads matched the outgoing messages. Both replies matched
+their parent IDs. The control stayed untitled with no recorded turn.
+The trace uses aliases and timestamps relative to the identity response.
+Its last timestamp records persistence. The tab was checked separately.
+
+The requester stayed active throughout. This verifies bounded polling
+after authorization. It does not establish idle wake-up or first-time
+OAuth.
 
 ## Dashboard trial
 

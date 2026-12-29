@@ -4,9 +4,9 @@
 
 **最近一次实测为 2026 年 12 月 29 日。** 26 个入口中，9 个实际发过单，6 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
 
-- **需要在对话里等到答案**，优先参考 Codex Desktop 本地聊天。基础协作两单都完成了，用户仍需让当前轮保持运行。
+- **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard 和 Codex Desktop 本地聊天均已通过基础协作。用户仍需让当前轮保持运行。
 - **希望交代一次后离开**，自建宿主通过了完整验收。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
-- **使用 Kiro Crew**，本机引擎已自动完成两次续跑。Dashboard 原窗口和保存记录都只有第一轮。不要向用户承诺窗口会显示交付。
+- **使用 Kiro Crew Dashboard**，可以让当前轮持续查收。基础协作的原窗口和保存记录都有交付。自主协作只在引擎里续跑，窗口和保存记录都只有第一轮。
 
 ## 怎样看结果
 
@@ -17,22 +17,22 @@
 | 入口 | 基础协作 | 自主协作 | Comment · 实测结果与复测条件 |
 |---|---|---|---|
 | Self-hosted agent | 通过 | 通过 | [自建宿主](field-tests.md#kiro-crew-and-the-self-hosted-agent)持有原会话。基础组查收 5 次。自主组两次完成，B 组完整记录了零等待与静默对照。A 组缺少等待参数，仅供观察。 |
-| ChatGPT web | 已观察 | 已观察 | [网页端](chatgpt-web-p0.md)基础组查收 5 次。自主组 20 次回调均获确认，10 单均返回完整正文，9 单原对话可见。T06 重开仍缺失。复测要先记录原标签页，再打开副本。 |
+| ChatGPT web | 通过 | 已观察 | [基础复测](chatgpt-web-p0.md#basic-checks)两单均完成，其中[同一授权对照](evidence/chatgpt-web-basic.json)查收 6 次，刷新后回执仍在。自主组 9/10 可见，[T06](chatgpt-web-p0.md#t06-boundary-audit) 隔日仍缺失。另测两单滚动后均可见，需宿主执行记录定位旧单。 |
 | Codex Desktop local | 通过 | 未通过 | [本地项目聊天](field-tests.md#codex)，MCP 客户端 0.180.0-alpha.5.1。基础 2/2，核对了线程记录。自主 0/3，明确请求事件路由也未订阅。自定义 MCP 订阅能力变化后复测。 |
-| Kiro Crew | 待测 | 未通过 | [本机 Dashboard 0.17.0](kiro-crew-017.md#dashboard-trial) 只输入一次，原引擎有 3 轮，聊天窗口只有 1 轮。等待宿主支持事件轮次写回后，复核窗口、历史和另一条安静对话。 |
+| Kiro Crew Dashboard | 通过 | 未通过 | [本机 Dashboard 0.17.0](kiro-crew-017.md#dashboard-basic) 基础 1/1，关闭 Events 后[查收 5 次](evidence/kiro-dashboard-basic.json)，原窗口和保存记录均有回执，对照会话无新轮。[自主 0/1](kiro-crew-017.md#dashboard-trial)，引擎有 3 轮，窗口只有 1 轮。等宿主写回机制更新后复测。 |
 | Kiro Crew ACP / KAS | 已观察 | 已观察 | [引擎组件](kiro-crew-017.md) 0.66.179。基础组拿到回执。调整指引后 6 次均订阅并读到两条回复，其中 4 次捕获助手回执。组件记录不能代替窗口验收。 |
 | Grok web | 已观察 | 未通过 | [网页端](field-tests.md#grok)基础组查收 4 次。自主组两次都预留了路由，但未激活订阅。复测先看服务端有没有收到业务订阅。 |
 | Grok Bot | 已观察 | 未通过 | [Mac 1.15.0](field-tests.md#grok) 基础组查收 3 次。自主组靠普通读取碰到追问，未被交付唤醒。复测须排除 Routine，并加同连接对照。 |
-| Codex app-server | 已观察 | 未通过 | [内置组件](field-tests.md#earlier-component-tests)基础组 4 次查收完成。两次模型实验都未订阅，自定义 MCP 开流返回 `-32600`。需与正式聊天入口分开判断。 |
+| Codex app-server | 已观察 | 未通过 | [内置组件](field-tests.md#earlier-component-tests)基础组 4 次查收完成，对照无活动，旧记录缺最后一次查收正文或摘要。两次自主实验都未订阅，自定义 MCP 开流返回 `-32600`。 |
 | Codex CLI | 已观察 | 未通过 | [一次性命令](field-tests.md#earlier-component-tests)获准使用工具后，基础组 4 次查收完成。自主组进程先于追问退出。待验证持续打开的终端会话。 |
 | Claude Code terminal | 受阻 | 受阻 | [2.1.353 和 2.1.358](README.zh-CN.md#本地-claude-code) 各做 3 次连接检查，只观察到发现与列工具。按计划暂缓登录后的交互发单。 |
 | Claude web | 受阻 | 受阻 | [网页端](field-tests.md#other-entry-points)需登录，尚未发单。后续单独核对自定义连接及原聊天。 |
 | Kiro CLI | 受阻 | 受阻 | [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
-| Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。先确认账号可用的连接方式。 |
-| ChatGPT desktop | 受阻 | 受阻 | 当时无法操作桌面聊天。需要在桌面端发单并在该窗口核对，网页结果单列。 |
-| Codex Desktop cloud | 受阻 | 受阻 | 本轮缺少通过 Work in → Cloud 启动并可复核的对照会话。本地项目结果不能外推。 |
+| Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。本机现有 20.1，待重新核对连接入口。 |
+| ChatGPT desktop | 受阻 | 受阻 | [桌面端检查](field-tests.md#desktop-access-check)当时验证身份数为 0，未发单。本轮无法操作原生窗口，网页结果单列。 |
+| Codex Desktop cloud | 受阻 | 受阻 | [Work in → Cloud 两个真实对话](field-tests.md#work-in-cloud-on-december-20)均发现事件。接单方未订阅、未发布，发单数为 0。复测时改用已发布的合成服务，单独验发单方。 |
 | Claude desktop | 待测 | 待测 | 实验机未安装。安装后核对连接权限及闲置窗口。 |
-| Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 另开会话的接单路径单列。需测云端发单后能否回到原会话。 |
+| Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 只模拟了接单路径。需测云端发单后能否回到原会话。 |
 | Kiro IDE | 待测 | 待测 | 用独立项目测任务和 IDE 对话的绑定。 |
 | Kiro web | 待测 | 待测 | 从网页连接远程 MCP，核对回信是否出现在发单标签页。 |
 | Kiro mobile | 待测 | 待测 | 分别记录前台接收、切到后台和返回原聊天的表现。 |
@@ -56,6 +56,7 @@
 
 - **收到事件、继续执行、用户看到结果要分别记录。** [Kiro 本机实测](kiro-crew-017.md#dashboard-trial)中，消息分别在闲置 35.616 秒和 45.784 秒后到达。推送后 2.020 秒和 2.019 秒原引擎开始新轮，最终回执正确。两分钟后 Dashboard 历史仍缺回执。该问题保留为宿主限制，Hivelane 侧不增加专属适配器。
 - **样本分组保留。** ChatGPT 网页[早期两单](field-tests.md#chatgpt-web)有一单刷新后可见，另一单缺失。后来的 [10 单受控组](chatgpt-web-p0.md)有 9 单匹配，另有 2 次启动没有进入该组。9 单检查过滚动和重开，无法断言一直打开的窗口都会自动更新。各组均不代表线上成功率。
+- **回调和查收是两次网络请求。** T06 的交付回调收到 HTTP 200。7.723 秒后，Platform 生成了包含交付的查收结果。内层转发程序计到 4,289 字节时还没发出结束帧，外层没有完成记录。旧证据无法区分传输、宿主处理、保存或显示故障。切勿据此重发付费订单。
 - **发单和接单分别验收。** [12 月 19 日两个真实 ChatGPT 对话](README.zh-CN.md#云端-chatgpt)曾在同一单自动往返三轮，刷新才看全。12 月 28–29 日的请求方实验主要使用按 Platform 接口读写的脚本 Worker。接入环节使用临时授权的样本不证明首次 OAuth、Worker 发布或付费 Skill 也通过。
 - **预留事件路由不保证订阅已激活。** [Codex 本地三次实验](field-tests.md#codex)停在订阅前。没有成功订阅后的样本，无法判断订阅成功后是否能自动运行。
 
@@ -63,14 +64,18 @@
 
 <!-- 每次复测都更新同一行及英文矩阵，在下方追加日期与证据。保留不同版本的失败记录。 -->
 1. 每次复测都更新本页和[英文矩阵](compatibility.md)的同一入口。Comment 写明版本、样本数、最早未通过的步骤、限制或复测条件。新入口独立成行，保留旧版本的报告。
-2. 用全新任务、一条指令、同连接静默对照。核对两次 Worker 实际读取、消息关联、原会话和随机回执。记录是否刷新、是否额外提示及有无轮询。原始凭证、个人数据、会话 ID 和真实回执不入库。
+2. 用全新任务、一条指令、同连接静默对照。全程固定同一授权，包括没有订单号的身份查询。核对两次 Worker 实际读取、消息关联、原会话和随机回执。先记录未操作的原窗口，再依次检查滚到底部和重开后的结果，分别记下时间。记录额外提示和轮询。原始凭证、个人数据、会话 ID 和真实回执不入库。
 3. 更新下面的变更记录和最近实测日期。通过项须在英文矩阵附上[版本报告和脱敏时间线](requester-evidence.md)。运行 `python scripts/check_collaboration.py` 检查两种语言的入口、状态、备注及通过项证据。离线检查不执行真实宿主操作。
 
 ## 变更记录
 
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
-| 2026-12-29 | [Kiro Crew Dashboard](kiro-crew-017.md#dashboard-trial) | 登录后实测，区分引擎三轮和窗口一轮。基础待测，自主未通过。 |
+| 2026-12-29 | [ChatGPT 网页基础复测](chatgpt-web-p0.md#basic-checks) | 一单共用插件但不同授权，单独记录。另一单两会话共用同一授权，只有目标会话收到了正确回执，基础改为通过。 |
+| 2026-12-29 | [Codex](field-tests.md#codex) 及 [Grok](field-tests.md#grok) | 重核 5 条桌面本地对话和组件记录，补上云端接单方未发布的限制。Grok 两个入口保留原观察，缺同授权对照。 |
+| 2026-12-29 | [ChatGPT 网页自主复测](chatgpt-web-p0.md#december-29-recheck) | 新、旧指引各一单，均在滚动后显示匹配回执，刷新仍在。另一次实验因临时网关提前切换账号而中止。T06 隔日仍缺失。 |
+| 2026-12-29 | [Dashboard 基础复测](kiro-crew-017.md#dashboard-basic) | 补测独立基础组。发单后 96.699 秒保存交付，原窗口回执匹配。基础从待测改为通过。 |
+| 2026-12-29 | [Kiro Crew Dashboard](kiro-crew-017.md#dashboard-trial) | 登录后实测，区分引擎三轮和窗口一轮。当时基础待测，自主未通过。 |
 | 2026-12-29 | [Codex Desktop 本地](field-tests.md#codex) | 工具审批后完成 5 个新对话。基础通过，自主未通过。 |
 | 2026-12-28 至 29 日 | [Kiro Crew 组件](kiro-crew-017.md) | 保留旧版仅监听工具变化的结果，增加新版原生推送和回执记录。 |
 | 2026-12-28 | [ChatGPT 网页](chatgpt-web-p0.md) | 追加 10 单对照及 T06 缺失记录，保留早期两单。 |

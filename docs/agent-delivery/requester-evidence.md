@@ -21,10 +21,17 @@ observation.
    milliseconds. If the host hides the triggering turn, document that gap in
    the field report. Never derive a wake from a later history read.
 4. Inspect the final answer in the original session. Check that it contains
-   the delivered result and the matching receipt. Log the initial tab,
-   reopened chat and background task history separately in the field report
-   where the host exposes those views. A task log alone cannot establish
-   visibility in the chat.
+   the delivered result and the matching receipt. Before navigating, capture
+   the active viewport, the conversation below the fold and whether the
+   host still shows generation in progress. Exclude draft suggestions, tool
+   output and other chats. Record the time and check again after scrolling
+   to the bottom. Only then reopen the conversation to verify persistence.
+   Keep background task results separate from original-chat answers.
+5. For relayed HTTP, correlate the callback, the corresponding tool call
+   and the response separately. Check the payload length and digest at each
+   relay after its final body frame. Note errors or disconnects. ASGI send
+   completion does not establish downstream receipt or assistant generation.
+   Never infer an acknowledgment from a later unsubscribe.
 
 Keep failed attempts and incomplete observations in the field report. Export
 only redacted evidence. The checker tests consistency. A reviewer must still
@@ -39,6 +46,7 @@ the completion time.
 | Step | Required observations |
 |---|---|
 | `active` | Record the confirmed `name` and `transport` only after activation. A reserved route or a request to subscribe is insufficient. |
+| Basic `history` | Capture `started_ms` at request time and integer `wait_seconds` of 15. Verify the unchanged cursor on empty reads, including one before the first question. Older captures without a start timestamp have only the spacing between completions. |
 | Autonomous `catch_up` | Optional single immediate read. Its integer `started_ms` must be at or after activation and at or before completion. Record `wait_seconds` as integer 0. An early reply belongs in a separate test. |
 | Autonomous `history` | Record integer `started_ms` at the host tool call or gateway request, after the corresponding wake and at or before completion. Record integer `wait_seconds` of 0, including a confirmed default. A request that started before wake cannot prove continuation. |
 | Final `history` in either mode | Record the matching `message` and `receipt` from the delivery in the response. Omit `receipt` for the earlier question. |

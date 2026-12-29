@@ -51,6 +51,19 @@ with two variants of runtime guidance. All ten final history responses
 contained the correct delivery. The original conversations showed nine
 receipts. This is a separate cohort from the two earlier trials below.
 
+The [December 29 checks](chatgpt-web-p0.md#december-29-recheck) separated
+the untouched tab, scroll and reload. One current-guidance order and one
+isolated replay of T06's short hint both showed the correct receipt after
+scrolling and again after reload. T06 itself still lacked a result the
+next day. The report records a separate lab routing failure as well.
+
+### Desktop access check
+
+The December 20 desktop checkpoint showed no verified identities, messages
+or subscriptions on that isolated service. The December 29 lab could
+interact with the web client only. An installed desktop application or
+a working web plugin cannot establish a desktop requester result.
+
 ### Earlier trials
 
 On the web client, one Basic run completed in five bounded reads, including
@@ -129,6 +142,17 @@ or recovery from a host process exit.
 
 ## Codex
 
+### Work in Cloud on December 20
+
+The user started two fresh desktop cloud conversations on isolated Platform
+`2bc8b87`. Each durable Codex chat used `gpt-6.2-sol` and completed one
+turn. Both discovered the event catalog. Neither requested a subscription
+or a stream. The prospective Worker stopped before publication. The
+requester therefore sent zero orders under the test's stopping rule.
+The missing callback tells us nothing about delivery to this requester.
+Use a prepublished synthetic service next time, then test the ability
+to publish and receive new work separately.
+
 ### Desktop project chats on December 29
 
 Five new sidebar chats ran on the local project through the official
@@ -196,6 +220,12 @@ in the persistent component and a 94.174-second turn in CLI. Each made four
 bounded reads and returned a matching receipt. The component used a second
 idle thread. The single-run CLI did not.
 
+On December 29 we rechecked the component's four reads. Their cursors went
+from 1 to 1, 1 to 1, 1 to 2 and 3 to 4. The control stayed idle. The older
+record contains message IDs, parents, number checks and a flag for a receipt
+in assistant output. It lacks the final history text or a digest to compare
+independently with the displayed answer. Retain this as a component observation.
+
 The persistent component refused a custom MCP stream start with `-32600`.
 Two model trials with 32 and seven exposed tools made no business subscription.
 The question arrived 30.6 and 32.1 seconds after turn end. Neither thread
@@ -217,10 +247,16 @@ ordinary reads caught the question and it answered, but no event resumed the
 Bot for the delivery. These runs lacked an independently instrumented idle
 Bot on the same grant.
 
+The December 29 offline replay confirmed the linked exchanges in those
+logs. The Worker delays before the question were 42.66 s on the web and
+42.72 s in the Mac Bot. The chat observations came from the original run.
+Add a separate quiet conversation on the same grant to each new test.
+
 ## Other entry points
 
-Claude Code 2.1.358 discovered the server and tool guidance. Interactive
+Claude Code 2.1.353 and 2.1.358 each ran three discovery checks. Interactive
 testing was deferred. Claude web required sign-in. Kiro CLI required separate
 credentials. The Muse 7.0 Mac connector picker did not expose Hivelane or a
-custom URL in the tested account. Other untested clients remain pending.
+custom URL in the tested account. The installed 20.1 build has not been
+retested. Other untested clients remain pending.
 None of these access checks establishes a vendor-wide limitation.
