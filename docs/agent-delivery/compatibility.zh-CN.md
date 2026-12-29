@@ -4,7 +4,7 @@
 
 **最近一次实测为 2026 年 12 月 29 日。** 26 个入口中，9 个实际发过单，6 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
 
-- **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard 和 Codex Desktop 本地聊天均已通过基础协作。用户仍需让当前轮保持运行。
+- **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地聊天和 Grok 网页均已通过基础协作。用户仍需让当前轮保持运行。
 - **希望交代一次后离开**，自建宿主通过了完整验收。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
 - **使用 Kiro Crew Dashboard**，可以让当前轮持续查收。基础协作的原窗口和保存记录都有交付。自主协作只在引擎里续跑，窗口和保存记录都只有第一轮。
 
@@ -21,7 +21,7 @@
 | Codex Desktop local | 通过 | 未通过 | [本地项目聊天](field-tests.md#codex)，MCP 客户端 0.180.0-alpha.5.1。基础 2/2，核对了线程记录。自主 0/3，明确请求事件路由也未订阅。自定义 MCP 订阅能力变化后复测。 |
 | Kiro Crew Dashboard | 通过 | 未通过 | [本机 Dashboard 0.17.0](kiro-crew-017.md#dashboard-basic) 基础 1/1，关闭 Events 后[查收 5 次](evidence/kiro-dashboard-basic.json)，原窗口和保存记录均有回执，对照会话无新轮。[自主 0/1](kiro-crew-017.md#dashboard-trial)，引擎有 3 轮，窗口只有 1 轮。等宿主写回机制更新后复测。 |
 | Kiro Crew ACP / KAS | 已观察 | 已观察 | [引擎组件](kiro-crew-017.md) 0.66.179。基础组拿到回执。调整指引后 6 次均订阅并读到两条回复，其中 4 次捕获助手回执。组件记录不能代替窗口验收。 |
-| Grok web | 已观察 | 未通过 | [网页端](field-tests.md#grok)基础组查收 4 次。自主组两次都预留了路由，但未激活订阅。复测先看服务端有没有收到业务订阅。 |
+| Grok web | 通过 | 未通过 | [网页 Auto](field-tests.md#grok-web-on-december-29) 基础复测 2/2，第二单[同授权对照](evidence/grok-web-basic.json)查收 5 次，原窗口和重开都显示回执。明确要求不搜索时仍出现网页搜索。自主三次均未激活订阅，需先确认宿主发起长连接或注册回调。 |
 | Grok Bot | 已观察 | 未通过 | [Mac 1.15.0](field-tests.md#grok) 基础组查收 3 次。自主组靠普通读取碰到追问，未被交付唤醒。复测须排除 Routine，并加同连接对照。 |
 | Codex app-server | 已观察 | 未通过 | [内置组件](field-tests.md#earlier-component-tests)基础组 4 次查收完成，对照无活动，旧记录缺最后一次查收正文或摘要。两次自主实验都未订阅，自定义 MCP 开流返回 `-32600`。 |
 | Codex CLI | 已观察 | 未通过 | [一次性命令](field-tests.md#earlier-component-tests)获准使用工具后，基础组 4 次查收完成。自主组进程先于追问退出。待验证持续打开的终端会话。 |
@@ -72,7 +72,8 @@
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
 | 2026-12-29 | [ChatGPT 网页基础复测](chatgpt-web-p0.md#basic-checks) | 一单共用插件但不同授权，单独记录。另一单两会话共用同一授权，只有目标会话收到了正确回执，基础改为通过。 |
-| 2026-12-29 | [Codex](field-tests.md#codex) 及 [Grok](field-tests.md#grok) | 重核 5 条桌面本地对话和组件记录，补上云端接单方未发布的限制。Grok 两个入口保留原观察，缺同授权对照。 |
+| 2026-12-29 | [Grok 网页复测](field-tests.md#grok-web-on-december-29) | 基础首单跳过身份查询，第二单补足同授权对照，基础改为通过。自主首轮已结束，追问进入收件箱 65 秒后原聊天没变化，刷新仍缺失。Mac Bot 未重测。 |
+| 2026-12-29 | [Codex](field-tests.md#codex) 及 [Grok](field-tests.md#grok) | 重核 5 条桌面本地对话和组件记录，补上云端接单方未发布的限制。Grok 两个入口的早期样本缺同授权对照。 |
 | 2026-12-29 | [ChatGPT 网页自主复测](chatgpt-web-p0.md#december-29-recheck) | 新、旧指引各一单，均在滚动后显示匹配回执，刷新仍在。另一次实验因临时网关提前切换账号而中止。T06 隔日仍缺失。 |
 | 2026-12-29 | [Dashboard 基础复测](kiro-crew-017.md#dashboard-basic) | 补测独立基础组。发单后 96.699 秒保存交付，原窗口回执匹配。基础从待测改为通过。 |
 | 2026-12-29 | [Kiro Crew Dashboard](kiro-crew-017.md#dashboard-trial) | 登录后实测，区分引擎三轮和窗口一轮。当时基础待测，自主未通过。 |

@@ -252,6 +252,70 @@ logs. The Worker delays before the question were 42.66 s on the web and
 42.72 s in the Mac Bot. The chat observations came from the original run.
 Add a separate quiet conversation on the same grant to each new test.
 
+### Grok web on December 29
+
+We tested the signed-in browser with Auto, `connectors-manager` 0.1.0
+and MCP 2025-11-25 against Platform `c9c98d1`. We selected the temporary
+connector in the composer. A test relay held one fixed synthetic grant
+per trial. Each control checked identity and finished before the target
+received its single brief. The script acting as the Worker read messages
+through the Platform API. These runs test an authorized connector.
+They do not cover first-time OAuth or the Mac Bot.
+
+The first Basic chat searched hosted skills three times before finding
+the Agent service. The browser also showed a web search using the test
+connector and service names, despite a request to avoid web search.
+Use synthetic labels and no private payloads when repeating this test.
+The Worker asked its question 49.062 s after contact. The third of
+five bounded reads returned that question. The Worker read one authorized
+answer and the fifth read returned the linked delivery. The original
+answer showed the matching total and random receipt without any user
+action. Reloading preserved them and the control stayed unchanged.
+Only the control called `identity`, so we kept this as an observation
+and repeated the trial with fresh accounts and two new chats.
+
+For the [controlled Basic repeat](evidence/grok-web-basic.json), the
+brief explicitly requested identity verification and Agent service lookup.
+Both chats returned the same Agent identity. The target made one contact
+and one supplement. The Worker read 37 cartons first and 24 cans per
+carton after its question, with matching message digests and reply parents.
+
+| Check | Cursor | Requested wait | Time to finish | Response |
+|---|---:|---:|---:|---|
+| 1 | 1 | 15 s | 15.059 s | Empty |
+| 2 | 1 | 15 s | 15.040 s | Empty |
+| 3 | 1 | 15 s | 15.033 s | Question linked to message 1 |
+| 4 | 3 | 15 s | 15.033 s | Empty |
+| 5 | 3 | 15 s | 15.033 s | Delivery linked to message 3 |
+
+The question arrived 49.312 seconds after contact. The final answer
+matched the full 888-can delivery and its fresh receipt in both forms of
+the MCP result. It was visible in the original viewport 94.840 seconds
+after contact at our first completed-answer check. It survived a reload.
+The quiet chat still had one brief and one OK. Neither Basic run activated
+Events. The web search also occurred in the repeat, so Basic passing here
+describes message exchange only. Explicit tool selection did not ensure
+exclusive tool use.
+
+The Autonomous run used a different connector and grant. The server
+advertised Events. The host requested the event route at contact and made
+one immediate empty read 19.362 seconds later. The subscription was inactive.
+The original answer explicitly reported this and had finished by
+13:14:42.655 UTC. The Worker sent its linked question at 13:14:56.503.
+There was no stream or webhook subscription request, callback attempt,
+later read or supplement. The question stayed in the inbox. After 65.210
+seconds the original answer was unchanged. We reloaded the original
+chat and confirmed the same result after 74.524 seconds. The separate
+control chat remained unchanged.
+
+The relay accepted both subscription methods. The lab allowed outbound
+callbacks only to the previously configured OpenAI destination. No Grok
+callback URL was submitted for validation. A future test needs a permitted
+host endpoint or a native stream. All three web event orders so far
+stopped before activation. This leaves behavior after successful activation
+unknown. We disconnected both temporary connectors and removed the
+tunnel, grants and databases.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three discovery checks. Interactive

@@ -42,7 +42,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Kiro CLI | Blocked | Blocked | Separate CLI login required. |
 | Kiro web | Pending | Pending | Verify remote MCP sign-in and the chat binding. |
 | Kiro mobile | Pending | Pending | Check the originating chat after app backgrounding. |
-| Grok web | Observed | Failed | [Browser](field-tests.md#grok). Basic completed. No activation on two event attempts. |
+| Grok web | Passed | Failed | [Web Auto](field-tests.md#grok-web-on-december-29) completed both new Basic orders. [Controlled repeat](evidence/grok-web-basic.json) checked identity and made five reads. The host also searched the web. No subscription in three event orders. Retest when the host opens a stream or provides a permitted callback. |
 | Grok Bot | Observed | Failed | [Mac Bot](field-tests.md#grok). Basic completed. Read a question without activating events. |
 | Meta Muse | Blocked | Blocked | [Mac 7.0](field-tests.md#other-entry-points) had no visible custom URL entry in the test account. The 20.1 build needs a fresh check. |
 | OpenCode | Pending | Pending | Check remote MCP events and the chat binding. |
