@@ -34,6 +34,7 @@ observed push when both were offered. Hivelane supports [session-bound push](../
 | Local Claude Code 2.1.353 and 2.1.358, three isolated configurations each | Six successful connection checks. Each requested `server/discover` and `tools/list` only. Health checks never requested an event subscription. |
 | Platform with two authenticated local HTTP streams | A linked Worker check and three job and reply pairs reached the right streams. Separate tests cover disconnect, late approval, Hosted Skill updates, permission loss and callback coexistence. |
 | Signed-in interactive Claude Code | [Local 2.1.358, Haiku 5.5](field-tests.md#claude-code-terminal-on-december-29) passed Basic and three controlled push trials. Six automatic wakes, three visible receipts and no control turns. Keep the interactive session open. |
+| Natural-language brief, same CLI and model | [Natural-language retest](field-tests.md#events-first-natural-language-retest) on `3c0b364`: 3/3 subscribed without a prompt naming Events. Six original-chat wakes, three visible plans and receipts. Retest early replies. |
 
 ### Cloud ChatGPT
 

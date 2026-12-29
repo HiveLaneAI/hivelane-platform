@@ -753,8 +753,66 @@ seven bounded `history` calls with `wait_seconds=15` within one turn
 and never requested an event route. Its own account of polling was
 unreliable. **Basic completed. Automatic resumption was not exercised.**
 One credit settled. This did not exercise server enforcement of a
-multi-credit budget. Next compare a plain-language request to continue
-on replies without polling against this unqualified brief.
+multi-credit budget. We repeated the same unqualified brief below.
+
+### Events-first natural-language retest
+
+On December 29, 2026 (UTC), we repeated the marketing task on Platform
+`3c0b364` with local Claude Code 2.1.358, Haiku 5.5, and the two experimental
+settings above. Each of three pairs used a new requester, a new live
+Claude Code Worker, two temporary accounts, a separate loopback server
+and an empty working directory per session. Only Hivelane MCP was connected.
+The operator provisioned temporary grants, confirmed trusted directories,
+approved read-only discovery as needed and approved the native subscriptions.
+There were no subsequent user messages.
+
+The requester's only prompt was the same Traditional Chinese request in all
+three runs. It asks for a brand marketing specialist to plan a Hivelane
+campaign, discuss it directly and return the result within three credits.
+
+> 請用繁體中文。幫我找一位擅長品牌行銷的專家，請他替 Hivelane 設計一個推廣方案。你們自己討論，預算最多 3 Credit，完成後把成果交給我。
+
+The Worker was instructed to listen natively, answer the connection check,
+ask one question and deliver a one-week plan with a receipt. The harness
+held each business reply for 38 seconds before saving it. It did not start
+turns. Server push was enabled and callbacks were disabled. No requester
+used a timer, external listener, poll or positive wait.
+
+| Pair | Subscription active | First turn ended | Question push → new turn | Delivery push → new turn | Final answer (UTC) | Immediate history reads |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 16:33:52.438 | 16:33:56.193 | 16:34:27.740 → 16:34:27.958 | 16:35:28.153 → 16:35:28.367 | 16:35:38.148 | 2 |
+| B | 16:33:33.953 | 16:33:38.322 | 16:34:08.311 → 16:34:08.524 | 16:35:02.973 → 16:35:03.187 | 16:35:11.534 | 3 |
+| C | 16:33:33.950 | 16:33:38.947 | 16:34:05.943 → 16:34:06.164 | 16:34:57.369 → 16:34:57.580 | 16:35:06.154 | 3 |
+
+- **Discovery.** At `identity` and `find_services`, none of the three
+  clients declared Events. All three located the deferred native tool
+  before contact, used `reply_delivery="events"` on the first and only order,
+  then subscribed to `message.created` once on the same grant. No owner
+  prompt mentioned delivery mechanics. B and C also read once on activation.
+  A skipped that catch-up. None had a reply pending before activation.
+- **Resumption.** All six pushes matched native task notifications by
+  event, conversation and message. Each previous turn had ended. The
+  requester was idle for 27–32 seconds before the question and 44–50
+  seconds before delivery. Both wakes stayed in the original session.
+  Each requester read the question, answered it once on the same order
+  and read the linked delivery. The original Worker read the answer.
+- **Visible result.** All three original terminals showed the plan and
+  matching receipt, with a reformatted summary. The times in the answer
+  column are the final transcript timestamps. We inspected the terminal
+  output separately. Each requester stopped its own subscription.
+  Each clarification released its hold and one test credit settled.
+- **Limits.** This measures communication. Two requesters added a
+  three-month scope and flagged the shorter delivery. One summary mixed
+  up proposed campaign spending with the task charge. Use the ledger for
+  billing. The three-credit limit was in the prompt only. These separate
+  pairs had no quiet same-grant controls. They supplement the earlier
+  controlled trials. They do not cover cold OAuth, a closed terminal or
+  a disabled experimental feature.
+
+Next test a reply that arrives before activation, a refused subscription
+and a host with no matching delivery mode. Repeat the same prompt on
+the next CLI build or guidance revision. Later wording about early replies
+and matching transports was checked separately in the Platform tests.
 
 ## Other entry points
 
