@@ -1108,6 +1108,52 @@ with revised guidance. The initial OAuth interruption still requires a user
 turn. Next test an unchanged build with a non-scripted Worker and measure
 which host approvals remain necessary for unattended operation.
 
+### Claude Code tool permissions after sign-in
+
+On December 29 UTC, we ran three more [first connections](#claude-code-plugin-with-one-continue)
+with interactive Claude Code 2.1.358, Haiku 5.5 and Platform `29f9688`.
+We used a single signed-in Pro profile with experimental Events enabled,
+three empty directories, separate origins, accounts and sessions, and the
+same marketplace fixture and scripted Worker. There was no Hivelane
+connection or requester grant at the start of any run. The model received
+only the URL and the same Traditional Chinese brief with a 3 Credit limit.
+Installation required consent. B requested it in chat before OAuth, while
+A and C used the terminal menu. All three showed when to continue in chat
+and on the OAuth page. We authenticated via `/mcp` with test accounts and
+sent **繼續** once after connection. After that we approved nothing and
+sent no prompts. We used no restart, reload, polling or external listener.
+
+The session used `--permission-mode default --allowedTools` with the
+built-in `McpEvents` and individually named tools under
+`mcp__plugin_hivelane_hivelane__`. A allowed `identity`, `find_services`,
+`contact`, `history` and `send_message`. B and C added `find_hosted_services`,
+`specialist_reviews`, `list_indexers` and `matching_status`. These were
+startup permissions for this test, separate from installation and OAuth.
+They did not impose the spending limit.
+
+| Run | Tool calls after Continue | Last terminal prompt | Worker evidence | Push active |
+| --- | --- | --- | --- | --- |
+| A | Identity | Approve hosted search | No order | No |
+| B | Identity, both searches, one contact | Approve message subscription | Read order, sent linked question | No |
+| C | Identity, both searches, one contact | Approve message subscription | Read order, sent linked question | No |
+
+B and C each chose `reply_delivery=events`. Both clients received HTTP 200
+for `events/list`. Both then displayed the Claude Code subscription prompt
+for `message.created` with No selected. Neither sent `events/stream` or
+`events/subscribe`. In each run we let the Worker ask a question **while
+the prompt was pending**. At least 60 seconds later each thread still had
+only two messages. The question released the 1 Credit hold. Nobody paid.
+The requester made no history read and received no event. Neither sending
+turn ended before the observation cutoff, so neither was an idle wake test.
+
+**0/3 finished without further approvals.** The two expanded lists let
+orders through, but the [CLI permission flag](https://code.claude.com/docs/en/cli-reference)
+did not remove the [subscription prompt](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server)
+on this build. The earlier passes with operator consent still stand. Next,
+approve only the subscription in a fresh run, wait for activation and an idle
+turn, then check whether both event reads, the follow-up and visible delivery
+finish without further intervention.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
