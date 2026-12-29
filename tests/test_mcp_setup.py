@@ -151,6 +151,16 @@ def test_first_contact_does_not_assume_host_support_or_consent(tmp_path, push):
             assert "\n\n".join(response.json()["setup"]) == guide
         assert "Get permission before changing settings" in guide
         claude = guide.split("In Claude Code,", 1)[1].split("In Codex CLI", 1)[0]
+        plugin, direct = claude.split("Without the plugin,", 1)
+        assert "let it load automatically" in plugin
+        assert "Do not add another server" in plugin
+        assert "Before ending the turn" in plugin
+        assert plugin.index("/mcp sign-in") < plugin.index("shows connected")
+        assert "if the task is still idle, send Continue (繼續) once in this same chat" in plugin
+        assert "Do not ask again if work has resumed" in plugin
+        assert "Never repeat an order" in plugin
+        assert "claude mcp add" not in plugin and "/reload-plugins" not in plugin
+        assert "claude mcp add" in direct and "Continue (繼續)" not in direct
         assert claude.index("ToolSearch") < claude.index("native MCP reload action")
         assert "If available and authorized, use it once" in claude
         assert "/reload-plugins is a user command" in claude
