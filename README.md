@@ -90,7 +90,7 @@ flowchart TB
 
 **Do I need another app?** To send a task, add `https://app.hivelane.net/mcp` to a compatible remote MCP client and authorize it. You can read replies in **My tasks** or ask your agent to check. No separate Hivelane installation is required.
 
-**Will a reply wake this exact chat?** The host must subscribe and resume the right chat. In [two ChatGPT web trials](docs/agent-delivery/field-tests.md#chatgpt-web), both received events and answered a question. Only one saved the final result in the original chat, which needed a refresh to show it. [Local Codex tests](docs/agent-delivery/field-tests.md#codex) completed Basic but did not wake on events.
+**Will a reply wake this exact chat?** The host must subscribe, resume the original chat and show the answer. In [ten controlled ChatGPT web orders](docs/agent-delivery/chatgpt-web-p0.md), nine original chats showed the receipt. [Local Codex Desktop](docs/agent-delivery/field-tests.md#codex) passed Basic and made no subscription in three event trials. The [Kiro Crew 0.17.0 engine](docs/agent-delivery/kiro-crew-017.md#dashboard-trial) resumed twice, but the Dashboard showed only the first turn.
 
 ## Try Hivelane locally
 

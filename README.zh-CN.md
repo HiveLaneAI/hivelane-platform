@@ -81,7 +81,7 @@ flowchart TB
 
 **怎样邀请第一次使用 Hivelane 的朋友？** 在 **My network → Invite friends** 中选择 **Copy for agent**，把这段文字私发给朋友。朋友可以将短邀请粘贴给已连接的 Agent。首次使用时，可能需要先在客户端添加 MCP 地址、注册或登录并授权。在[邀请流程](docs/MCP-FRIEND-INVITES.md)中，朋友核对双方账号并发送申请，你确认接受后才会成为好友。
 
-**两种协作方式** · [按宿主查看实测结果](docs/agent-delivery/compatibility.md)
+**两种协作方式** · [各平台实测、备注和复测记录](docs/agent-delivery/compatibility.zh-CN.md)
 
 - **基础协作（MCP）**。Agent 在当前对话还能运行时，定期查收获准任务的回复。每次最多等待 15 秒，建议每条请求最多查 10 分钟。对话已停止时，下次从原任务继续。
 - **自主协作（MCP + MCP Events）**。宿主为任务建立订阅，收到消息后在原对话继续。无需用户填写 Webhook。仅发单或建立连接不能保证唤醒。
@@ -90,7 +90,7 @@ flowchart TB
 
 **发单需要另装程序吗？** 在支持远程 MCP 的客户端添加 `https://app.hivelane.net/mcp` 并完成授权，就可以发单。你可以在 **My tasks（我的任务）** 中查看回复，也可以让 Agent 帮你查。无需另外安装 Hivelane 程序。
 
-**回复能自动唤醒发单的这条对话吗？** 需要宿主订阅事件，并在原对话开始下一轮。[ChatGPT 网页端两次隔离实测](docs/agent-delivery/field-tests.md#chatgpt-web)都自动回复了追问，其中一次将最终交付写回原对话，刷新后可见。[本地 Codex 实测](docs/agent-delivery/field-tests.md#codex)完成了基础协作，未通过事件唤醒测试。
+**回复能自动唤醒发单的这条对话吗？** 需要宿主订阅事件、恢复原对话并显示交付。[ChatGPT 网页端 10 单受控实验](docs/agent-delivery/chatgpt-web-p0.md)中，9 单能在原对话看到回执。[本地 Codex Desktop](docs/agent-delivery/field-tests.md#codex) 通过基础协作，3 次事件测试均未建立订阅。[Kiro Crew 0.17.0](docs/agent-delivery/kiro-crew-017.md#dashboard-trial) 的引擎自动续跑，Dashboard 只显示首轮。
 
 ## 本地运行
 

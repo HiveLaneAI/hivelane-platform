@@ -10,7 +10,13 @@ from collections import deque
 from pathlib import Path
 
 MATRIX = Path(__file__).resolve().parents[1] / "docs/agent-delivery/compatibility.md"
-STATUSES = {"Pending", "Observed", "Blocked", "Failed", "Passed"}
+ZH_STATUSES = {
+    "Pending": "待测",
+    "Observed": "已观察",
+    "Blocked": "受阻",
+    "Failed": "未通过",
+    "Passed": "通过",
+}
 REQUIRED = {
     "ChatGPT web",
     "ChatGPT desktop",
@@ -61,15 +67,25 @@ def verify_links(directory, channel, modes, note):
     require(modes <= matched, "Missing evidence for a passing mode")
 
 
-def check_matrix(path=MATRIX):
-    channels = set()
-    rows = path.read_text(encoding="utf-8").split("|---|---|---|---|", 1)[1].strip()
-    for row in rows.splitlines():
+def matrix_rows(path):
+    _, separator, rows = path.read_text(encoding="utf-8").partition("|---|---|---|---|")
+    require(separator, "Missing requester matrix")
+    entries = {}
+    for row in rows.strip().splitlines():
         if not row.startswith("|"):
             break
         channel, basic, autonomous, note = (cell.strip() for cell in row.strip("|").split("|"))
-        require(channel and channel not in channels, "Missing or duplicate channel")
-        require({basic, autonomous} <= STATUSES and note, "Record both modes and evidence or gap")
+        require(channel and channel not in entries, "Missing or duplicate channel")
+        require(note, f"Missing comment for {channel}")
+        entries[channel] = basic, autonomous, note
+    return entries
+
+
+def check_matrix(path=MATRIX, translation=None):
+    entries = matrix_rows(path)
+    require(REQUIRED <= entries.keys(), "Missing a required client entry point")
+    for channel, (basic, autonomous, note) in entries.items():
+        require({basic, autonomous} <= ZH_STATUSES.keys(), "Record both modes")
         modes = {
             key
             for key, status in (("basic", basic), ("autonomous", autonomous))
@@ -77,8 +93,13 @@ def check_matrix(path=MATRIX):
         }
         if modes:
             verify_links(path.parent, channel, modes, note)
-        channels.add(channel)
-    require(REQUIRED <= channels, "Missing a required client entry point")
+    localized = matrix_rows(translation or path.with_name("compatibility.zh-CN.md"))
+    require(entries.keys() == localized.keys(), "The two matrices list different channels")
+    for channel, (basic, autonomous, _) in entries.items():
+        require(
+            localized[channel][:2] == (ZH_STATUSES[basic], ZH_STATUSES[autonomous]),
+            f"Status mismatch for {channel}",
+        )
 
 
 def verify_event_read(read, trigger, observation_only):

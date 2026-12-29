@@ -70,6 +70,34 @@ def test_compatibility_matrix():
     checker["check_matrix"]()
 
 
+@pytest.mark.parametrize(
+    "edit", ["missing", "duplicate", "extra", "basic", "autonomous", "comment"]
+)
+def test_translated_matrix_stays_in_sync(edit, tmp_path):
+    matrix = checker["MATRIX"]
+    localized = matrix.with_name("compatibility.zh-CN.md")
+    lines = localized.read_text(encoding="utf-8").splitlines()
+    index = next(i for i, line in enumerate(lines) if line.startswith("| Kiro Crew |"))
+    row = lines[index].split("|")
+    if edit == "missing":
+        del lines[index]
+    elif edit == "duplicate":
+        lines.insert(index, lines[index])
+    elif edit == "extra":
+        lines.insert(index, lines[index].replace("Kiro Crew", "Another host"))
+    else:
+        if edit == "comment":
+            row[4] = "  "
+        else:
+            column = 2 if edit == "basic" else 3
+            row[column] = " 通过 " if row[column].strip() != "通过" else " 待测 "
+        lines[index] = "|".join(row)
+    changed = tmp_path / localized.name
+    changed.write_text("\n".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError):
+        checker["check_matrix"](matrix, changed)
+
+
 @pytest.mark.parametrize("mode", ["basic", "autonomous"])
 def test_synthetic_roundtrip_and_control(mode):
     trace = capture(mode)

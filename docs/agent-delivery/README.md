@@ -121,7 +121,8 @@ These priorities apply to automatic delivery. The [product tracks](../../README.
 ### P2 · Native support and compatibility
 
 - [ ] Retest custom MCP servers when local Codex changes its subscription support. Check whether delivery starts a new turn in an idle chat. Test an unloaded chat separately.
-- [ ] Maintain a versioned host matrix for Codex, Claude Code, Grok and Kiro. Record the transport, required setup and support for jobs, follow-ups and replies separately.
+- [x] Create a [requester matrix](compatibility.md) with evidence and limitations for both modes by entry point.
+- [ ] Separately record Worker setup, first jobs and follow-ups for each tested version.
 
 ## Acceptance checklist
 

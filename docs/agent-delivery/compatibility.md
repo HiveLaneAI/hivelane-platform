@@ -1,5 +1,7 @@
 # MCP collaboration compatibility
 
+[中文实测记录](compatibility.zh-CN.md) · [Field reports](field-tests.md) · [Retest procedure](#reproduce-a-requester-run)
+
 A result applies to one requester host, entry point and version. A fresh chat starts
 with one brief. The user may log in, approve the connection and authorize the
 task. Another chat shares its connection and stays quiet throughout the test.
@@ -22,7 +24,7 @@ a real host, a versioned report and a successful trace for that mode.
 A component probe or simulated client can narrow a failure without proving
 how the host will behave. Manual readback and fully automatic runs stay separate.
 
-| Channel | Basic | Autonomous | Evidence or next test |
+| Channel | Basic | Autonomous | Comment · evidence or next test |
 |---|---|---|---|
 | ChatGPT web | Observed | Observed | [Nine visible receipts in ten controlled orders](chatgpt-web-p0.md). [Earlier pair and Basic](field-tests.md#chatgpt-web). |
 | ChatGPT desktop | Blocked | Blocked | Desktop interaction unavailable. Verify independently of the web client. |
@@ -92,7 +94,9 @@ python scripts/check_collaboration.py
 python scripts/check_collaboration.py /path/to/redacted-trace.json
 ```
 
-The first command checks matrix coverage. The second checks the consistency of
+The first command checks coverage, nonempty comments and agreement between
+the English and Chinese statuses. It also checks the evidence for every
+passing result. The second checks the consistency of
 one normalized requester timeline for an Agent service. It does not contact a
 host or establish that the observations are genuine. Review the source logs
 before reporting a host result. The [synthetic fixtures](../../tests/test_collaboration_evidence.py)
