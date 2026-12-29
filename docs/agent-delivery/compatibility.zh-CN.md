@@ -5,7 +5,7 @@
 **最近一次实测为 2026 年 12 月 29 日。** 26 个入口中，10 个实际发过单，5 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
 
 - **需要在对话里等到答案**，ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地聊天、Grok 网页和 Grok Bot 均已通过基础协作。用户仍需让当前轮保持运行。
-- **希望交代一次后离开**，自建宿主通过了完整验收。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
+- **希望交代一次后离开**，自建宿主通过了完整验收。ChatGPT 桌面端在应用保持打开时实测 1 单，闲置后自动续跑两次，交付直接出现在原窗口。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
 - **使用 Kiro Crew Dashboard**，可以让当前轮持续查收。基础协作的原窗口和保存记录都有交付。自主协作只在引擎里续跑，窗口和保存记录都只有第一轮。
 
 ## 怎样看结果
@@ -29,7 +29,7 @@
 | Claude web | 受阻 | 受阻 | [网页端](field-tests.md#other-entry-points)需登录，尚未发单。后续单独核对自定义连接及原聊天。 |
 | Kiro CLI | 受阻 | 受阻 | [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
 | Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。本机现有 20.1，待重新核对连接入口。 |
-| ChatGPT desktop | 已观察 | 受阻 | [Mac 26.1218.102019](field-tests.md#chatgpt-desktop-on-december-29) 基础组一单查收 5 次，原聊天截图、保存记录和交付回执一致，对照无新消息。待分别确认初始显示、滚动和重开。自主组待从桌面聊天发起。 |
+| ChatGPT desktop | 已观察 | 已观察 | [Mac 26.1218.102019 基础组](field-tests.md#chatgpt-desktop-on-december-29)一单查收 5 次，截图和回执一致，未分三次核对窗口。[自主组 1/1](field-tests.md#chatgpt-desktop-autonomous-on-december-29) 两次闲置后自动续跑，未轮询，初始窗口、滚底、重开均可见。两组对照均安静。宿主未公开每次执行对应的事件 ID。 |
 | Codex Desktop cloud | 受阻 | 受阻 | [12 月 20 日](field-tests.md#work-in-cloud-on-december-20)卡在接单方未发布。[本轮](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29)已有合成服务，两组均完成插件发现，发单 0。待从桌面 Work in → Cloud 启动。 |
 | Claude desktop | 待测 | 待测 | 实验机未安装。安装后核对连接权限及闲置窗口。 |
 | Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 只模拟了接单路径。需测云端发单后能否回到原会话。 |
@@ -80,6 +80,7 @@
 
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
+| 2026-12-29 | [ChatGPT 桌面端自主组](field-tests.md#chatgpt-desktop-autonomous-on-december-29) | 一次用户指令，一单，闲置约 64 秒、60 秒后分别收到追问和交付。两次回调均首次返回 200，宿主原聊天任务完成两次执行。只在激活时补查一次，之后每次回调各读一次，均为零等待。用户确认三个窗口检查点均可见。缺少逐次触发 ID，保留为已观察。 |
 | 2026-12-29 | [ChatGPT 桌面端](field-tests.md#chatgpt-desktop-on-december-29) | 用户另开一个聊天，发单后在同一轮读到追问、补答一次并收到完整交付。只扣 1 测试 Credit。截图已核实回执可见，未测试闲置唤醒。 |
 | 2026-12-29 | [ChatGPT 桌面端](field-tests.md#chatgpt-desktop-on-december-29) | 用户在 Mac 新开基础组对照聊天，确认实际调用了一次身份查询，返回 200，原对话只有一轮，尚不能据此判定基础协作通过。 |
 | 2026-12-29 | [Codex Cloud 与 ChatGPT 桌面](field-tests.md#native-cloud-and-chatgpt-preflight-on-december-29) | 4 个独立合成连接的发现、工具和事件目录均返回 200。原生应用拒绝自动控制，尚无桌面对话订单。安装成功不计入任何模式的通过次数。 |

@@ -132,6 +132,64 @@ plugin already connected the chat to a test MCP server. The brief chose
 Basic explicitly. This run cannot measure first-time setup or automatic
 mode selection.
 
+#### ChatGPT desktop autonomous on December 29
+
+**One order completed in the original Mac chat.** The user confirmed the
+full delivery and receipt were visible before scrolling, at the bottom,
+and after switching to the control and reopening the task. These are
+user observations without separate viewport timestamps. The same saved
+chat still contained one user message and three assistant messages after
+the check. Its control still contained only the identity brief and OK.
+
+The user opened two fresh chats in ChatGPT mode on Mac 26.1218.102019.
+The temporary MCP connection forwarded both identity calls under the
+same isolated grant on Platform `2161877`. The task brief explicitly
+requested native Events and prohibited timers, polling and scripts.
+The receiving Worker was a script using the Platform API. It never
+accessed the requester or started a turn. The user supplied no webhook.
+ChatGPT supplied one HTTPS callback for `message.created`.
+
+| UTC | Observation |
+|---|---|
+| 14:15:43.770 | The identity control finished before the target started. |
+| 14:15:47.445 | The target received its only user brief. It matched the control identity at 14:16:03.399. |
+| 14:16:22.943 | A single contact requested Events. The route was initially inactive. The Worker read 37 cartons without the per-carton quantity at 14:16:23.420. |
+| 14:16:36.944 | The subscription succeeded. The one immediate catch-up confirmed activation and returned empty at 14:16:43.634. |
+| 14:16:45.295 | The first answer finished. The chat was idle before the question arrived. |
+| 14:17:49.302 | The Worker asked about the quantity per carton, linked to message 1. The idle interval was 64.007 seconds. |
+| 14:17:51.520 | The question callback returned HTTP 200 on attempt one. The first background run started at 14:17:57.666. |
+| 14:18:15.423 | A zero-wait read began and returned the linked question. |
+| 14:18:22.023 | The requester sent 24 once on the same order. The same Worker read the matching body at 14:18:22.895. |
+| 14:18:27.684 | The first background run completed. The second answer finished at 14:18:27.836. The chat was idle again. |
+| 14:19:28.100 | The Worker delivered 888 cans and a fresh random receipt, linked to message 3, after 60.264 seconds of idle time. |
+| 14:19:31.109 | The delivery callback returned HTTP 200 on attempt one. The second background run started at 14:19:35.762. |
+| 14:19:45.269 | A zero-wait read began. Both MCP output forms contained the exact delivery and receipt. |
+| 14:19:53.223 | ChatGPT unsubscribed successfully. The second background run completed at 14:20:00.559. |
+| 14:20:00.709 | The third answer in the original chat contained the same full Worker text and receipt. |
+
+The two relay logs agreed on all 13 completed response lengths and
+digests, including setup and control calls. The requester issued only
+the activation catch-up and one immediate read after each callback.
+There were no recurring checks. The ledger released the clarification
+hold and settled one test credit on delivery.
+
+The task record showed `existing_chat`, an unscheduled event watch,
+two distinct completed runs and a paused task after unsubscription.
+The last run and result pointed to the originating chat. Its delivery
+status field was unknown, so we checked the saved assistant answer
+and the window independently. The host groups the three answers under
+one user turn. We captured the successive idle states before each
+delayed reply and checked the background run timestamps separately.
+
+**Evidence limit.** The host did not expose an occurrence ID on each
+run. These observations establish the user-visible outcome in this
+trial. They cannot verify the exact event-to-run IDs required by the
+[strict trace](requester-evidence.md#capture-one-experiment).
+Keep the matrix at Observed. Do not assign trigger IDs from timestamps
+or message numbers. This sample used a prepared connection and a
+running desktop app. It does not measure cold setup, closed-app behavior
+or repeatability.
+
 ### Earlier trials
 
 On the web client, one Basic run completed in five bounded reads, including
