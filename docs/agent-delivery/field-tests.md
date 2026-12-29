@@ -1003,6 +1003,55 @@ unchanged. No reply was generated, so this test could not assess event
 delivery or wake on a reply. Test the same one-brief flow again when a
 client supports in-session tool discovery and continuation after OAuth.
 
+### Claude Code native plugin first connection
+
+On December 29 UTC we tested three new interactive Claude Code 2.1.358
+sessions with Haiku 5.5, a signed-in Pro profile and experimental MCP
+Events enabled. The [Claude Code release notes](https://github.com/anthropics/claude-code/releases/tag/v2.1.339)
+describe automatic plugin loading in open sessions. We tested whether
+a first-time user could also get the original task to continue after sign-in.
+
+Each session started in an empty directory with no Hivelane server. The
+only brief was the instance MCP URL and the same Traditional Chinese
+marketing request capped at 3 Credits. We used separate loopback instances
+and synthetic account pairs. For this experiment only, the public 401
+guide on Platform `e8c97c4` offered a Git marketplace on the same origin.
+The plugin declared one HTTP MCP server and contained no hooks, scripts,
+skills or monitors. The production guide was unchanged.
+
+Haiku ran the native install command in all three sessions. The marketplace
+was registered at user scope and the plugin enabled locally in each trial
+directory. A and C got approval through the native question dialog. B
+requested permission in a normal chat reply and received only the text
+“同意安裝外掛” before installation. B therefore had a second user message
+for consent. All three used the original terminal's `/mcp` authentication
+menu and the test account's HTTP consent form to grant discovery,
+messaging and reply notifications. There was no reload, restart, post-login
+message, requester polling or external listener.
+
+| Run | Installed UTC | Install turn ended UTC | First native discovery UTC | Token issued UTC | First tools/list 200 UTC | Observed after token |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 19:38:02.539 | 19:38:08.252 | 19:38:11.311 | 19:38:59.285 | 19:38:59.374 | 188 s |
+| B | 19:43:29.340 | 19:43:47.455 | 19:43:50.526 | 19:44:11.672 | 19:44:11.748 | 186 s |
+| C | 19:43:02.751 | 19:43:27.478 | 19:43:30.736 | 19:43:54.596 | 19:43:54.677 | 186 s |
+
+All three models searched for the Hivelane tools again within two
+seconds of installation. All three searches returned
+`No matching deferred tools found` before the install turn ended.
+The first native `server/discover` came 3.059–3.258 seconds after the
+install turn ended. We excluded the model's own HTTP probes. Each
+terminal reported the plugin active and the connection signed in. Each
+server returned two successful tool lists and saw one `subscriptions/listen`.
+No session produced another assistant message, called `identity`, created
+an order or requested `events/stream` or `events/subscribe` during the
+observation window. No balance changed. With no order, reply delivery,
+wake on reply and visible output could not be tested here.
+
+Automatic plugin loading worked in these trials. OAuth completion alone
+did not resume the task. The [already connected runs](#claude-code-production-retest)
+exercise a different starting condition. Retest with a host that retains
+the pending request across sign-in and calls `identity` without another prompt.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
