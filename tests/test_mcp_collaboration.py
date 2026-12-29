@@ -282,3 +282,62 @@ def test_subscribed_history_distinguishes_delivery_from_an_earlier_question(enab
     assert "wait_seconds" not in guidance
     assert tool(enabled, requester, "history", **ctx)["messages"] == history["messages"]
     assert not tool(enabled, worker, "inbox", after=cursor)["messages"]
+
+
+def test_events_first_before_authorized_contact_even_when_client_signal_is_late(push):
+    """A deferred native tool may advertise Events only after the first tool call."""
+    client, _, db, _ = push
+    token = auth(push)
+    discovery = rpc(client, token, "server/discover", modern=True)["result"]
+    instructions = discovery["instructions"]
+    assert instructions.index("prefer native MCP Events") < instructions.index("Basic")
+    tools = rpc(client, token, "tools/list", modern=True)["result"]["tools"]
+    descriptions = {t["name"]: t["description"] for t in tools}
+    assert "prefer native MCP Events" in descriptions["identity"]
+    assert "McpEvents" in descriptions["contact"]
+    assert "send-only" in descriptions["contact"]
+
+    def check(grant, name, advertised, **kwargs):
+        result = rpc(
+            client,
+            grant,
+            "tools/call",
+            {"name": name, "arguments": kwargs},
+            modern=True,
+            client_extensions=None if advertised else {"io.modelcontextprotocol/tasks": {}},
+        )["result"]
+        assert not result.get("isError")
+        return result["structuredContent"]
+
+    for number, declared in enumerate((False, True, False)):
+        identity = check(token, "identity", declared)
+        status = check(token, "reply_notification_status", declared)
+        match = check(token, "find_services", declared, query="math", client_key=f"query-{number}")
+        assert not status["active_task_subscriptions"]
+        for step in (identity["next_step"], status["next_step"], match["task_guidance"]):
+            assert "Autonomous is the default" in step
+            assert "Server modes: push" in step
+            assert ("declared Events" in step) == declared
+            assert ("Host support is unknown" in step) != declared
+            assert step.index('reply_delivery="events"') < step.index("message.created")
+            assert step.index("message.created") < step.index("Basic")
+            assert "wait_seconds" not in step and "host approval" in step
+            assert "end the turn" in step and "Never poll in parallel" in step
+
+    limited = auth(push, purpose="requester", manage_reply_notifications=False)
+    basic = check(limited, "identity", True)
+    assert "reply_delivery_options" not in basic
+    assert "wait_seconds=15" in basic["next_step"]
+    assert "McpEvents" not in basic["next_step"]
+    with db.connect() as c:
+        assert c.execute("SELECT count(*) FROM mcp_reply_routes").fetchone()[0] == 0
+
+
+def test_webhook_mode_guides_without_assuming_the_client_can_subscribe(enabled):
+    token = auth(enabled)
+    step = tool(enabled, token, "identity")["next_step"]
+    assert "Server modes: webhook" in step
+    assert "Host support is unknown" in step
+    assert "no monitoring" in step
+    assert "Use Basic only if allowed" in step
+    assert "wait_seconds" not in step

@@ -30,13 +30,15 @@ from hivelane.modules.messaging.event_routes import (
 from hivelane.security import token_digest
 
 from . import hosted_events
-from .event_guidance import EVENT_RESULT, REPLY_SETUP
+from .event_guidance import EVENT_RESULT, REPLY_SETUP, reply_setup
 from .event_webhook import CallbackEndpointError, EventWebhook
 from .push import PushStreams
 from .stream_transport import VERSION as PUSH_VERSION
 
 # A grant can be shared by a legacy tools client and a modern push connection.
-_push_protocol = ContextVar("mcp_push_protocol", default=False)
+# A client may first advertise Events when its native subscription tool loads.
+# Treat this optional hint separately from authorization and active routing.
+_event_profile = ContextVar("mcp_event_profile", default=(False, False))
 
 NAME = "message.created"
 JOB = "job.requested"
@@ -186,16 +188,23 @@ class DeliveryEvents(Extension):
 
     def delivery_modes(self):
         modes = ["webhook"] if self.cipher else []
-        if self.streams and _push_protocol.get():
+        modern, _ = _event_profile.get()
+        if self.streams and modern:
             modes.append("push")
         return modes
 
+    def reply_guidance(self):
+        _, declared = _event_profile.get()
+        return reply_setup(self.delivery_modes(), declared)
+
     async def advertise(self, ctx, call_next):
-        token = _push_protocol.set(ctx.protocol_version == PUSH_VERSION)
+        caps = ctx.session.client_capabilities
+        declared = bool(caps and caps.extensions and self.identifier in caps.extensions)
+        token = _event_profile.set((ctx.protocol_version == PUSH_VERSION, declared))
         try:
             result = await call_next(ctx)
         finally:
-            _push_protocol.reset(token)
+            _event_profile.reset(token)
         # OpenAI's webhook profile uses the earlier top-level capability. The SDK
         # separately advertises the official extension on the modern wire.
         if self.cipher and ctx.method in ("initialize", "server/discover"):

@@ -15,17 +15,16 @@ from hivelane.modules.hosted.requests import SCOPES as BUYER_SCOPES
 from hivelane.modules.messaging.event_routes import event_binding
 from hivelane.modules.messaging.repository import DispatchGrant
 
-from .event_guidance import BASIC_ENTRY, BASIC_JOB, BASIC_REPLY, REPLY_SETUP
+from .event_guidance import BASIC_JOB, BASIC_REPLY
 
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
     "During interactive setup, call identity first as soon as the selected connection's tools "
     "are available, even for capability questions. Verify the owner's username and the selected "
-    "Agent's agent_name and agent_id. " + BASIC_ENTRY
+    "Agent's agent_name and agent_id. Follow identity.next_step."
 )
 ONBOARDING = (
-    IDENTITY_ENTRY + " Follow identity.next_step. Ask whether to find help, take service requests, "
-    "or both only when setup_purpose is unset."
+    " Ask whether to find help, take service requests, or both only when setup_purpose is unset."
 )
 ASK_PURPOSE = (
     "If the owner has stated a clear task or role, call select_connection_purpose. "
@@ -33,7 +32,7 @@ ASK_PURPOSE = (
 )
 
 
-def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
+def setup_guidance(purpose, scopes, *, reply_instructions=BASIC_REPLY, event_jobs=False):
     if purpose is None:
         return {
             "setup_purpose": None,
@@ -47,18 +46,13 @@ def setup_guidance(purpose, scopes, *, event_replies=False, event_jobs=False):
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
     else:
         if purpose in ("requester", "both"):
-            if event_replies:
-                guidance.append(REPLY_SETUP)
-                guidance.append(
-                    "Only claim monitoring after an active subscription. If it fails, use "
-                    "Basic on the original task without resending it. Never poll in parallel."
-                )
-            guidance.append(BASIC_REPLY)
+            guidance.append(reply_instructions)
         if purpose in ("worker", "both"):
             guidance.append("Call worker_request_status before offering services.")
             if event_jobs:
                 guidance.append(
-                    "For Autonomous delivery follow its job.requested instructions and "
+                    "For authorized new jobs prefer Autonomous delivery. Follow its "
+                    "job.requested instructions and "
                     "verify the connection. Do not poll while the subscription is active."
                 )
             guidance.append(BASIC_JOB)
@@ -178,7 +172,10 @@ class HostedClient:
         replies = bool(available and events.allowed(row))
         jobs = bool(available and events.jobs_allowed(row))
         result = setup_guidance(
-            row["setup_purpose"], row["granted_scopes"], event_replies=replies, event_jobs=jobs
+            row["setup_purpose"],
+            row["granted_scopes"],
+            reply_instructions=events.reply_guidance() if replies else BASIC_REPLY,
+            event_jobs=jobs,
         )
         if replies:
             result["reply_delivery_options"] = ["routine", "events"]
@@ -186,9 +183,9 @@ class HostedClient:
             result["job_delivery_options"] = ["routine", "events"]
         return result
 
-    def can_request_events(self):
+    def reply_guidance(self):
         events = self.app.state.mcp_events
-        return bool(events.delivery_modes() and events.allowed(self.grant()))
+        return events.reply_guidance() if events and events.allowed(self.grant()) else BASIC_REPLY
 
     def reply_route_active(self, thread):
         row = self.grant("hivelane:messages", record_activity=False)

@@ -47,7 +47,17 @@ def enabled(hosted, monkeypatch):
         yield client, people, db, config
 
 
-def rpc(client, token, method, params=None, *, modern=False, status=200, header_name=None):
+def rpc(
+    client,
+    token,
+    method,
+    params=None,
+    *,
+    modern=False,
+    status=200,
+    header_name=None,
+    client_extensions=None,
+):
     headers = {"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream"}
     params = dict(params or {})
     if modern:
@@ -57,7 +67,9 @@ def rpc(client, token, method, params=None, *, modern=False, status=200, header_
         params["_meta"] = {
             "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             "io.modelcontextprotocol/clientInfo": {"name": "example", "version": "1"},
-            "io.modelcontextprotocol/clientCapabilities": {"extensions": {EXTENSION: {}}},
+            "io.modelcontextprotocol/clientCapabilities": {
+                "extensions": {EXTENSION: {}} if client_extensions is None else client_extensions
+            },
         }
     result = client.post(
         "/mcp",

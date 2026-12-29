@@ -11,7 +11,7 @@ from hivelane.errors import DomainError
 from hivelane.modules.messaging.event_routes import task_subscription_count
 from hivelane.modules.messaging.repository import CONNECTION_CHECK_AGENT_ID
 
-from .event_guidance import BASIC_JOB, BASIC_REPLY, JOB_SETUP, REPLY_SETUP
+from .event_guidance import BASIC_JOB, BASIC_REPLY, JOB_SETUP
 
 
 @contextmanager
@@ -122,7 +122,8 @@ def add_notification_tools(server, client):
             and state.mcp_events.delivery_modes()
             and row["identity_verified_at"] is not None
         ):
-            step = REPLY_SETUP + " " + step
+            setup = state.mcp_events.reply_guidance()
+            step = setup if step == BASIC_REPLY else setup + " " + step
         return {
             "agent_id": agent,
             "agent_name": row["agent_name"],

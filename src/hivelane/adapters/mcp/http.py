@@ -34,6 +34,7 @@ from hivelane.modules.authorization.oauth import (
 )
 from hivelane.security import token_digest
 
+from .event_guidance import BASIC_ENTRY, EVENT_ENTRY
 from .hosted_client import IDENTITY_ENTRY, ONBOARDING, HostedClient
 from .invites import INVITE_ENTRY, add_invite_tool
 from .oauth import HashedClientAuthenticator, Provider
@@ -102,12 +103,15 @@ def install(application, database, configuration):
         extensions.append(events)
     # Hosts can refresh tool descriptions separately from initialization after OAuth.
     invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
+    identity_entry = (
+        invite_entry + IDENTITY_ENTRY + " " + (EVENT_ENTRY if extensions else BASIC_ENTRY)
+    )
     server = create_server(
         client,
         extensions=extensions,
         event_replies=bool(extensions),
-        onboarding=invite_entry + ONBOARDING,
-        identity_description=invite_entry + IDENTITY_ENTRY,
+        onboarding=identity_entry + ONBOARDING,
+        identity_description=identity_entry,
         token_verifier=provider,
         auth=auth,
     )

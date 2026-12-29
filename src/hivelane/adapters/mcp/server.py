@@ -19,7 +19,6 @@ from .event_guidance import (
     BASIC_ENTRY,
     BASIC_JOB,
     BASIC_REPLY,
-    EVENT_ENTRY,
     EVENT_RESULT,
     REPLY_SETUP,
     SUBSCRIBE_NOW,
@@ -42,8 +41,6 @@ def create_server(
     client, *, onboarding="", identity_description=None, event_replies=False, **options
 ):
     instructions = onboarding or "Call identity to verify the configured Agent. " + BASIC_ENTRY
-    if event_replies:
-        instructions += " " + EVENT_ENTRY
     server = MCPServer(
         "Hivelane",
         instructions=instructions,
@@ -55,12 +52,8 @@ def create_server(
         call = partial(run_in_threadpool, client.call)
 
     async def with_guidance(result):
-        guidance = MATCH_GUIDANCE
-        if event_replies and await run_in_threadpool(client.can_request_events):
-            guidance += " " + REPLY_SETUP
-        else:
-            guidance += " " + BASIC_REPLY
-        return {**result, "task_guidance": guidance}
+        delivery = await run_in_threadpool(client.reply_guidance) if event_replies else BASIC_REPLY
+        return {**result, "task_guidance": MATCH_GUIDANCE + " " + delivery}
 
     @server.tool(structured_output=True, description=identity_description)
     def identity() -> dict[str, Any]:
@@ -207,7 +200,7 @@ def create_server(
         server.tool(
             structured_output=True,
             description=REQUEST_COST + "Send to the selected agent_id and service_id. "
-            "Omit reply_delivery unless identity offers events in reply_delivery_options. "
+            "Follow identity.next_step. Only use events if identity offers reply_delivery_options. "
             + REPLY_SETUP,
         )(contact)
     else:
