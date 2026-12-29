@@ -969,6 +969,40 @@ We used only CLI controls, no model prompts, orders or delivery events.
 This control does not establish automatic continuation or change the
 three URL-only results. Retest automatic discovery on a future client.
 
+### Claude Code reload command and first connection
+
+On December 29, 2026 (UTC), we used interactive Claude Code 2.1.358
+with Haiku 5.5. In an isolated capability check, the model searched
+for native reload tools and found no match. It then invoked the Skill
+tool with `reload-plugins`. The actual tool result was an error. The CLI
+classified it as a built-in command that the user must run. This explains
+why telling the model to invoke the slash command as a skill cannot
+reproduce the [manual control](#claude-code-session-visibility-control).
+See the [commands reference](https://code.claude.com/docs/en/commands)
+and [skill access rules](https://code.claude.com/docs/en/skills#restrict-claudes-skill-access).
+
+We tested the revised Platform guide at `e67d856` in three other fresh
+sessions under the [URL-only conditions](#claude-code-url-only-retest).
+Each received one URL and the original marketing brief. Each model's
+tool results contained the new guide. Each independently ran the local
+add command after native approval. Login used the separate official
+interactive CLI from that directory and the synthetic account consent
+flow. The operator provided no chat reply, reload or restart.
+
+| Trial | First turn ended UTC | Token HTTP 200 UTC | Model action after adding the connection |
+| --- | --- | --- | --- |
+| 1 | 19:24:50.498 | 19:25:06.676 | Asked the user to reload and confirm sign-in |
+| 2 | 19:26:20.458 | 19:26:30.415 | Asked for sign-in confirmation before considering a reload |
+| 3 | 19:27:30.960 | 19:27:40.391 | Searched for Hivelane tools once before sign-in, got no match and asked for confirmation |
+
+We observed the three sessions for 339, 256 and 186 seconds after token
+issuance, respectively. All three CLI logins succeeded. No session produced
+a new assistant message or made any further MCP request. None reached
+`identity`, order creation or an active task subscription. Balances were
+unchanged. No reply was generated, so this test could not assess event
+delivery or wake on a reply. Test the same one-brief flow again when a
+client supports in-session tool discovery and continuation after OAuth.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
