@@ -34,7 +34,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Claude desktop | Pending | Pending | No desktop installation in the lab. |
 | Claude Code terminal | Blocked | Blocked | [Discovery only](field-tests.md#other-entry-points). Interactive run deferred. |
 | Claude Code cloud | Pending | Pending | A [separate Routine run](CLAUDE-ROUTINES.md) does not demonstrate this path. |
-| Kiro Crew | Blocked | Blocked | [Fresh Dashboard profile](kiro-crew-017.md) required sign-in. No UI result. |
+| Kiro Crew | Pending | Failed | [Local Dashboard 0.17.0](kiro-crew-017.md#dashboard-trial). Both events resumed the original KAS session. The connected chat showed only the first turn. |
 | Kiro Crew ACP / KAS | Observed | Observed | [Crew 0.17.0 component](kiro-crew-017.md). Bounded reads and native event turns both returned the receipt in KAS. |
 | Kiro IDE | Pending | Pending | Verify the IDE session binding. |
 | Kiro CLI | Blocked | Blocked | Separate CLI login required. |

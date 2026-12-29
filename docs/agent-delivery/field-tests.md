@@ -82,9 +82,10 @@ turn-boundary and trigger identifiers needed for a controlled pass.
 
 ## Kiro Crew and the self-hosted agent
 
-The [0.17.0 recheck](kiro-crew-017.md) observed native event turns and
-matching receipts in KAS with updated guidance. The isolated Dashboard
-required sign-in. The results below describe the earlier version.
+The [signed-in 0.17.0 Dashboard trial](kiro-crew-017.md#dashboard-trial)
+recorded two native event turns in the original KAS session. The visible
+chat and saved transcript both missed those turns. The results below
+describe the earlier version.
 
 Kiro Crew 0.13.1 with KAS 0.66.117 used the real ACP provider and two blank
 sessions. We did not operate the Crew Dashboard. Without a bounded wait, one

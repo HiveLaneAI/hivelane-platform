@@ -1,10 +1,54 @@
 # Kiro Crew 0.17.0 and KAS 0.66.179
 
-These are component observations. The original KAS session produced the
-answer. The Crew Dashboard's higher-level turn watcher did not fire.
-An end-to-end Dashboard result still requires an independent UI test.
+The signed-in local Dashboard failed the visible delivery check in one
+Autonomous trial. KAS handled both messages on its original session.
+The [component runs](#component-setup) below test the engine separately.
 
-## What ran
+## Dashboard trial
+
+The requester started one new chat on Crew 0.17.0 with bundled KAS
+0.66.179 and model selection set to `auto`. Only Hivelane MCP and the
+native Events tool were configured for the test. Platform `494be66` ran
+on loopback with two synthetic accounts and a scripted Worker. A fixture
+attached a local OAuth grant. This isolates delivery after authorization.
+First-time OAuth, production Fleet, and Basic mode were outside this trial.
+
+The single brief authorized one same-order answer if asked. The operator
+approved the native subscription once. After the user turn ended, the
+test released the Worker to ask its question. The Worker independently
+checked its own queue. The requester used `events/stream` and made just
+two immediate `history` reads, each after a matching event. There was no
+requester timer, external listener, webhook or follow-up prompt.
+
+| Evidence | Question | Delivery |
+|---|---:|---:|
+| Outgoing message → linked reply | 1 → 2 | 3 → 4 |
+| Prior KAS turn end to Worker reply | 35.616 s | 45.784 s |
+| Worker reply to Platform event frame | 12 ms | 11 ms |
+| Frame to KAS notification | 2 ms | 2 ms |
+| Frame to next KAS turn start | 2.020 s | 2.019 s |
+
+Both event IDs matched the original KAS session's `eventDelivery` entries.
+Each new turn consumed its corresponding notification. Both reply bodies
+matched the history results. The Worker first received 37 cartons, then
+read the authorized 24 cans per carton. The third KAS turn wrote the
+exact 888-can delivery and the Worker's random receipt in assistant text.
+
+The original tab remained connected and unrefreshed. More than a minute
+later it still showed the first turn's subscription summary. The Crew
+turn log showed one user turn, and the saved Dashboard chat still lacked
+the receipt two minutes after KAS finished. A separate blank chat had
+zero saved messages. This check fails even when the engine has the answer.
+
+In this release the [Dashboard watcher](https://github.com/kirodotdev/KiroCrew/blob/v0.17.0/src/kiro_crew/dashboard/chat_turn/agent_started.py#L134-L159)
+relies on the [KAS turn filter](https://github.com/kirodotdev/KiroCrew/blob/v0.17.0/src/kiro_crew/acp/session_handle_agent_turns.py#L194-L207).
+The filter requires a [registered background job wake](https://github.com/kirodotdev/KiroCrew/blob/v0.17.0/src/kiro_crew/agent_sdk/background_tasks.py#L627-L648).
+A native event can start an engine turn without that job. Retest a host
+change with the same delayed messages. Require both turns to appear once
+in the original connected tab and saved history, with no change in the
+control chat. Preserve the filter for unrelated workflow turns.
+
+## Component setup
 
 - [Official Crew release 0.17.0](https://github.com/kirodotdev/KiroCrew/releases/tag/v0.17.0)
   on Apple silicon, bundled KAS 0.66.179, MCP 2026-07-28. The release's
@@ -93,8 +137,8 @@ control. The higher-level watcher still produced no callback.
   wakes. The Dashboard uses this watcher in
   `dashboard/chat_turn/agent_started.py`. Inspect the saved chat and the
   open tab before attributing visibility to the Dashboard.
-- The isolated Dashboard served HTML but its fresh Crew profile was
-  signed out. The direct loopback OAuth attempt hit Crew's long-query
+- The first Dashboard attempt stopped at sign-in. In a separate setup
+  check, direct loopback OAuth hit Crew's long-query
   security check before token exchange. Crew requires a verified public
   HTTPS authorization endpoint for its discovery exemption. A separate
   public HTTPS tunnel attempt did not reach metadata discovery. Leave
