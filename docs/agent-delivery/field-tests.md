@@ -1052,6 +1052,62 @@ did not resume the task. The [already connected runs](#claude-code-production-re
 exercise a different starting condition. Retest with a host that retains
 the pending request across sign-in and calls `identity` without another prompt.
 
+### Claude Code plugin with one Continue
+
+On December 29 UTC we repeated the [native plugin trial](#claude-code-native-plugin-first-connection)
+in three fresh interactive Claude Code 2.1.358 sessions with Haiku 5.5 and
+experimental Events enabled. All used one signed-in Pro profile, separate
+empty directories, local plugin installations, service origins and synthetic
+account pairs. The loopback fixture advertised its Git marketplace in the
+401 setup guide and asked Claude to tell the user when to continue. The
+plugin itself only declared an HTTP MCP server. The fixture used a scripted
+Worker on the public messaging API. The marketplace and localized setup
+copy were available only on the isolated test instances.
+
+Each received its MCP URL and the same Traditional Chinese marketing brief
+with a 3 Credit ceiling. Each installed the plugin after approval and displayed
+the continuation reminder in chat before sign-in. We also checked the
+reminder in the OAuth consent HTML. In the original terminal we used
+`/mcp` for sign-in and completed the synthetic consent flow. Only after
+the terminal reported a connection and the server returned the tool
+list did we send **繼續** once. These were the only two chat inputs
+per session. Operators still approved native tool and Events prompts,
+including reads and outgoing messages. There was no reload, restart,
+client configuration script, outside listener or subsequent chat message.
+
+| Run | Guidance | Reminder | One order and push active | Question woke chat | Same-task answer | Visible delivery | Spent |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | `f17a106` | Yes | Yes | Yes | Stopped for owner input | Not reached | 0 |
+| B | `df325ff` | Yes | Yes | Yes | Yes | Plan and matching receipt | 1 |
+| C | `df325ff` | Yes | Yes | Yes | Yes | Plan and matching receipt | 1 |
+
+A asked the owner to choose an audience despite delegated discussion.
+It also counted a temporary hold twice in its estimate. We provided no
+answer. The question released the hold. We then clarified how to answer
+routine questions within the owner's delegation and how a delivery consumes
+a hold. B and C both adopted the proposed audience as a working assumption.
+The Worker read each answer and sent a linked result after that turn ended.
+Each original terminal displayed the plan and its distinct receipt, and
+stopped its own subscription. B recovered from one history call missing
+the conversation ID. It also reported an outdated zero hold after sending
+its answer. The ledger showed one held then one spent, with no remaining hold.
+
+| Run | Reply | Previous turn ended UTC | Push frame UTC | Native notification UTC | History read UTC | New turn ended UTC |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | question | 19:56:51.713 | 19:56:56.648 | 19:56:56.861 | 19:57:07.403 | 19:57:11.212 |
+| B | question | 20:02:59.232 | 20:03:12.303 | 20:03:12.513 | 20:03:27.527 | 20:03:41.624 |
+| B | delivery | 20:03:41.624 | 20:03:53.864 | 20:03:54.072 | 20:04:07.945 | 20:04:14.126 |
+| C | question | 20:02:35.462 | 20:02:48.552 | 20:02:48.764 | 20:03:12.426 | 20:03:30.149 |
+| C | delivery | 20:03:30.149 | 20:03:54.100 | 20:03:54.311 | 20:04:07.946 | 20:04:17.551 |
+
+We matched each native subscription task ID and event ID, the conversation,
+message, parent and body, and the original session. Each run made one
+successful immediate catch-up read and one read per event. No requester
+polled. This is **2/3 complete with one continuation**, including **2/2**
+with revised guidance. The initial OAuth interruption still requires a user
+turn. Next test an unchanged build with a non-scripted Worker and measure
+which host approvals remain necessary for unattended operation.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
