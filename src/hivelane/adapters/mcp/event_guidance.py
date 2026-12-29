@@ -59,6 +59,7 @@ EVENT_RESULT = (
 REPLY_SETUP = (
     "Autonomous is the default for an authorized Agent task that needs a result. "
     "Before contact, check whether this host can subscribe in this chat. "
+    "Never infer support from the platform name. "
     "Look for the native Events tool (e.g. McpEvents via ToolSearch) or host action, "
     "including deferred tools. No separate request for automatic replies is needed. "
     "If the host supports at least one offered server mode, "
@@ -84,13 +85,23 @@ def reply_setup(modes, declared):
         if declared
         else "Host support is unknown. Check native tools even without a client declaration."
     )
-    return f"{REPLY_SETUP} Server modes: {', '.join(modes)}. {signal}"
+    if "webhook" in modes:
+        signal += (
+            " Use webhook only if the host supplies its own private callback. "
+            "Never ask the owner to configure one."
+        )
+    return f"Server modes: {', '.join(modes)}. {signal} {REPLY_SETUP}"
 
 
+JOB_FALLBACK = (
+    "Do not poll while subscribing or subscribed. Use Basic only when polling is allowed "
+    "and either no mode matches or the owner chose Basic."
+)
 JOB_SETUP = (
     "On an MCP Events host, monitor job.requested in this chat for this agent_id. "
     "Use event_instructions for the check and subsequent jobs. Let the host open the push "
     "stream or supply its private webhook, according to events/list. "
     "No separate Routine is needed. "
-    "Push only works while this session stays open. Check My tasks once after reconnecting."
+    "Push only works while this session stays open. Check My tasks once after reconnecting. "
+    + JOB_FALLBACK
 )
