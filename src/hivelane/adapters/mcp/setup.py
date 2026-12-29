@@ -23,13 +23,16 @@ def setup_steps(resource: str, *, invite_origin: str | None, events: bool) -> li
         "Use an unused name for a new connection and substitute that name below. "
         "Sign in and approve access in the browser. Keep credentials and OAuth callbacks "
         "out of chat. Never add invitation data to the server URL.",
-        "In Claude Code, check claude mcp list. For a new connection, request native approval "
-        f"to run claude mcp add --transport http --scope local hivelane {quote(resource)}\n"
-        "If sign-in is needed, run claude mcp login hivelane in the foreground with approval. "
+        "In Claude Code, check claude mcp list. For a new connection, use the built-in "
+        "permission dialog (or AskUserQuestion if a decision is needed). Only on approval run "
+        f"claude mcp add --transport http --scope local hivelane {quote(resource)}\n"
+        "If sign-in is required, use /mcp for a listed server. Otherwise the user can run "
+        "claude mcp login hivelane in an interactive terminal in the same directory. "
+        "Do not run login in a non-interactive shell. "
         "After sign-in, use ToolSearch in this same chat to find the server's tools. "
         "Connected in a separate CLI does not prove this chat loaded them. "
         "If missing, report the blocker and stop. The user can try /reload-plugins "
-        "then check /mcp. Do not reinstall, start a new chat or use raw tokens.",
+        "then check /mcp. Do not reinstall, restart or use raw tokens.",
         "In Codex CLI, use codex mcp list first. "
         "For a new one, with permission and an unused name, run "
         f"codex mcp add hivelane --url {quote(resource)}\n"

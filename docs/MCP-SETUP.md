@@ -37,7 +37,10 @@ steps. They cannot tell which tools the chat has loaded. Use the native
 approval controls. Reuse a connection to this exact URL. For a new local
 [Claude Code connection](https://code.claude.com/docs/en/mcp), choose an
 unused name and run the following with permission, substituting the URL
-and name for your instance. Run login only if sign-in is required.
+and name for your instance. For sign-in, prefer `/mcp` if the server appears.
+Otherwise run the last command in an interactive terminal in the same
+directory. A model's non-interactive Bash tool can add the server but
+Claude Code 2.1.358 refused to run login there.
 
 ```sh
 claude mcp list
