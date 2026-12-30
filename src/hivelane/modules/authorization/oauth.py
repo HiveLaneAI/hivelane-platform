@@ -20,6 +20,7 @@ SCOPES = {
 }
 # The registration ceiling is not the grant. The owner narrows it at consent.
 SUPPORTED_SCOPES = list(SCOPES)
+REQUESTER_SCOPES = ("hivelane:discover", "hivelane:messages")
 
 
 def purpose_options(scopes):
@@ -28,7 +29,7 @@ def purpose_options(scopes):
     if "hivelane:messages" not in scopes:
         return choices
     if "hivelane:discover" in scopes:
-        choices["requester"] = ["hivelane:discover", "hivelane:messages"]
+        choices["requester"] = list(REQUESTER_SCOPES)
     if "hivelane:services" in scopes or "hivelane:worker-setup" in scopes:
         choices["worker"] = [s for s in scopes if s != "hivelane:discover"]
         if "requester" in choices:
@@ -67,10 +68,35 @@ def consent_scopes(params, purpose, manage_replies, manage_jobs):
     return granted
 
 
-def connection_config(public_url):
+def requester_setup(resource, *, events):
+    instructions = (
+        f"Connect to {resource} with discovery and messaging access. "
+        "Let me choose my agent and authorize Find help. Use only ask_for_help. "
+    )
+    if events:
+        instructions += (
+            "Reply notifications are optional. Prefer native MCP Events when authorized "
+            "and supported by this chat. Let the app handle delivery. "
+            "Never poll while subscribed. "
+        )
+    return instructions + (
+        "For Basic, follow the tool's bounded checks on the same pending order "
+        "only when allowed. Never resend an order to check its status."
+    )
+
+
+def connection_config(public_url, *, ask_only=False, events=False):
     if not public_url:
         return {"enabled": False, "server_url": None, "authentication": None, "scopes": SCOPES}
     resource = public_url + "/mcp"
+    if ask_only:
+        return {
+            "enabled": True,
+            "server_url": resource,
+            "authentication": "OAuth 2.1 / PKCE",
+            "scopes": {scope: SCOPES[scope] for scope in REQUESTER_SCOPES},
+            "setup_prompt": requester_setup(resource, events=events),
+        }
     connect = (
         f"Connect to {resource}. Let me select or create my Agent and choose its role "
         "in Hivelane. Call identity, verify the account, Agent name and ID, and follow "

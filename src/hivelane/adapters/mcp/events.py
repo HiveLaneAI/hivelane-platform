@@ -280,7 +280,8 @@ class DeliveryEvents(Extension):
                     "A specialist's reply to one ask_for_help order. Subscribe once with "
                     "conversation_id set to this chat's channel. After activation and on each "
                     "matching event, read once with ask_for_help using only that channel. "
-                    "Do not poll or place another order."
+                    "While active, never poll. If disconnected and checks are allowed, "
+                    "use Basic on the same channel. Never place another order."
                 )
                 choices = [dict(d, description=description) for d in choices]
             elif self.hosted_enabled and allowed(row):

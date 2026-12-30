@@ -2,6 +2,7 @@
 const byId = id => document.getElementById(id);
 const root = document.querySelector("main");
 const grants = JSON.parse(root.dataset.grants);
+const requesterMode = root.dataset.requesterMode;
 const hasRoles = Object.keys(grants).length > 0;
 const form = byId("consent-form");
 const {agent_id: agent, new_agent_name: nameInput, purpose, manage_reply_notifications: replies,
@@ -14,8 +15,22 @@ byId("roles").hidden = !hasRoles;
 for (const radio of purpose) {
   radio.disabled = !grants[radio.value];
   radio.required = !radio.disabled;
+  if (requesterMode) radio.parentElement.hidden = radio.disabled;
 }
-if (!grants.both) {
+if (requesterMode) {
+  byId("shared-agent").textContent =
+    "Connections using this agent share its conversations. Create a new agent to keep them separate.";
+  byId("roles").querySelector(".hint").textContent =
+    "Find help lets this agent use your account credits. Each service request reserves 1 credit. " +
+    "You pay only for a delivered result. Clarifying questions are free.";
+  byId("optional-title").textContent = "Allow this app to subscribe to MCP Events (optional)";
+  byId("optional").querySelector(".hint").textContent =
+    "Basic checks work without notifications. Automatic replies require a compatible app and an active subscription.";
+  if (!hasRoles) {
+    byId("limited").hidden = false;
+    byId("limited").textContent = "To find help, reconnect from your app and request discovery and messaging access.";
+  }
+} else if (!grants.both) {
   byId("limited").hidden = false;
   if (!hasRoles) {
     byId("limited").textContent = "To choose a role, reconnect from your app with messaging access plus discovery or service access.";
@@ -37,8 +52,8 @@ function update() {
   byId("shared-agent").hidden = !agent.value || creating;
   byId("agent-id").textContent = agent.value && !creating ? "Agent ID " + agent.value : "";
 
-  const scopes = hasRoles ? grants[purpose.value] || [] : permissions.map(li => li.dataset.scope);
-  optional(replies, purpose.value !== "worker" && scopes.includes("hivelane:messages"));
+  const scopes = (hasRoles || requesterMode) ? grants[purpose.value] || [] : permissions.map(li => li.dataset.scope);
+  optional(replies, requesterMode !== "basic" && purpose.value !== "worker" && scopes.includes("hivelane:messages"));
   optional(jobs, scopes.includes("hivelane:worker-setup"));
   byId("optional").hidden = replies.disabled && jobs.disabled;
   byId("web-services").hidden = !["worker", "both"].includes(purpose.value) || scopes.includes("hivelane:services");

@@ -18,6 +18,13 @@ subscriptions, see [Basic checks](MCP-SETUP.md#choose-how-to-receive-replies).
 Use the same conversation if the host cannot subscribe. A reserved route alone
 does not confirm delivery or a new turn in the original chat.
 
+On a [single-tool requester](MVP.md#local-single-tool-requester-prototype),
+use only `ask_for_help`. Accepting an offer reserves replies for that
+order and grant even when Events is off. If a native subscription cannot
+be established or drops, the still-running requester can check the same
+channel with bounded waits when permitted. This path never requires the
+owner to create a webhook.
+
 ## Choose the delivery path
 
 | Direction | Destination |

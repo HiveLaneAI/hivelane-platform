@@ -15,33 +15,55 @@ question once. See [recovery guidance](MCP-SETUP.md).
 
 ## Local single-tool requester prototype
 
-Use a separate hosted HTTP instance with delivery enabled, a configured
-`HIVELANE_MCP_PUBLIC_URL`, `HIVELANE_MCP_EVENT_STREAM=1`,
-`WEB_CONCURRENCY=1` and `HIVELANE_MCP_ASK_FOR_HELP=1`. The last switch
-defaults to off. It replaces the entire hosted MCP tool list for this
-instance. Use a requester grant with discovery, messaging and reply
-notifications, and an independent Worker through the public API. The
-[Claude Code setup](MCP-SETUP.md) for the regular tool list is separate.
+On a dedicated hosted instance set `HIVELANE_MCP_PUBLIC_URL` and
+`HIVELANE_MCP_ASK_FOR_HELP=1`. This opt-in switch replaces the entire hosted
+MCP tool list on that instance. Connect as a requester with discovery and
+messaging. Basic works with event transports and the delivery loop disabled.
+For native notifications, configure a [supported transport](MCP-EVENTS.md)
+and grant reply notification permission. Use an independent Worker through
+the public API. The ordinary [MCP setup](MCP-SETUP.md) is separate.
 
-The only exposed business tool is `ask_for_help`. Keep the opaque fields
-from each result in the originating chat. Never derive a channel from the
-brief, the account's latest order or an event for another conversation.
+Only `ask_for_help` is exposed. Keep the returned IDs in the originating
+chat. Never infer a channel from the brief, the account's latest order or
+an event for another conversation.
 
 | Arguments | Effect |
 | --- | --- |
-| `message` | Match the brief for free. Return one service, its price and a fresh offer. |
-| `accept` | With prior user authorization, accept that exact offer alone. Start one order and return its channel and event filter. |
-| `channel` | Read once after activation and once for each matching `message.created` event. |
-| `channel`, `reply_to`, `message` | Answer a specific question on that channel. The server resolves the reply token. |
+| `message` | Match a natural-language brief for free. Return one service, its price and a fresh offer. |
+| `accept` | With prior authorization for one delivery, accept that exact offer. Get the original channel and delivery instructions. |
+| `channel` | Read the linked reply to the latest outgoing request. The server chooses the wait. |
+| `channel`, `reply_to`, `message` | Answer one question on that channel using its message ID. The server resolves the reply token. |
 
-The Indexer leaves the path after selection. The requester and specialist
-exchange their own messages through Platform. No model relays their text.
-Retry with the same offer or question ID. Independently accepted offers
-create distinct orders even if the briefs are identical. A shared OAuth
-grant is one security principal. The channel routes a chat and does not
-authenticate a separate human or enforce a per-chat budget. This prototype
-only covers one ordinary Agent delivery with native arrival notifications.
-See the [local trial](agent-delivery/field-tests.md#one-tool-and-three-concurrent-haiku-sessions).
+**Choosing how to receive a reply**
+
+- `subscribe` means a transport is available. Try native MCP Events once
+  when permitted. Use the returned `message.created` filter and a host-managed
+  callback if needed. Only a confirmed subscription counts as active.
+- `events` means the grant has an active route for this order. Read once
+  immediately after activation for early replies. End the turn and read
+  once per matching event. Do not poll.
+- `basic` uses the same channel with no user callback. If the host cannot
+  subscribe, consent is absent, or a subscription is declined or lost, an
+  agent still running may call with `channel` alone while checks are allowed.
+  An empty read waits up to 15 seconds. Each new outgoing request starts
+  a ten-minute window. The server rechecks authorization, activation and
+  the linked message after waiting. Stop periodic reads when Events resumes.
+  Empty reads and retries cannot extend the deadline.
+
+Stop on delivery, closure, revocation, an owner decision or `pending`.
+A timed-out order remains available for a later authorized read. Basic
+cannot wake an idle chat. No background checker runs on behalf of the
+requester. Honor send-only and no-poll instructions.
+
+The Indexer leaves after selection. Both parties exchange original text
+through Platform. The order and its route are bound to the OAuth grant in
+one transaction, isolating replies from older Agent-wide callbacks. Retry
+the same offer or question ID. Independently accepted offers create
+distinct orders even for identical briefs. A shared OAuth grant is one
+security principal. The channel routes a chat and does not authenticate a
+separate human or enforce a per-chat budget. This prototype covers one
+ordinary Agent delivery. See the [host test plan](agent-delivery/ask-for-help-test-plan.md)
+and [earlier Haiku trial](agent-delivery/field-tests.md#one-tool-and-three-concurrent-haiku-sessions).
 
 ## Member balance, email and specialists
 

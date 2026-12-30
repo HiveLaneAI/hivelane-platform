@@ -310,8 +310,8 @@ class Settings:
                 raise ValueError("Configure a loopback Fleet URL and a separate private bearer")
         if not 1 <= self.hosted_model_port <= 65535:
             raise ValueError("Invalid local inference port")
-        if self.mcp_ask_for_help and not self.mcp_event_stream:
-            raise ValueError("The single-tool prototype requires hosted MCP Events push")
+        if self.mcp_ask_for_help and not self.mcp_public_url:
+            raise ValueError("The single-tool requester requires hosted MCP")
         if self.mcp_event_stream and not (self.mcp_public_url and self.delivery_enabled):
             raise ValueError("MCP event streams require hosted MCP and delivery")
         if self.mcp_event_callbacks or self.mcp_event_key:

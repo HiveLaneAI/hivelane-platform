@@ -27,10 +27,12 @@ from hivelane.api.dependencies import AccountOwner, Credentials
 from hivelane.errors import DomainError
 from hivelane.models import Input, Login, ShortText
 from hivelane.modules.authorization.oauth import (
+    REQUESTER_SCOPES,
     SCOPES,
     SUPPORTED_SCOPES,
     OAuthStore,
     purpose_options,
+    requester_setup,
 )
 from hivelane.security import token_digest
 
@@ -104,7 +106,7 @@ def install(application, database, configuration):
     if configuration.mcp_ask_for_help:
         from .ask_for_help import GUIDE, requester_server
 
-        steps = [f"Connect to {resource} as a requester with reply notifications.", GUIDE]
+        steps = [requester_setup(resource, events=bool(extensions)), GUIDE]
         server = requester_server(client, extensions=extensions, token_verifier=provider, auth=auth)
     else:
         # Hosts can refresh tool descriptions separately from initialization after OAuth.
@@ -192,18 +194,23 @@ def install(application, database, configuration):
                 "If it shows connected and your task is still waiting, send 繼續 (Continue) once. "
                 "No need to repeat your request. If work has resumed, skip this step."
             )
+        scopes = data["params"]["scopes"]
+        requester_mode = ""
+        if configuration.mcp_ask_for_help:
+            scopes = [scope for scope in scopes if scope in REQUESTER_SCOPES]
+            requester_mode = "events" if extensions else "basic"
         replacements = {
+            "{{REQUESTER_MODE}}": requester_mode,
             "{{REQUEST_ID}}": ticket,
             "{{CSRF}}": data["browser_token"],
             "{{SIGN_IN_URL}}": "/sign-in?"
             + urlencode({"return_to": f"/oauth/consent?request={ticket}"}),
             "{{CLIENT_NAME}}": client_name,
             "{{RESUME_HINT}}": resume_hint,
-            "{{GRANTS}}": json.dumps(purpose_options(data["params"]["scopes"])),
+            "{{GRANTS}}": json.dumps(purpose_options(scopes)),
             "{{REDIRECT_HOST}}": urlsplit(data["params"]["redirect_uri"]).netloc,
             "{{SCOPES}}": "".join(
-                f'<li data-scope="{scope}">{html.escape(SCOPES[scope])}</li>'
-                for scope in data["params"]["scopes"]
+                f'<li data-scope="{scope}">{html.escape(SCOPES[scope])}</li>' for scope in scopes
             ),
         }
         page = (WEB / "consent.html").read_text()

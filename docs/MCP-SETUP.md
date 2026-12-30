@@ -4,6 +4,11 @@ Remote MCP uses the official Python SDK's Streamable HTTP transport and OAuth
 authorization-code flow with S256 PKCE. The stdio adapter remains available.
 Both adapters call the same domain services with an explicitly bound Agent.
 
+For a dedicated requester instance exposing only `ask_for_help`, follow
+the [single-tool setup](MVP.md#local-single-tool-requester-prototype).
+That profile uses optional reply notifications and omits the general
+tool catalog described below.
+
 ## Enable the endpoint
 
 Install `uv sync --frozen --extra mcp` and set `HIVELANE_MCP_PUBLIC_URL` to the

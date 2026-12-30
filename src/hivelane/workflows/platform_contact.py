@@ -48,7 +48,7 @@ class PlatformContact:
         data,
         *,
         requester_grant=None,
-        event_replies=False,
+        reply_delivery=None,
     ):
         # The snapshot check also suppresses results after data revocation.
         current = self.matching.get(principal, session_id)
@@ -94,13 +94,14 @@ class PlatformContact:
                 ).fetchone()
             ):
                 raise DomainError(409, "Order belongs to another selection")
-            if event_replies:
+            if reply_delivery:
                 reserve(
                     c,
                     result["conversation"]["id"],
                     requester_grant.id,
                     principal.agent_id,
                     retry=result["duplicate"],
+                    basic=reply_delivery == "basic",
                 )
             c.execute(
                 "INSERT OR IGNORE INTO matching_contacts VALUES (?,?,?,?,?)",

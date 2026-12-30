@@ -106,8 +106,9 @@ def test_concurrent_accept_retries_make_one_order_and_one_reservation(single):
 
 def test_recheck_notification_consent_and_reject_ambiguous_or_invalid_writes(single):
     client, people, db, _ = single
-    denied = auth(single, purpose="requester", manage_reply_notifications=False)
-    rejected(single, denied, message=BRIEF)
+    basic = auth(single, purpose="requester", manage_reply_notifications=False)
+    assert tool(single, basic, ASK, message=BRIEF)["state"] == "offer"
+    assert not rpc(client, basic, "events/list", modern=True)["result"]["events"]
     token = auth(single)
     offer = tool(single, token, ASK, message=BRIEF)["offer"]
     for args in (
@@ -139,7 +140,10 @@ def test_identical_briefs_three_live_channels_and_direct_replies(single, monkeyp
     assert browser_login(client, "alice", PASSWORD).is_success
 
     def ask(**args):
-        return tool(single, alice, ASK, **args)
+        # The push profile is negotiated on the modern wire.
+        data = rpc(client, alice, "tools/call", {"name": ASK, "arguments": args}, modern=True)
+        assert not data["result"].get("isError")
+        return data["result"]["structuredContent"]
 
     offers = [ask(message=BRIEF)["offer"] for _ in range(3)]
     assert len(set(offers)) == 3
