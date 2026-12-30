@@ -139,3 +139,55 @@ def test_action_token_works_across_web_events_and_legacy_retries(hosted, pending
     assert wallet(client, BROWSER)["held"] == 1
     assert browser_login(client, "charlie", PASSWORD).is_success
     assert client.post(path, headers=BROWSER, json=answer).status_code == 404
+
+
+def test_schema_refresh_cannot_reorder_a_selection_or_import_an_old_receipt(hosted):
+    client, people, *_ = hosted
+    alice = grant(hosted)
+    publish(client, people["bob"])
+    assert browser_login(client, "alice", PASSWORD).is_success
+
+    def select():
+        match = tool(hosted, alice, "find_services", query="count cartons")
+        run = match["invocations"][-1]
+        target = run["result"]["candidates"][0]
+        return dict(
+            session_id=match["session"]["id"],
+            invocation_id=run["id"],
+            service_id=target["service_id"],
+            recipient_agent_id=target["agent_id"],
+            subject="Same",
+            initial_message="Same",
+        )
+
+    def web(selection, **changes):
+        fields = dict(selection)
+        path = f"/api/v1/matching/sessions/{fields.pop('session_id')}/contacts"
+        body = dict(invocation_id=fields.pop("invocation_id"), conversation=fields | changes)
+        return client.post(path, headers=BROWSER, json=body)
+
+    old = select()
+    first = web(old, client_request_id="legacy").json()
+    replay = tool(hosted, alice, "contact", **old)
+    assert replay["duplicate"] and replay["conversation"]["id"] == first["conversation"]["id"]
+    assert web(old, subject="Changed").status_code == 409
+    assert wallet(client, BROWSER)["held"] == 1
+
+    new = select()
+    assert web(new, client_request_id="legacy").status_code == 409
+    assert raw_tool(hosted, alice, "contact", **new, client_request_id="legacy")["result"][
+        "isError"
+    ]
+    current = tool(hosted, alice, "contact", **new)
+    assert current["task_scope"]["new_order"]
+    assert web(new, client_request_id="different").status_code == 409
+    assert web(new).json()["duplicate"]
+    assert wallet(client, BROWSER)["held"] == 2
+
+    # Preserve existing clients' ability to place separately keyed orders.
+    assert not web(old, client_request_id="second-legacy").json()["duplicate"]
+    assert web(old).status_code == 409
+    assert raw_tool(hosted, alice, "contact", **old)["result"]["isError"]
+    assert web(old, client_request_id="legacy").json()["duplicate"]
+    assert wallet(client, BROWSER)["held"] == 3
+    assert len(tool(hosted, alice, "conversations")["conversations"]) == 3

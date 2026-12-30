@@ -309,7 +309,11 @@ session, invocation and selected Agent/service pair. Retries with the same
 selection and content return the saved order. Changing the subject or initial
 message under that key returns 409. Keep all arguments on retry. A fresh
 recommendation is a new selection. Explicit client keys remain supported for
-older callers. This default applies to matched contacts only. Direct
+older callers. After a schema refresh a keyless retry can recover a single
+legacy order for the same selection with identical content. Multiple legacy
+orders need their original keys. Switching a server-managed order to a
+different key or linking a prior order to another selection returns 409.
+This default applies to matched contacts only. Direct
 `POST /api/conversations` still requires a client key.
 
 The contact workflow rechecks authorization, engine availability and the candidate view, then atomically saves conversation/message/outbox/lineage. Board `request_id`, matching session ID and delivery event ID remain distinct. Subsequent messages and replies use the existing pilot APIs. Search does not send a message.

@@ -406,6 +406,7 @@ name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
 tests = [
   "mcp_request_scope::test_only_advertise_server_managed_write_handles",
   "mcp_request_scope::test_identical_briefs_are_new_orders_but_contact_retries_are_not",
+  "mcp_request_scope::test_schema_refresh_cannot_reorder_a_selection_or_import_an_old_receipt",
   "mcp_request_scope::test_legacy_search_conflict_never_retries_as_new_work",
   "mcp_request_scope::test_action_token_works_across_web_events_and_legacy_retries",
   "mcp_reply_tokens::test_lost_response_and_repeated_polls_across_turns",
