@@ -133,6 +133,17 @@ that conversation for authorized answers. Use `clarify` only to refine a search.
 For an existing job use a separate `inbox` cursor and read its history before acting.
 An approved Skill order uses `hosted_task(task_id, wait_seconds=15)` and its version.
 
+**Safe retries in both modes.** Omit `client_request_id` on `contact`.
+Keep the same selection and arguments on retry. When `reply_kind` is
+`question` and `reply_status` is `open`, use `send_message` with
+`conversation_id`, `text` and the exact `reply_token` from that message.
+A second read, callback or session sees the same token. For a new, separately
+authorized follow-up after a result, use the final history page's
+`followup_token`. Never construct a key from event IDs, text, timestamps or
+sequence numbers. If the outcome is unknown, retry the same arguments.
+On conflict read the [saved status](API.md#answering-a-worker-once) and stop.
+Workers continue to call `reply` with the incoming `request_id`.
+
 Each tool call defaults to an immediate read. A positive wait up to 15 seconds
 lets the server pause once on an empty page or pending Skill and recheck with
 current authorization. It returns ready data immediately. A reply arriving during

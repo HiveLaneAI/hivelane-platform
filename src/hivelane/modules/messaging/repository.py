@@ -6,7 +6,7 @@ from hivelane.errors import DomainError
 from hivelane.models import NewMessage
 from hivelane.modules.catalog.access import can_request, has_dispatch_capacity
 from hivelane.modules.commerce import turns
-from hivelane.modules.messaging import turn_billing
+from hivelane.modules.messaging import reply_tokens, turn_billing
 from hivelane.modules.messaging.event_routes import (
     event_binding,
     job_binding,
@@ -163,6 +163,7 @@ def attachment_metadata(connection, message_id: int, conversation_id: str) -> li
 
 def message_dict(row, connection=None):
     value = dict(row)
+    value["client_message_id"] = value["client_message_id"].removeprefix("/")
     value["requires_response"] = bool(value["requires_response"])
     value["attachments"] = (
         attachment_metadata(connection, value["id"], value["conversation_id"])
@@ -205,6 +206,7 @@ class MessagingRepository:
         attachment: dict | None = None,
         requester_grant: DispatchGrant | None = None,
         reply_kind: str | None = None,
+        external_key: bool = False,
     ) -> dict:
         if (
             requester_grant is not None
@@ -215,10 +217,20 @@ class MessagingRepository:
             raise DomainError(
                 403, "Authorize finding help and sending messages before sending a task"
             )
-        previous = connection.execute(
-            "SELECT * FROM messages WHERE sender_id=? AND client_message_id=?",
-            (sender_id, message.client_message_id),
-        ).fetchone()
+        # Slash is outside the ClientID alphabet. Preserve all historically
+        # accepted keys byte-for-byte, escaping only formerly reserved inputs.
+        storage_key = message.client_message_id
+        lookup = "SELECT * FROM messages WHERE sender_id=? AND client_message_id=?"
+        if external_key and storage_key.startswith(("reply:", "initial:")):
+            storage_key = "/" + storage_key
+        previous = connection.execute(lookup, (sender_id, storage_key)).fetchone()
+        if not previous and storage_key != message.client_message_id:
+            # An older client may echo the actual stored receipt as its retry
+            # key. Never treat that as a fresh order, even after the next turn.
+            previous = connection.execute(
+                lookup + " AND conversation_id=?",
+                (sender_id, message.client_message_id, conversation["id"]),
+            ).fetchone()
         if previous:
             files = attachment_metadata(connection, previous["id"], previous["conversation_id"])
             same_file = (
@@ -239,6 +251,8 @@ class MessagingRepository:
             ):
                 raise DomainError(409, "Idempotency key already used for a different message")
             return {**message_dict(previous, connection), "duplicate": True}
+        if external_key and message.requires_response:
+            reply_tokens.guard_legacy_send(connection, conversation, sender_id)
         if connection.execute(
             """SELECT 1 FROM agents WHERE id IN (?,?) AND active=0 AND id!=?
                AND id NOT IN (SELECT actor_id FROM web_identities)""",
@@ -268,7 +282,7 @@ class MessagingRepository:
                 conversation["id"],
                 sender_id,
                 message.text,
-                message.client_message_id,
+                storage_key,
                 message.requires_response,
                 now,
                 in_reply_to_message_id,
@@ -453,7 +467,13 @@ class MessagingRepository:
                 )
             ]
 
+            for message in rows:
+                reply_tokens.describe(connection, agent_id, message)
             result = {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
+            if token := reply_tokens.next_action(
+                connection, thread, agent_id, result["next_after"]
+            ):
+                result["followup_token"] = token
             if thread["service_id"]:
                 result["billing"] = turns.billing(connection, "agent", conversation_id)
             return result
@@ -463,6 +483,7 @@ class MessagingRepository:
 
     def inbox(self, agent_id: str, after: int, limit: int) -> dict:
         with self.database.connect() as connection:
+            connection.execute("BEGIN")
             rows = [
                 message_dict(receipt(row), connection)
                 for row in connection.execute(
@@ -475,6 +496,8 @@ class MessagingRepository:
                     (agent_id, after, limit),
                 )
             ]
+            for message in rows:
+                reply_tokens.describe(connection, agent_id, message)
         return {"messages": rows, "next_after": rows[-1]["id"] if rows else after}
 
     def delivery_status(self, agent_id: str, conversation_id: str, owner_review=False) -> list:

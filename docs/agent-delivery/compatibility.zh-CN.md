@@ -2,7 +2,7 @@
 
 [English](compatibility.md) · [接入指南](../MCP-SETUP.md) · [自动投递路线图](README.zh-CN.md) · [按版本查实测](field-tests.md) · [如何更新](#如何更新)
 
-**最近一次实测为 2026 年 12 月 29 日（UTC）。** 26 个入口中，12 个实际发过单，3 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
+**最近一次实测为 2026 年 12 月 30 日（UTC）。** 26 个入口中，12 个实际发过单，3 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验，实验使用隔离环境，不能据此判断正式站版本。
 
 - **需要在对话里等到答案**，Claude Code 本地交互终端、ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地和云端聊天、Grok 网页和 Grok Bot 均已通过基础协作。用户仍需让当前轮保持运行。
 - **希望交代一次后离开**，自建宿主和本地 Claude Code 交互终端通过了受控验收。Claude 要开启实验功能、保持运行并批准订阅。旧指引下的自然语言首单走了基础查收。新版指引下，同一句话复测三次都自动订阅并交付。ChatGPT 桌面端在应用保持打开时实测 1 单，闲置后自动续跑两次，交付直接出现在原窗口。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
@@ -47,6 +47,7 @@
 
 ## Hivelane 侧已做的改动
 
+- [同一追问只回答一次](field-tests.md#shared-reply-tokens-under-retries)。基础查收和事件触发都从消息元数据取得同一个 `reply_token`。相同内容重试返回原记录，冲突返回 409。
 - [查收和重试](field-tests.md#scope-and-evidence)支持为 `history`、`inbox` 和已批准的 `hosted_task` 设置单次等待上限。空页保留游标，断线后用原任务继续，避免重复发单。
 - [事件接入](../MCP-EVENTS.md)支持由宿主建立长连接或提供回调。发单返回订阅参数和实际激活状态，重复请求沿用原来的有效订阅。接单、发单回信和托管任务分别使用 `job.requested`、`message.created` 和 `hosted_task.updated`。
 - [连接指引](field-tests.md#earlier-desktop-approval-block)根据实际协商的能力提示宿主。要求在原对话交付结果，无法订阅时说明限制。用户禁止轮询时，不能自动改用基础查收。
@@ -80,6 +81,7 @@
 
 | 日期 | 入口 | 本次确认 |
 | --- | --- | --- |
+| 2026-12-30 | Platform 0.2.0 本地候选版，HTTP MCP | [两个临时账号、两单](field-tests.md#shared-reply-tokens-under-retries)。36 次重复读取、超时、并发回复及 HTTPS 事件重投，交付各结算一次。使用脚本 Worker，未重测宿主唤醒和显示。 |
 | 2026-12-30 | Claude Code 2.1.358 · Haiku 5.5 | [安装时合并八条规则](field-tests.md#claude-code-permissions-during-installation)首次拒绝覆盖插件配置后，人工明确只允许合并，原会话仍需七次工具批准。两次重开只批准订阅。三单均各有两个事件、两次原会话唤醒和可见交付。八次读取均零等待，首次少一次补读。下一步复测安装后重新读配置、早到的回信与首次权限生效时间。 |
 | 2026-12-30 | Claude Code 2.1.358 · Haiku 5.5 | [项目内批量授权](field-tests.md#claude-code-project-allowlist)在首次启动前写入八条精确规则，调用六种工具。两次重开均沿用登录。三次各发一单、批准一次订阅，收到 2、1、3 个事件并在原会话续跑。A、C 显示成果与回执。B 的补答使用保留前缀而被拒。C 首次补读带等待参数，立即返回，修订稿由测试方从接单端发送。下一步复测消息标识和无等待补读。 |
 | 2026-12-30 | Claude Code 2.1.358 · Haiku 5.5 | [跨会话权限](field-tests.md#claude-code-permissions-across-sessions)两次重启各只发一句需求，均未重新登录。A、C 各两次唤醒并显示方案与回执，B 被测试服务并发上限拦住。C 另需首次批准 history。下一步在所需工具权限均已保存时复测。 |

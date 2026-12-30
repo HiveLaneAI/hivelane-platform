@@ -404,6 +404,15 @@ tests = [
 [H3]
 name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
 tests = [
+  "mcp_reply_tokens::test_lost_response_and_repeated_polls_across_turns",
+  "mcp_reply_tokens::test_two_oauth_sessions_race_for_one_answer_and_settlement",
+  "mcp_reply_tokens::test_answer_requires_the_right_conversation_actor_and_permission",
+  "mcp_reply_tokens::test_first_order_uses_the_selected_recommendation_across_mcp_and_web",
+  "mcp_reply_tokens::test_followup_after_delivery_is_separate_and_safe_to_retry",
+  "mcp_reply_tokens::test_mixed_clients_do_not_answer_a_question_twice",
+  "mcp_reply_tokens::test_missing_or_ambiguous_tokens_and_closed_questions_fail_safely",
+  "mcp_reply_tokens::test_parallel_worker_questions_and_independent_work_do_not_cancel_one_another",
+  "mcp_collaboration::test_subscribed_history_distinguishes_delivery_from_an_earlier_question",
   "agent_turn_billing::test_progress_either_side_of_503_ends_retry_and_releases_once",
   "agent_turn_billing::test_web_and_mcp_share_linked_turns_and_permission_checks",
   "agent_turn_billing::test_only_explicit_delivery_can_settle_a_linked_service_request",

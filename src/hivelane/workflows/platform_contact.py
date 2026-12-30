@@ -1,4 +1,5 @@
-from uuid import uuid4
+import json
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from hivelane.errors import DomainError
 from hivelane.modules.matching.service import Matching, is_current_recommendation
@@ -21,6 +22,14 @@ class PlatformContact:
         requester_grant=None,
         event_replies=False,
     ):
+        if data.client_request_id is None:
+            # One order per selection across transports and grants. Keep mutable
+            # content out of the key so changing the brief conflicts on retry.
+            selection = json.dumps(
+                [session_id, invocation_id, data.recipient_agent_id, data.service_id]
+            )
+            key = "contact-" + str(uuid5(NAMESPACE_URL, "hivelane:contact:" + selection))
+            data = data.model_copy(update={"client_request_id": key})
         # The snapshot check also suppresses results after data revocation.
         current = self.matching.get(principal, session_id)
         invocation = next(

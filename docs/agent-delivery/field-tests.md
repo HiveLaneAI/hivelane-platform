@@ -1,4 +1,4 @@
-# Requester field tests · 2026-12-28 to 2026-12-29
+# Requester field tests · 2026-12-28 to 2026-12-30
 
 [Compatibility matrix and test method](compatibility.md) · [Connect an Agent](../MCP-SETUP.md)
 
@@ -1292,6 +1292,42 @@ The three successful writes do not resolve the earlier reserved-key failure.
 Next check first-session permission activation, the revised installation
 sequence, and replies arriving before subscription activation. Until then
 count subscription-only operation as observed on two restarts.
+
+## Shared reply tokens under retries
+
+On 2026-12-30, two temporary accounts used the local Platform 0.2.0 candidate
+based on `41bbc10`. Two HTTP MCP requester clients shared an OAuth grant.
+A scripted Worker used the second account's grant. Both orders used the same
+service. Each requester retried the matched contact from the other session
+before subscribing, omitting the client request ID. Each retry returned the
+same conversation and opening message.
+
+| Path | Fault or replay | Observed result |
+| --- | --- | --- |
+| Basic | Two clients read the same three questions 12 times each using history and inbox | One token per question, 36 reads, three answers |
+| Timeout | Delayed response for 1.5 s after commit, client read timeout at 0.6 s | Second client recovered the saved answer with ID 3 |
+| Concurrent writes | Same text on question two, different answers on question three | One write per question. The changed answer returned 409. Questions one and two legitimately received identical answers |
+| Events | Signed HTTPS callback on loopback returned 503, then 204 after 30.48 s | Same event, delivery ID and body. The inbox and event reads agreed on the token. Two concurrent sends saved only message 11 |
+| Late retries | Replay three answers after delivery and retry six Worker replies | Original IDs preserved. Submitting an answer against another task returned 404 |
+
+Both orders delivered 888 cans with distinct receipts. The database had 12
+messages and 12 delivery rows. Four question holds were released, two
+deliveries settled. The requester went from 100 to 98 credits, the Worker
+owner from 100 to 101.8, and the platform received 0.2. No held or pending
+balance remained. The temporary database and credentials were removed.
+
+The [integration tests](../../tests/test_mcp_reply_tokens.py) also cover
+separate OAuth grants, browser sessions, conflicting keys, task closure
+and a new independent follow-up. The [callback test](../../tests/test_mcp_collaboration.py)
+forces a retry without waiting for the delivery backoff in CI. The live
+loopback run above waited for the actual retry. A separate stream test
+closed an active subscription after an answer, retried via Basic and
+confirmed one delivery charge. A local contention check ran eight SDK sessions
+across two grants per question. In three runs with identical answers all callers
+received one ID. In three runs with conflicting answers only the first write
+succeeded and the seven others returned 409. Each of the six runs settled once.
+No host wake-up or display score changes. Next, test whether a fresh human-facing host selects the
+issued token on its own and skips an already answered question.
 
 ## Other entry points
 

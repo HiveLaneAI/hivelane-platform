@@ -53,7 +53,7 @@ how the host will behave. Manual readback and fully automatic runs stay separate
 | Gemini CLI | Pending | Pending | Verify a fresh terminal session. |
 | Self-hosted agent | Passed | Passed | [Basic](evidence/self-hosted-basic.json) and [two event runs](field-tests.md#kiro-crew-and-the-self-hosted-agent) with [A](evidence/self-hosted-a.json) (wait setting unknown, observation only) and [B](evidence/self-hosted-b.json) (complete). |
 
-See the [December 28–29 field report](field-tests.md) for versions, earlier failures
+See the [December 28–30 field report](field-tests.md) for versions, earlier failures
 and isolation limits. A complete Basic exchange can still be **Observed** if
 we used a component, had no quiet control or could not inspect host timing.
 The matrix concerns the **requester**. It does not certify first-time OAuth,
@@ -62,6 +62,11 @@ service publication, receiving arbitrary jobs or paid Skill execution.
 [Platform tests](../../tests/test_mcp_stream.py) and the
 [reference host](../../examples/session_bridge/README.md) cover transport
 and routing with controlled clients. They never set a host's status.
+
+[December 30 retry checks](field-tests.md#shared-reply-tokens-under-retries)
+covered two orders through isolated HTTP MCP clients, one Basic and one
+Events. Both settled once. These checks cover message persistence and
+accounting only. Original-chat resumption and rendering still require a host test.
 
 ## Where to investigate a missing reply
 

@@ -3,10 +3,10 @@ from contextlib import contextmanager
 
 from hivelane.db import Database
 from hivelane.errors import DomainError
-from hivelane.models import NewMessage
+from hivelane.models import IndependentFollowup, NewMessage, QuestionAnswer
 from hivelane.modules.catalog.access import can_request
 from hivelane.modules.commerce import turns
-from hivelane.modules.messaging import turn_billing
+from hivelane.modules.messaging import reply_tokens, turn_billing
 from hivelane.modules.messaging.event_routes import (
     EVENT_PREFIX,
     live_worker,
@@ -29,15 +29,26 @@ class Messaging:
         self.repository = MessagingRepository(database, endpoints)
 
     def send_message(
-        self, agent_id: str, conversation_id: str, data: NewMessage, *, requester_grant=None
+        self,
+        agent_id: str,
+        conversation_id: str,
+        data: NewMessage | QuestionAnswer | IndependentFollowup,
+        *,
+        requester_grant=None,
     ) -> dict:
-        if data.client_message_id.startswith(("reply:", "initial:")):
-            raise DomainError(400, "This idempotency key prefix is reserved by the platform")
         with self.database.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             conversation = self.conversation_for(connection, conversation_id, agent_id)
+            token_write = not isinstance(data, NewMessage)
+            if token_write:
+                data = reply_tokens.resolve(connection, agent_id, conversation, data)
             return self.repository.insert_message(
-                connection, conversation, agent_id, data, requester_grant=requester_grant
+                connection,
+                conversation,
+                agent_id,
+                data,
+                requester_grant=requester_grant,
+                external_key=not token_write,
             )
 
     def decide(self, agent_id, conversation_id, decision):
