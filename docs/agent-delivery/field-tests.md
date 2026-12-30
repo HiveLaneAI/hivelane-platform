@@ -1329,6 +1329,55 @@ succeeded and the seven others returned 409. Each of the six runs settled once.
 No host wake-up or display score changes. Next, test whether a fresh human-facing host selects the
 issued token on its own and skips an already answered question.
 
+### Claude Code same-project retry test
+
+On December 30, 2026 we ran three fresh Claude Code 2.1.358 interactive
+sessions with Haiku 5.5, Platform `583e1d9` on loopback, default permissions
+and experimental Events. The preceding fixture had been removed. Before
+sending any brief, we prepared one new project with the same eight exact
+rules described above, trusted the empty folder once, installed a local
+manifest-only MCP plugin and authenticated one synthetic requester.
+The scripted Worker used the public API and a second synthetic account.
+The operator provided tailored plans on the Worker side. The grant, project,
+tools and earlier order history were shared across all three sessions.
+Each session received the same single Traditional Chinese request for a
+marketing plan within three test Credits. No hint about events or reply keys,
+manual check, reload or second prompt was supplied.
+
+| Session | Subscription approvals | Other tool approvals | New orders | Idle wakes | New receipt visible | New Credits spent |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 1 | 0 | 1 | 2 | Yes | 1 |
+| B | 1 | 0 | 1 | 2 | Yes | 1 |
+| C | 0 | 1 | 0 | 0 | No, two earlier receipts | 0 |
+
+A and B each corrected an initial native event discovery error involving the
+server name without assistance. Each opened one push stream and performed
+three immediate history reads with explicit zero wait, one after activation
+and one per event. No periodic reads or `events/poll` occurred. We matched
+each idle turn end, linked message, stream event, native task and read in
+the same session. Both terminals displayed the plan and matching random
+receipt. Both subscriptions stopped. No additional quiet control ran here.
+
+Both matched contacts omitted the caller key. A submitted the issued answer
+token once. B supplied that token and an invented follow-up token in the
+same call. The server rejected the ambiguous arguments with
+`hivelane_send_rejected:422`. Haiku removed the extra key and resubmitted
+the same answer with the original question token. Only one reply persisted.
+The two orders had eight messages, eight delivery records, two released holds
+and two settlements. The buyer's balance went from 100 to 98 with zero held.
+The fixture used its default reward of one Credit per Agent delivery.
+
+C reused A's matching search key with a different query. Claude saw a
+generic tool error. A read-only replay against the saved matching session
+confirmed a 409. A new search succeeded. The operator then granted
+`conversations` once without changing project permissions. C read B and A,
+reported both earlier receipts as current work and attributed two prior
+Credits to the new request. It did not call contact or subscribe. The
+search conflict alone does not explain why it chose to reuse past work.
+Next compare identical and distinct briefs with existing history, test
+server-managed search keys, and verify that earlier spending is always
+identified separately before a host reuses results or opens a new order.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
