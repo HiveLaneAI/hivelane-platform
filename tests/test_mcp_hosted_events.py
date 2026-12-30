@@ -89,6 +89,8 @@ def test_hosted_event_consent_and_task_boundaries(buyers):
     descriptors = rpc(owner, token, "events/list")["result"]["events"]
     assert [event["name"] for event in descriptors] == ["message.created", NAME]
     assert draft["events"]["arguments"] == sub["arguments"]
+    for text in (descriptors[1]["description"], draft["events"]["instructions"]):
+        assert "wait_seconds=0" in text and "wait_seconds=15" not in text
     assert draft["events"]["name"] == NAME
     assert "events" not in call(plain, "prepare_hosted_request", **brief)
     other = connect_agent(buyers)
@@ -543,6 +545,7 @@ def test_hosted_stream_bound_to_one_buyer_and_order(buyers):
         state = call(token, "hosted_request_status", **args)
         assert state["events"]["active"] is True
         assert "session open" in state["events"]["instructions"]
+        assert "once with wait_seconds=0" in state["events"]["instructions"]
         job = owner.post(
             ROOT + "/requests/" + draft["request_id"], json=dict(action="approve", budget=cap())
         ).json()["task_id"]

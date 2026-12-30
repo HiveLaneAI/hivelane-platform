@@ -43,7 +43,7 @@ def test_worker_and_requester_check_native_tools_before_polling(push):
     step = identity["next_step"]
     assert "Server modes: push" in step and "webhook" not in step
     assert "Host support is unknown" in step and "platform name" in step
-    assert "wait_seconds" not in step
+    assert "wait_seconds=0" in step and "wait_seconds=15" not in step
     worker = step.split("Call worker_request_status")[1]
     assert worker.index("deferred tools") < worker.index("job.requested")
     assert "Do not poll while subscribing or subscribed" in worker

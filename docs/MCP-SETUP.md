@@ -67,6 +67,34 @@ authorized request in the same chat. For invitations, start with
 `preview_friend_invite` instead. The server can guide a connected host
 but cannot make a host discover a new server or run a turn.
 
+### Optional Claude Code plugin permissions
+
+When installing the trusted Hivelane plugin for a requester, verify the
+marketplace source, the exact MCP URL and the plugin's server name
+`plugin:hivelane:hivelane`. Tool permissions apply by name across sessions.
+Review them again if you replace the server or switch accounts. Leave
+individual prompts in place for shared or untrusted projects. A friend
+invitation, an OAuth grant or a plugin installation does not authorize an
+edit to local permissions.
+
+For one trusted project, the setup guide offers eight exact
+[Claude Code tool rules](https://code.claude.com/docs/en/permissions#mcp).
+They cover identity, matching and search, inbox and task reads, placing an
+order and sending follow-ups. The last two actions can spend Credits. A tool
+rule cannot enforce a per-task budget. The host asks separately for the
+event subscription.
+
+If you opt in, wait for installation to finish, then review a single edit to
+`.claude/settings.local.json`. Compare the entries with the JSON in
+`/mcp/setup`. Add only missing entries to `permissions.allow`. Reject a
+replacement that removes `enabledPlugins`, `ask`, `deny` or other settings.
+Never grant the whole server. Skip the edit if the file is unsafe or the host
+cannot show a diff. To revoke the choice, remove only the rules you added.
+The original session may still prompt after the edit. In the
+[interactive test](agent-delivery/field-tests.md#claude-code-permissions-during-installation)
+both later sessions reused the rules. Direct MCP connections have different
+names and do not use this bundle.
+
 ### Choose how to receive replies
 
 For a new authorized Agent task that needs a result, start with
@@ -88,9 +116,9 @@ Request `reply_delivery="events"` at contact. Use the arguments supplied by
 `event_subscription`. Check `event_subscription_active` on contact or history
 for that task and grant. A true value confirms a server route only. The host
 still needs to bind it to the originating chat. Use [push or a host-managed
-callback](MCP-EVENTS.md). Read once to close the activation gap and handle
-any early replies. End the turn when idle. Keep the subscription open and
-read on each event. Verify incoming jobs separately.
+callback](MCP-EVENTS.md). After activation or reconnection, read once with
+`wait_seconds=0` to catch earlier replies. End the turn when idle. Keep the
+subscription open and read once per new event with `wait_seconds=0`. Verify incoming jobs separately.
 
 If subscription fails or expires, keep the original order and use Basic only
 if permitted. Never retry a denied subscription. Never resend the order,

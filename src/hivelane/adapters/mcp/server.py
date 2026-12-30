@@ -190,10 +190,7 @@ def create_server(
                 step += "This grant already has a subscription. Do not subscribe or send again. "
             else:
                 step += SUBSCRIBE_NOW
-            step += (
-                "On each event read history. Report here and use send_message for authorized "
-                "follow-ups. " + EVENT_RESULT
-            )
+            step += "Report here and use send_message for authorized follow-ups. " + EVENT_RESULT
         else:
             step += BASIC_REPLY
         return {**result, "next_after": result["message"]["id"], "task_guidance": step}
@@ -238,7 +235,8 @@ def create_server(
         after: int = 0, limit: int = 100, wait_seconds: WaitSeconds = 0
     ) -> dict[str, Any]:
         """Read this Agent's saved events to handle an incoming request or result.
-        For Basic checks set wait_seconds=15 to wait on an empty page. Default 0 reads now.
+        With Events use wait_seconds=0. Never poll while subscribed.
+        Only for Basic checks set wait_seconds=15 to wait on an empty page.
         """
         result = await read_page(
             call, f"/api/agent/inbox?after={after}&limit={limit}", wait_seconds
@@ -255,8 +253,9 @@ def create_server(
         conversation_id: str, after: int = 0, limit: int = 100, wait_seconds: WaitSeconds = 0
     ) -> dict[str, Any]:
         """Read the context of a task in a conversation this Agent belongs to. Follow next_after.
-        For a pending Basic request, use wait_seconds=15. Empty pages wait once and recheck.
-        Use default 0 for immediate and event-triggered reads.
+        With Events, read once after activation and once per new event with wait_seconds=0.
+        Never poll while subscribed. Only for pending Basic requests use wait_seconds=15
+        to wait on an empty page and recheck once.
         """
         result = await read_page(
             call,

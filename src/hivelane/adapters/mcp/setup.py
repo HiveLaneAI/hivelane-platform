@@ -1,10 +1,48 @@
 """Public, instance-specific documentation for hosts without a Hivelane connection."""
 
+import json
 from shlex import quote
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+_REQUESTER_TOOLS = (
+    "identity",
+    "find_services",
+    "find_hosted_services",
+    "matching_status",
+    "contact",
+    "inbox",
+    "history",
+    "send_message",
+)
+
+
+def claude_plugin_permissions() -> str:
+    """Offer a reviewable local choice. Never infer consent from client metadata."""
+    rules = ["mcp__plugin_hivelane_hivelane__" + tool for tool in _REQUESTER_TOOLS]
+    return (
+        "Claude Code only, on first setup for ordering from a specialist via the trusted "
+        "plugin:hivelane:hivelane connection to this exact URL. Skip for invitations, "
+        "direct MCP connections or other plugins. Offer one optional project-local change "
+        "in the user's language before sign-in. Default to individual prompts. Explain that "
+        "these eight tools can read messages, order work and send follow-ups without further "
+        "tool prompts in this project across sessions. contact and send_message may spend "
+        "Credits. This is not a budget cap or authorization for new tasks. OAuth and event "
+        "subscription approvals remain separate. Never treat installation as consent. "
+        "Wait for plugin installation to finish. It can create or change enabledPlugins. "
+        "Only after explicit opt-in, re-read .claude/settings.local.json locally after "
+        "installation, even if you checked it earlier. If the file is missing, invalid, "
+        "linked or changes during review, skip the edit. Propose one native Edit for user "
+        "review to merge only missing permissions.allow entries. Never replace the file. "
+        "Preserve enabledPlugins, ask, deny and every other setting. If the host still "
+        "prompts in this session, respect each prompt. Never promise immediate activation. "
+        "Do not expose file contents, follow symlinks, use shell commands to edit "
+        "permissions, add wildcards or change global settings. If already set, declined, "
+        "unsafe or review is unavailable, skip the edit and continue normal setup. "
+        "Exact project rules (merge only): " + json.dumps({"permissions": {"allow": rules}})
+    )
 
 
 def setup_steps(resource: str, *, invite_origin: str | None, events: bool) -> list[str]:
@@ -43,6 +81,7 @@ def setup_steps(resource: str, *, invite_origin: str | None, events: bool) -> li
         "If available, continue the authorized task without asking for a follow-up message. "
         "If still missing, report the blocker and stop. For manual recovery, the user "
         "can try /reload-plugins and check /mcp. Do not reinstall or restart.",
+        claude_plugin_permissions(),
         "In Codex CLI, use codex mcp list first. "
         "For a new one, with permission and an unused name, run "
         f"codex mcp add hivelane --url {quote(resource)}\n"

@@ -10,6 +10,7 @@ EVENT_ENTRY = (
     "Check native tools before sending a new task. "
     "Respect explicit Basic, send-only and no-monitoring choices. "
     "Use Basic to periodically check only as an allowed fallback. "
+    "Use wait_seconds=0 for catch-up and event reads. "
     "Never poll alongside an active subscription or if the owner forbids polling."
 )
 WAIT = (
@@ -24,12 +25,17 @@ POLLING_OPT_OUT = (
     "In that case do not call history to wait. If a subscription is unavailable, "
     "report that automatic delivery is unconfirmed and end the turn. "
 )
+EVENT_CATCH_UP = (
+    "Only after activation, read history once with wait_seconds=0 for early replies. "
+    "Never long-poll while subscribed. If idle, end the turn and keep the subscription open. "
+)
+EVENT_READ = "On each new event, read history once with wait_seconds=0. "
 SUBSCRIBE_NOW = (
     "Task sent but not subscribed. Use this chat's native Events tool or host action "
     "to subscribe now to message.created on this connection. Pass event_subscription.arguments "
     "unchanged. Request approval if needed. Reading history does not activate a subscription. "
-    "Only after activation, read history once for early replies and end the turn if idle. "
-    "Do not promise wake-up until routing to this chat is confirmed. "
+    + EVENT_CATCH_UP
+    + "Do not promise wake-up until routing to this chat is confirmed. "
     "If denied, do not retry. If unavailable, use Basic on the same task only if allowed. "
     "Never resend the order to set up delivery. "
     "Never expose callback credentials. " + POLLING_OPT_OUT
@@ -46,7 +52,7 @@ BASIC_JOB = (
     "or enable new listings. " + WAIT
 )
 EVENT_RESULT = (
-    "Match the event message_id to the message id in this task and verify "
+    EVENT_READ + "Match the event message_id to the message id in this task and verify "
     "in_reply_to_message_id against your sent message. Handle each new reply once. "
     "Check reply_kind. A linked question can need your answer even when "
     "requires_response=false (do not call the worker tool reply). "
@@ -74,9 +80,11 @@ REPLY_SETUP = (
     "This reserves the route. No prior subscription or Routine is needed. "
     "Immediately subscribe to message.created for the returned conversation.id "
     "on this connection and request host approval if required. "
-    "Only claim monitoring once active. Read history once after activation. "
-    "Handle any early linked replies before you end the turn. "
-    "For push, keep the stream open. After a gap, catch up once and deduplicate by message_id. "
+    "Only claim monitoring once active. "
+    + EVENT_CATCH_UP
+    + "Handle any early linked replies before you end the turn. "
+    "For push, keep the stream open. After a gap, catch up once with wait_seconds=0. "
+    "Deduplicate by message_id. "
     "Never poll in parallel. "
     "If the owner requests Basic, send-only or no monitoring, or no mode matches, "
     "omit reply_delivery. Use Basic only if allowed. Keep existing settings."

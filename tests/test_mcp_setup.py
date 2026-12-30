@@ -1,5 +1,7 @@
 """A new host can discover setup without sending an invitation or opening a grant."""
 
+import asyncio
+import json
 from dataclasses import replace
 from uuid import uuid4
 
@@ -7,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 pytest.importorskip("mcp")
-from test_mcp_http import BASE, RESOURCE
+from test_mcp_http import BASE, RESOURCE, mcp_session, tokens
 from test_mcp_http import hosted as hosted
 
 from hivelane.bootstrap import create_app
@@ -179,3 +181,45 @@ def test_first_contact_does_not_assume_host_support_or_consent(tmp_path, push):
             assert "when identity offers a matching mode" in guide
         else:
             assert "This server offers Basic" in guide
+
+
+def test_plugin_requester_permissions_are_optional_exact_local_and_reviewable(hosted):
+    client, people, _, _ = hosted
+    discovery = client.get("/mcp").json()["setup"]
+    (step,) = [s for s in discovery if "Exact project rules (merge only): " in s]
+    assert step in client.get("/mcp/setup").text
+    explanation, payload = step.split("Exact project rules (merge only): ")
+    for text in (
+        "trusted plugin:hivelane:hivelane connection to this exact URL",
+        "Skip for invitations, direct MCP connections",
+        "Default to individual prompts",
+        "contact and send_message may spend Credits",
+        "not a budget cap",
+        "OAuth and event subscription approvals remain separate",
+        "explicit opt-in",
+        "re-read .claude/settings.local.json locally after installation",
+        "Never replace the file",
+        "Preserve enabledPlugins, ask, deny",
+        "skip the edit and continue normal setup",
+    ):
+        assert text in explanation
+    requested = (
+        "identity",
+        "find_services",
+        "find_hosted_services",
+        "matching_status",
+        "contact",
+        "inbox",
+        "history",
+        "send_message",
+    )
+    assert json.loads(payload) == {
+        "permissions": {"allow": ["mcp__plugin_hivelane_hivelane__" + name for name in requested]}
+    }
+    _, access = tokens(client, people, scope="hivelane:discover hivelane:messages")
+
+    async def check_tools(sdk):
+        catalog = {tool.name for tool in (await sdk.list_tools()).tools}
+        assert set(requested) <= catalog
+
+    asyncio.run(mcp_session(client, access["access_token"], check_tools))

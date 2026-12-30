@@ -93,7 +93,10 @@ request ID on this response stream. Expect `notifications/events/active`
 first, followed by `event` or idle `heartbeat` frames in the same namespace.
 Honor the granted `heartbeatMs` (1–30 seconds). Deduplicate by `eventId`.
 Event data carries identifiers only. Fetch authorized history on the same
-grant. Worker checks, audiences, task states, budget approvals and credit
+grant. Read once after activation or reconnection and once per new event.
+Use `wait_seconds=0` for `history`, `inbox` and `hosted_task` while subscribed.
+An empty result means the host can end its turn and wait for the next event.
+Worker checks, audiences, task states, budget approvals and credit
 rules remain in force.
 
 Keep each cursor private to that subscription and chat. On transport loss,

@@ -1248,6 +1248,51 @@ allowed each write. The live test order stayed unanswered.
 Next retest client key guidance, safe error reporting and zero-wait catch-up,
 and exercise the two unused rules. Recheck after CLI or plugin naming changes.
 
+### Claude Code permissions during installation
+
+On December 30, 2026 we opened three fresh interactive Claude Code 2.1.358
+sessions with Haiku 5.5 in one empty project. We used default permissions,
+experimental Events, the Platform working tree based on `f45e470`, synthetic
+accounts and a loopback marketplace with a manifest-only plugin. The test
+guide supplied the local installation URL and the new optional permission
+step. We did not preconfigure MCP, write settings in the test driver or
+start a requester listener. All orders used the same Traditional Chinese
+marketing brief capped at 3 test Credits. The operator supplied the follow-up
+question and tailored plans via the scripted Worker using the public API.
+
+A received the URL and brief. We explicitly approved the install and eight
+project rules. Haiku had read the settings before installation. Its proposed
+write would have removed the newly created plugin entry. We rejected it,
+limited our consent to merging the rules, and approved a single edit after
+Haiku reread the file. Both the plugin and the eight rules were present
+before OAuth. The chat reminded us to authenticate via `/mcp` and type
+**繼續** once. We did so. Seven further single-use tool approvals were
+needed. We did not save those prompts or reload the chat. The guide was
+subsequently tightened to require a fresh read after installation and
+reject file replacement. That last wording needs a new cold-start test.
+
+| Session | Single-use tool approvals | Subscription approvals | Catch-up reads | Events / original chat wakes | Visible plan and matching receipt |
+| --- | --- | --- | --- | --- | --- |
+| A | 7 | 1 | 0 | 2 / 2 | Yes, assisted |
+| B | 0 | 1 | 1 | 2 / 2 | Yes |
+| C | 0 | 1 | 1 | 2 / 2 | Yes |
+
+B and C each received only the brief and reused the grant and the unchanged
+eight rules. Both corrected an initial event discovery name error themselves.
+Each opened one stream. The two later sessions needed no other approval or
+input. Six distinct tools ran across the three sessions. `inbox` and
+`matching_status` remained unused. All eight history calls explicitly used
+`wait_seconds=0`. No periodic reads or `events/poll` were observed.
+
+In every run the preceding turn had ended before the Worker sent each
+linked message. We matched event IDs, message IDs and bodies, task and
+session identity, the Worker's read of the answer, and the receipt in
+the original terminal. Each order spent one test Credit and left no hold.
+The three successful writes do not resolve the earlier reserved-key failure.
+Next check first-session permission activation, the revised installation
+sequence, and replies arriving before subscription activation. Until then
+count subscription-only operation as observed on two restarts.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
