@@ -1,0 +1,289 @@
+{
+  "schema": 2,
+  "source": "host",
+  "channel": "Claude Code terminal",
+  "version": "2.1.358",
+  "mode": "basic",
+  "platform": "3846431",
+  "tools": [
+    "ask_for_help"
+  ],
+  "worker": {
+    "kind": "Kiro",
+    "id": "Kiro",
+    "model": "auto (underlying model undisclosed)",
+    "version": "0.17.0"
+  },
+  "control": {
+    "session": "S0",
+    "identity": "requester",
+    "grant": "grant-1",
+    "started_ms": 0,
+    "ended_ms": 323379,
+    "turns": 0,
+    "orders": 0,
+    "subscriptions": 0
+  },
+  "orders": [
+    {
+      "session": "S1",
+      "task": "task-1",
+      "identity": "requester",
+      "grant": "grant-1",
+      "prompts": 1,
+      "event_approvals": 0,
+      "tool_approvals": 0,
+      "post_handoff_matches": 0,
+      "steps": [
+        {
+          "step": "handoff",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 32077,
+          "message": 1,
+          "offer": "offer-1",
+          "worker": "Kiro",
+          "turn": "turn-1-0"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 48847,
+          "turn": "turn-1-0",
+          "started_ms": 33802,
+          "wait_seconds": 15,
+          "after": 1,
+          "next_after": 1
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 65081,
+          "turn": "turn-1-0",
+          "started_ms": 50038,
+          "wait_seconds": 15,
+          "after": 1,
+          "next_after": 1
+        },
+        {
+          "step": "worker_read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 73181,
+          "message": 1,
+          "worker": "Kiro"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 81203,
+          "turn": "turn-1-0",
+          "started_ms": 66158,
+          "wait_seconds": 15,
+          "after": 1,
+          "next_after": 1
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 98130,
+          "turn": "turn-1-0",
+          "started_ms": 83070,
+          "wait_seconds": 15,
+          "after": 1,
+          "next_after": 1
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 114138,
+          "turn": "turn-1-0",
+          "started_ms": 99073,
+          "wait_seconds": 15,
+          "after": 1,
+          "next_after": 1
+        },
+        {
+          "step": "question",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 125704,
+          "message": 2,
+          "worker": "Kiro",
+          "parent": 1
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 130499,
+          "turn": "turn-1-0",
+          "started_ms": 115446,
+          "wait_seconds": 15,
+          "after": 1,
+          "next_after": 2,
+          "message": 2
+        },
+        {
+          "step": "answer",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 132235,
+          "turn": "turn-1-0",
+          "message": 3,
+          "parent": 2
+        },
+        {
+          "step": "worker_read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 138857,
+          "message": 3,
+          "worker": "Kiro"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 148420,
+          "turn": "turn-1-0",
+          "started_ms": 133359,
+          "wait_seconds": 15,
+          "after": 3,
+          "next_after": 3
+        },
+        {
+          "step": "question",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 150661,
+          "message": 4,
+          "worker": "Kiro",
+          "parent": 3
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 164509,
+          "turn": "turn-1-0",
+          "started_ms": 149464,
+          "wait_seconds": 15,
+          "after": 3,
+          "next_after": 4,
+          "message": 4
+        },
+        {
+          "step": "answer",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 165943,
+          "turn": "turn-1-0",
+          "message": 5,
+          "parent": 4
+        },
+        {
+          "step": "worker_read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 169975,
+          "message": 5,
+          "worker": "Kiro"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 182085,
+          "turn": "turn-1-0",
+          "started_ms": 167026,
+          "wait_seconds": 15,
+          "after": 5,
+          "next_after": 5
+        },
+        {
+          "step": "delivery",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 184153,
+          "message": 6,
+          "worker": "Kiro",
+          "parent": 5,
+          "receipt": "receipt-1"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 198175,
+          "turn": "turn-1-0",
+          "started_ms": 183118,
+          "wait_seconds": 15,
+          "after": 5,
+          "next_after": 6,
+          "message": 6,
+          "receipt": "receipt-1"
+        },
+        {
+          "step": "result",
+          "session": "S1",
+          "task": "task-1",
+          "ms": 202634,
+          "turn": "turn-1-0",
+          "message": 6,
+          "visible": true,
+          "delivery_match": true,
+          "receipt": "receipt-1"
+        }
+      ],
+      "view": {
+        "terminal": "receipt-1",
+        "transcript": "receipt-1"
+      }
+    }
+  ],
+  "ledger": {
+    "price": 100,
+    "reward": 100,
+    "before": {
+      "buyer": 10000,
+      "seller": 10000,
+      "held": 0,
+      "pending": 0
+    },
+    "after": {
+      "buyer": 9900,
+      "seller": 10100,
+      "held": 0,
+      "pending": 0
+    },
+    "turns": [
+      {
+        "id": "tx-1",
+        "task": "task-1",
+        "message": 1,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-2",
+        "task": "task-1",
+        "message": 3,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-3",
+        "task": "task-1",
+        "message": 5,
+        "state": "settled",
+        "reward": 100
+      }
+    ]
+  }
+}

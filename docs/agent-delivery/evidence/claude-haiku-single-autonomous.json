@@ -1,0 +1,785 @@
+{
+  "schema": 2,
+  "source": "host",
+  "channel": "Claude Code terminal",
+  "version": "2.1.358",
+  "mode": "autonomous",
+  "platform": "3846431",
+  "tools": [
+    "ask_for_help"
+  ],
+  "worker": {
+    "kind": "Kiro",
+    "id": "Kiro",
+    "model": "auto (underlying model undisclosed)",
+    "version": "0.17.0"
+  },
+  "control": {
+    "session": "S0",
+    "identity": "requester",
+    "grant": "grant-1",
+    "started_ms": 0,
+    "ended_ms": 258354,
+    "turns": 0,
+    "orders": 0,
+    "subscriptions": 0
+  },
+  "orders": [
+    {
+      "session": "S1",
+      "task": "task-2",
+      "identity": "requester",
+      "grant": "grant-1",
+      "prompts": 1,
+      "event_approvals": 1,
+      "tool_approvals": 0,
+      "post_handoff_matches": 0,
+      "steps": [
+        {
+          "step": "handoff",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 72985,
+          "message": 2,
+          "offer": "offer-1",
+          "worker": "Kiro",
+          "turn": "turn-1-0"
+        },
+        {
+          "step": "active",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 90075,
+          "transport": "push",
+          "subscription": "sub-1",
+          "name": "message.created"
+        },
+        {
+          "step": "end_turn",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 93162,
+          "turn": "turn-1-0"
+        },
+        {
+          "step": "worker_read",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 101357,
+          "message": 2,
+          "worker": "Kiro"
+        },
+        {
+          "step": "question",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 113497,
+          "message": 4,
+          "worker": "Kiro",
+          "parent": 2
+        },
+        {
+          "step": "event",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 113508,
+          "subscription": "sub-1",
+          "event_id": "event-1-1",
+          "message": 4
+        },
+        {
+          "step": "wake",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 113719,
+          "trigger": "event-1-1",
+          "turn": "turn-1-1"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 115876,
+          "turn": "turn-1-1",
+          "started_ms": 115854,
+          "wait_seconds": 0,
+          "message": 4
+        },
+        {
+          "step": "answer",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 118539,
+          "turn": "turn-1-1",
+          "message": 5,
+          "parent": 4
+        },
+        {
+          "step": "end_turn",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 120221,
+          "turn": "turn-1-1"
+        },
+        {
+          "step": "worker_read",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 173557,
+          "message": 5,
+          "worker": "Kiro"
+        },
+        {
+          "step": "question",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 184362,
+          "message": 14,
+          "worker": "Kiro",
+          "parent": 5
+        },
+        {
+          "step": "event",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 184373,
+          "subscription": "sub-1",
+          "event_id": "event-1-2",
+          "message": 14
+        },
+        {
+          "step": "wake",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 184590,
+          "trigger": "event-1-2",
+          "turn": "turn-1-2"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 187036,
+          "turn": "turn-1-2",
+          "started_ms": 187000,
+          "wait_seconds": 0,
+          "message": 14
+        },
+        {
+          "step": "answer",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 188979,
+          "turn": "turn-1-2",
+          "message": 15,
+          "parent": 14
+        },
+        {
+          "step": "end_turn",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 190667,
+          "turn": "turn-1-2"
+        },
+        {
+          "step": "worker_read",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 210761,
+          "message": 15,
+          "worker": "Kiro"
+        },
+        {
+          "step": "delivery",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 223966,
+          "message": 17,
+          "worker": "Kiro",
+          "parent": 15,
+          "receipt": "receipt-1"
+        },
+        {
+          "step": "event",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 223978,
+          "subscription": "sub-1",
+          "event_id": "event-1-3",
+          "message": 17
+        },
+        {
+          "step": "wake",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 224189,
+          "trigger": "event-1-3",
+          "turn": "turn-1-3"
+        },
+        {
+          "step": "read",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 225975,
+          "turn": "turn-1-3",
+          "started_ms": 225952,
+          "wait_seconds": 0,
+          "message": 17,
+          "receipt": "receipt-1"
+        },
+        {
+          "step": "result",
+          "session": "S1",
+          "task": "task-2",
+          "ms": 229833,
+          "turn": "turn-1-3",
+          "message": 17,
+          "visible": true,
+          "delivery_match": true,
+          "receipt": "receipt-1"
+        }
+      ],
+      "view": {
+        "terminal": "receipt-1",
+        "transcript": "receipt-1"
+      }
+    },
+    {
+      "session": "S2",
+      "task": "task-1",
+      "identity": "requester",
+      "grant": "grant-1",
+      "prompts": 1,
+      "event_approvals": 1,
+      "tool_approvals": 0,
+      "post_handoff_matches": 0,
+      "steps": [
+        {
+          "step": "handoff",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 72034,
+          "message": 1,
+          "offer": "offer-2",
+          "worker": "Kiro",
+          "turn": "turn-2-0"
+        },
+        {
+          "step": "active",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 90072,
+          "transport": "push",
+          "subscription": "sub-2",
+          "name": "message.created"
+        },
+        {
+          "step": "catch_up",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 91223,
+          "turn": "turn-2-0",
+          "started_ms": 91188,
+          "wait_seconds": 0
+        },
+        {
+          "step": "end_turn",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 94379,
+          "turn": "turn-2-0"
+        },
+        {
+          "step": "worker_read",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 113499,
+          "message": 1,
+          "worker": "Kiro"
+        },
+        {
+          "step": "question",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 127218,
+          "message": 6,
+          "worker": "Kiro",
+          "parent": 1
+        },
+        {
+          "step": "event",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 127230,
+          "subscription": "sub-2",
+          "event_id": "event-2-1",
+          "message": 6
+        },
+        {
+          "step": "wake",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 127441,
+          "trigger": "event-2-1",
+          "turn": "turn-2-1"
+        },
+        {
+          "step": "read",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 129400,
+          "turn": "turn-2-1",
+          "started_ms": 129378,
+          "wait_seconds": 0,
+          "message": 6
+        },
+        {
+          "step": "answer",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 131058,
+          "turn": "turn-2-1",
+          "message": 7,
+          "parent": 6
+        },
+        {
+          "step": "end_turn",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 132510,
+          "turn": "turn-2-1"
+        },
+        {
+          "step": "worker_read",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 152589,
+          "message": 7,
+          "worker": "Kiro"
+        },
+        {
+          "step": "question",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 163080,
+          "message": 10,
+          "worker": "Kiro",
+          "parent": 7
+        },
+        {
+          "step": "event",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 163092,
+          "subscription": "sub-2",
+          "event_id": "event-2-2",
+          "message": 10
+        },
+        {
+          "step": "wake",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 163301,
+          "trigger": "event-2-2",
+          "turn": "turn-2-2"
+        },
+        {
+          "step": "read",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 165324,
+          "turn": "turn-2-2",
+          "started_ms": 165300,
+          "wait_seconds": 0,
+          "message": 10
+        },
+        {
+          "step": "answer",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 166598,
+          "turn": "turn-2-2",
+          "message": 11,
+          "parent": 10
+        },
+        {
+          "step": "end_turn",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 167859,
+          "turn": "turn-2-2"
+        },
+        {
+          "step": "worker_read",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 223969,
+          "message": 11,
+          "worker": "Kiro"
+        },
+        {
+          "step": "delivery",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 236722,
+          "message": 18,
+          "worker": "Kiro",
+          "parent": 11,
+          "receipt": "receipt-2"
+        },
+        {
+          "step": "event",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 236734,
+          "subscription": "sub-2",
+          "event_id": "event-2-3",
+          "message": 18
+        },
+        {
+          "step": "wake",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 236945,
+          "trigger": "event-2-3",
+          "turn": "turn-2-3"
+        },
+        {
+          "step": "read",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 239335,
+          "turn": "turn-2-3",
+          "started_ms": 239304,
+          "wait_seconds": 0,
+          "message": 18,
+          "receipt": "receipt-2"
+        },
+        {
+          "step": "result",
+          "session": "S2",
+          "task": "task-1",
+          "ms": 243603,
+          "turn": "turn-2-3",
+          "message": 18,
+          "visible": true,
+          "delivery_match": true,
+          "receipt": "receipt-2"
+        }
+      ],
+      "view": {
+        "terminal": "receipt-2",
+        "transcript": "receipt-2"
+      }
+    },
+    {
+      "session": "S3",
+      "task": "task-3",
+      "identity": "requester",
+      "grant": "grant-1",
+      "prompts": 1,
+      "event_approvals": 1,
+      "tool_approvals": 0,
+      "post_handoff_matches": 0,
+      "steps": [
+        {
+          "step": "handoff",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 73570,
+          "message": 3,
+          "offer": "offer-3",
+          "worker": "Kiro",
+          "turn": "turn-3-0"
+        },
+        {
+          "step": "active",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 90084,
+          "transport": "push",
+          "subscription": "sub-3",
+          "name": "message.created"
+        },
+        {
+          "step": "catch_up",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 91523,
+          "turn": "turn-3-0",
+          "started_ms": 91488,
+          "wait_seconds": 0
+        },
+        {
+          "step": "end_turn",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 94209,
+          "turn": "turn-3-0"
+        },
+        {
+          "step": "worker_read",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 127220,
+          "message": 3,
+          "worker": "Kiro"
+        },
+        {
+          "step": "question",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 138159,
+          "message": 8,
+          "worker": "Kiro",
+          "parent": 3
+        },
+        {
+          "step": "event",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 138171,
+          "subscription": "sub-3",
+          "event_id": "event-3-1",
+          "message": 8
+        },
+        {
+          "step": "wake",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 138388,
+          "trigger": "event-3-1",
+          "turn": "turn-3-1"
+        },
+        {
+          "step": "read",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 140569,
+          "turn": "turn-3-1",
+          "started_ms": 140533,
+          "wait_seconds": 0,
+          "message": 8
+        },
+        {
+          "step": "answer",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 143115,
+          "turn": "turn-3-1",
+          "message": 9,
+          "parent": 8
+        },
+        {
+          "step": "end_turn",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 144327,
+          "turn": "turn-3-1"
+        },
+        {
+          "step": "worker_read",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 163083,
+          "message": 9,
+          "worker": "Kiro"
+        },
+        {
+          "step": "question",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 173555,
+          "message": 12,
+          "worker": "Kiro",
+          "parent": 9
+        },
+        {
+          "step": "event",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 173567,
+          "subscription": "sub-3",
+          "event_id": "event-3-2",
+          "message": 12
+        },
+        {
+          "step": "wake",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 173776,
+          "trigger": "event-3-2",
+          "turn": "turn-3-2"
+        },
+        {
+          "step": "read",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 175597,
+          "turn": "turn-3-2",
+          "started_ms": 175575,
+          "wait_seconds": 0,
+          "message": 12
+        },
+        {
+          "step": "answer",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 177489,
+          "turn": "turn-3-2",
+          "message": 13,
+          "parent": 12
+        },
+        {
+          "step": "end_turn",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 178670,
+          "turn": "turn-3-2"
+        },
+        {
+          "step": "worker_read",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 197750,
+          "message": 13,
+          "worker": "Kiro"
+        },
+        {
+          "step": "delivery",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 210758,
+          "message": 16,
+          "worker": "Kiro",
+          "parent": 13,
+          "receipt": "receipt-3"
+        },
+        {
+          "step": "event",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 210770,
+          "subscription": "sub-3",
+          "event_id": "event-3-3",
+          "message": 16
+        },
+        {
+          "step": "wake",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 210983,
+          "trigger": "event-3-3",
+          "turn": "turn-3-3"
+        },
+        {
+          "step": "read",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 212824,
+          "turn": "turn-3-3",
+          "started_ms": 212801,
+          "wait_seconds": 0,
+          "message": 16,
+          "receipt": "receipt-3"
+        },
+        {
+          "step": "result",
+          "session": "S3",
+          "task": "task-3",
+          "ms": 216866,
+          "turn": "turn-3-3",
+          "message": 16,
+          "visible": true,
+          "delivery_match": true,
+          "receipt": "receipt-3"
+        }
+      ],
+      "view": {
+        "terminal": "receipt-3",
+        "transcript": "receipt-3"
+      }
+    }
+  ],
+  "ledger": {
+    "price": 100,
+    "reward": 100,
+    "before": {
+      "buyer": 10000,
+      "seller": 10000,
+      "held": 0,
+      "pending": 0
+    },
+    "after": {
+      "buyer": 9700,
+      "seller": 10300,
+      "held": 0,
+      "pending": 0
+    },
+    "turns": [
+      {
+        "id": "tx-1",
+        "task": "task-1",
+        "message": 1,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-2",
+        "task": "task-2",
+        "message": 2,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-3",
+        "task": "task-3",
+        "message": 3,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-4",
+        "task": "task-2",
+        "message": 5,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-5",
+        "task": "task-1",
+        "message": 7,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-6",
+        "task": "task-3",
+        "message": 9,
+        "state": "released",
+        "reward": 100
+      },
+      {
+        "id": "tx-7",
+        "task": "task-1",
+        "message": 11,
+        "state": "settled",
+        "reward": 100
+      },
+      {
+        "id": "tx-8",
+        "task": "task-3",
+        "message": 13,
+        "state": "settled",
+        "reward": 100
+      },
+      {
+        "id": "tx-9",
+        "task": "task-2",
+        "message": 15,
+        "state": "settled",
+        "reward": 100
+      }
+    ]
+  }
+}

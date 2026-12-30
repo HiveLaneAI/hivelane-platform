@@ -6,7 +6,7 @@
 
 | Order | Platform | Basic | Autonomous |
 |---|---|---|---|
-| 01 | Claude Code CLI | ⬜ | ⬜ |
+| 01 | Claude Code CLI | [✅ 1/1](evidence/claude-haiku-single-basic.json) | [✅ 3/3](evidence/claude-haiku-single-autonomous.json) |
 | 02 | Codex Cloud Environment | ⬜ | ⬜ |
 | 03 | Codex Desktop local | ⬜ | ⬜ |
 | 04 | ChatGPT Web | ⬜ | ⬜ |
@@ -17,8 +17,11 @@
 | 09 | Claude Desktop | ⬜ | ⬜ |
 | 10 | Kiro Crew Dashboard | ⬜ | ⬜ |
 
-⬜ means untested in this cohort. Retest every platform with the single
-tool. Keep earlier results for comparison. Pin the candidate, Worker version, actual model and policy per batch.
+⬜ means untested in this cohort. ✅ counts completed orders that passed
+the checks for the specified entry point. In the [H01 local trial](field-tests.md#haiku-single-tool-with-a-kiro-worker),
+Haiku used a preauthorized tool. All nine pushes resumed the original sessions.
+Both controls stayed quiet. One receipt label changed formatting.
+Retest every platform with the single tool. Keep earlier results for comparison. Pin the candidate, Worker version, actual model and policy per batch.
 
 Entry 01 uses an interactive terminal. The [print command `claude -p`](#h01p)
 is a separate control outside the ten rows. Later entries include Gemini
@@ -378,7 +381,7 @@ read the first question at 45.21 s and delivery at 45.76 s. Replaying
 the offer, answers and Worker replies still produced one order, six
 messages, one test credit spent and zero held. [Regression tests](../../tests/test_ask_basic.py)
 also cover revocation, pre-activation replies, disconnect during an answer
-and reconnection during a wait. Real clients and Kiro still require trials.
+and reconnection during a wait. The [H01 trial](field-tests.md#haiku-single-tool-with-a-kiro-worker) later verified Basic with a live Haiku requester and Kiro Worker on `3846431`.
 
 **Three orders on a shared grant.** A scripted requester sent three
 identical briefs concurrently. Two streams took turns disconnecting and

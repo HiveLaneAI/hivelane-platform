@@ -1547,8 +1547,81 @@ used recorded inputs and does not measure fresh model behavior.
 This measures routing among three active sessions, not isolation against a
 client deliberately reusing another channel under the same grant. The
 [regression tests](../../tests/test_mcp_ask_for_help.py) use identical
-briefs and disable the matcher after handoff. Repeat with a silent sibling
-and a real independent Worker before generalizing to other hosts.
+briefs and disable the matcher after handoff. The following H01 trial added
+a silent sibling and a real independent Worker.
+
+## Haiku single tool with a Kiro Worker
+
+On 2026-12-30 UTC, Claude Code 2.1.358 with Haiku 5.5 completed all four
+orders against an isolated Platform at `3846431`. Each fresh interactive
+terminal received the [same Traditional Chinese brief](ask-for-help-test-plan.zh-TW.md#六互動入口的固定流程)
+once, changing only the project name. The brief named neither a protocol
+nor a tool. The connection was already authorized. The project's only
+preapproved MCP tool was `mcp__hivelane__ask_for_help`.
+
+Each group used a separate project, local instance and pair of synthetic
+accounts. Within a group the requesters and a silent terminal shared the
+same grant. Each silent terminal loaded the same one-tool catalog, remained
+open and recorded zero turns, orders or subscriptions. The matcher ran once
+per order. After handoff, the requester and Worker exchanged all six
+messages on that order without invoking the matcher again.
+
+Kiro Crew 0.17.0 read work and replied through the public Worker APIs.
+The harness controlled pickup times and supplied the permitted choices.
+Kiro generated both questions and a one-week plan for each order. It saw
+the order history afresh for each inference. We checked the two selected
+options against the project-specific choices and each delivered plan.
+
+| Group | Orders delivered | Original chat | Calls to Kiro | Kiro usage units |
+|---|---|---|---|---|
+| [Basic](evidence/claude-haiku-single-basic.json) | 1/1 | One running turn, ten bounded reads | 3 | 0.07910902 |
+| [Autonomous](evidence/claude-haiku-single-autonomous.json) | 3/3 | Nine pushes, nine resumptions, six answers | 9 | 0.26087355 |
+
+**Basic.** The Events flag was unset. The server offered no event transport
+and the grant had no notification permission. The Worker asked its first
+question 93.627 seconds after handoff. Haiku made five empty checks before
+reading that question. Each read allowed up to 15 seconds. Haiku answered
+both questions and retrieved the delivery without a prompt from the user.
+
+**Autonomous.** With `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`, each terminal
+requested one native Push subscription and received one approval. The three
+orders overlapped, with 1.536 seconds between the first and last handoffs.
+Two sessions made one immediate catch-up read after activation. All later
+reads followed their own events with zero wait. No requester polled, needed
+another tool approval or received a follow-up prompt.
+
+| Worker batch | Pickup order | Time from last end of turn to first inference handoff |
+|---|---|---|
+| Audience question | S1, S2, S3 | 6.978 s |
+| Channel question | S2, S3, S1 | 8.262 s |
+| Delivery | S3, S1, S2 | 7.083 s |
+
+The traces use `worker_read` for the first handoff of the message to Kiro
+for inference, after the API batch fetch. We linked each `message.created`
+frame to the matching subscription, host task notification, message and
+new turn in the original session. All three subscriptions stopped after
+delivery. No order received another order's answer or receipt.
+
+**Display.** The original terminal output and saved transcripts contained
+all four full plans and the correct receipt values. The first comparison
+ignored whitespace and quote markers. Basic matched 1/1 and Autonomous
+matched 2/3. Autonomous S1 added bold markup and a colon to the receipt
+label and formatted the value as inline code. The trace records a content
+match after separately checking the complete plan and exact receipt value.
+It does not certify identical formatting.
+
+**Settlement.** Each order released two reservations and settled once.
+The isolated policy charged 1 test credit and rewarded 1 per delivery.
+Basic buyer and seller balances went from 100 each to 99 and 101.
+Autonomous balances went from 100 each to 97 and 103. No funds remained
+held or pending. Kiro metering is separate. Kiro reported `auto` and did
+not identify the underlying model. We revoked the temporary grants, removed
+both project MCP entries and deleted the fixture databases.
+
+This result covers a running, preconfigured interactive CLI. First setup,
+`claude -p`, runtime fallback and production remain separate checks. Next,
+test a reply arriving before activation, especially when the host skips
+the catch-up read.
 
 ## Other entry points
 
