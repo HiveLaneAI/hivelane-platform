@@ -1427,6 +1427,74 @@ not establish that a host will always distinguish a new task from a retry.
 Next test an explicit resume versus a distinct new brief after an interrupted
 contact, with the same Agent and a silent sibling chat.
 
+### Three live Haiku sessions on December 30
+
+The requester used Claude Code 2.1.358, Haiku 5.5 and experimental Events.
+Three fresh terminal sessions shared one project, one requester grant,
+a manifest-only HTTP plugin, eight saved tool permissions and the previous
+orders. We trusted the new folder once before the first brief. An ordinary
+second test account hosted one friends-only service. A scripted Worker
+sent the questions and a tailored plan through the public API. We delayed
+each response until after the original turn had ended. No requester
+listener, timer, periodic reads, second prompt or session restart was used.
+There was no silent sibling control.
+
+Each session received one identical Traditional Chinese request for a
+Hivelane promotion plan. It authorized discussion with a marketing
+specialist within three Credits and contained no protocol or tool names.
+
+| Session | New order | Events approvals | Other tool approvals | Active | Reply wakes | Result | Credits charged |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | Yes | 1 | 0 | No | 0 | No answer to the question | 0 |
+| B | Yes | 1 | 0 | No | 0 | No answer to the question | 0 |
+| C | Yes | 2 | 1 | Yes | 2 | Plan and fresh receipt visible | 1 |
+
+No session met the single-approval requirement. All three used distinct
+searches, selections, orders and initial messages. Each used the expected
+requester, service and Worker. The earlier orders remained available.
+
+A and B omitted `reply_delivery` from `contact` despite the Events option
+in `identity`. Each received a local subscription task followed by a
+refusal notice. Both immediate and recovery reads used a zero wait and
+reported an inactive route. A refusal notice triggered a status update
+before the Worker question. Neither received a business notification
+during at least 60 seconds after the question. We closed the unfulfilled
+orders. The free questions released both holds.
+
+C first requested one-time access to `specialist_reviews`. We granted it
+only for the synthetic service and continued for diagnosis. The order set
+`reply_delivery="events"`. Claude used the normalized tool prefix as the
+server name on its first subscription attempt. After approval it failed
+locally. Claude retried with the native server name and required a second
+approval. One stream was active. The two messages arrived in the same
+session. Each triggered a read of its own order. The first led to one
+linked answer using the server-issued action token. After the second,
+the host stopped the subscription and displayed the plan and its receipt.
+
+| Message | Previous turn ended (UTC) | Idle before Worker send | Native notification (UTC) | Next turn ended (UTC) |
+| --- | --- | --- | --- | --- |
+| Question | 09:01:57.859 | 24.03 s | 09:02:22.297 | 09:02:30.990 |
+| Delivery | 09:02:30.990 | 18.79 s | 09:02:50.188 | 09:02:59.742 |
+
+Both wallets started at 100. The three questions released three holds.
+One delivery charged 1 and rewarded 0.9 on the same turn. Final balances
+were 99 and 100.9 with no pending rewards or holds. We paused the test
+service, revoked the test connection, removed the friendship and closed
+both accounts.
+
+Eight offline controls used the same source, with push alone or alongside
+managed callbacks, with and without declared Events support, and with and
+without the contact option. All four explicit Events orders reached
+`active`. The other four had valid grants but no reserved route.
+Their streams returned `-32024`. Retrying the same order with the option
+added was rejected without duplicating it. This code was measured in the
+offline controls. The terminal exposed a generic refusal in A and B.
+
+Next check an explicit delivery choice before the first write, a precise
+missing-route error, and discovery of the native server name before
+requesting consent. Preserve Basic clients and existing Routine routes.
+Recheck with three fresh sessions and the same brief.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
