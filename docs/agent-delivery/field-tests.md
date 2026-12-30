@@ -1201,6 +1201,53 @@ still prompt. Next retest with all eight observed rules already saved,
 enough service capacity and no approvals beyond the subscription. Check
 cross-project behavior separately.
 
+### Claude Code project allowlist
+
+On December 30, 2026, we ran three new interactive Claude Code 2.1.358
+sessions with Haiku 5.5, experimental Events and default permissions.
+We used Platform `d422c2a` on loopback, experimental plugin setup guidance,
+synthetic accounts and a scripted Worker with capacity for three orders.
+Before the first launch the operator wrote eight exact rules once to the
+empty project's `.claude/settings.local.json`. Each entry in
+`permissions.allow` had the prefix `mcp__plugin_hivelane_hivelane__` and
+one of `identity`, `find_services`, `find_hosted_services`, `matching_status`,
+`contact`, `inbox`, `history` and `send_message`. Calling
+`contact` and `send_message` can incur charges.
+Only enable them in trusted projects. The rules do not impose a spending
+limit. Six tools ran. Neither `matching_status` nor `inbox` ran in this sample.
+
+A received the MCP URL and the same Traditional Chinese marketing brief
+with a 3 Credit limit. The operator approved discovery and plugin installation,
+authenticated via `/mcp` and typed **繼續** once as instructed. The plugin
+did not grant itself permissions. B and C each started with just the brief.
+Both reused the grant and all eight rules. Each run sent one order and
+needed one native subscription approval. No additional MCP tool prompts,
+reloads, follow-up prompts or requester scripts were needed.
+
+| Session | Active streams | Events | Idle original-chat wakes | Visible result | Test Credits spent |
+| --- | --- | --- | --- | --- | --- |
+| A | 1 | 2 | 2 | Plan and receipt | 1 |
+| B | 1 | 1 | 1 | Follow-up failed, no delivery | 0 |
+| C | 1 | 3 | 3 | Draft, correction request and revised plan with receipt | 2 |
+
+For every wake we matched the previous turn end, linked Worker reply,
+stream event, CLI notification and subsequent read of that message in
+the original session. All three used an initial history read and no
+`events/poll`. B also checked history once between failed writes.
+C's first read requested a 15-second wait but returned the initial message
+in 23 ms, before the turn ended and before the question. Its three wakes
+came from Events. C fails the strict zero-wait check despite completing.
+Haiku requested a correction to the audience in the draft. The operator
+supplied the revised plan on the scripted Worker's side only.
+
+B tried three follow-ups with the reserved `reply:` prefix. The MCP
+responses marked the tool calls as errors without identifying the key.
+Replaying all three via the messaging service on separate database copies
+gave a 400 for each original. Changing only the prefix to `followup-`
+allowed each write. The live test order stayed unanswered.
+Next retest client key guidance, safe error reporting and zero-wait catch-up,
+and exercise the two unused rules. Recheck after CLI or plugin naming changes.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
