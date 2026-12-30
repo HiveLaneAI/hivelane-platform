@@ -14,6 +14,7 @@ from hivelane.models import (
     BotReply,
     IndependentFollowup,
     Input,
+    MessageAction,
     NewConversation,
     NewMessage,
     QuestionAnswer,
@@ -169,7 +170,7 @@ def messages(
 @agent_router.post("/conversations/{conversation_id}/messages")
 def send_message(
     conversation_id: str,
-    data: NewMessage | QuestionAnswer | IndependentFollowup,
+    data: NewMessage | MessageAction | QuestionAnswer | IndependentFollowup,
     request: Request,
     value: Actor,
 ):

@@ -15,7 +15,7 @@ from hivelane.modules.hosted.requests import SCOPES as BUYER_SCOPES
 from hivelane.modules.messaging.event_routes import event_binding
 from hivelane.modules.messaging.repository import DispatchGrant
 
-from .event_guidance import BASIC_JOB, BASIC_REPLY, JOB_FALLBACK
+from .event_guidance import BASIC_JOB, BASIC_REPLY, JOB_FALLBACK, REQUEST_SCOPE
 
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
@@ -48,7 +48,7 @@ def setup_guidance(purpose, scopes, *, reply_instructions=BASIC_REPLY, event_job
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
     else:
         if purpose in ("requester", "both"):
-            guidance.append(reply_instructions)
+            guidance.append(REQUEST_SCOPE + reply_instructions)
         if purpose in ("worker", "both"):
             guidance.append("Call worker_request_status before offering services.")
             if event_jobs:

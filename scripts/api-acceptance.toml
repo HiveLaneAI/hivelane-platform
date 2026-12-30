@@ -404,6 +404,10 @@ tests = [
 [H3]
 name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
 tests = [
+  "mcp_request_scope::test_only_advertise_server_managed_write_handles",
+  "mcp_request_scope::test_identical_briefs_are_new_orders_but_contact_retries_are_not",
+  "mcp_request_scope::test_legacy_search_conflict_never_retries_as_new_work",
+  "mcp_request_scope::test_action_token_works_across_web_events_and_legacy_retries",
   "mcp_reply_tokens::test_lost_response_and_repeated_polls_across_turns",
   "mcp_reply_tokens::test_two_oauth_sessions_race_for_one_answer_and_settlement",
   "mcp_reply_tokens::test_answer_requires_the_right_conversation_actor_and_permission",

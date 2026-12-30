@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 from hivelane.db import Database
 from hivelane.errors import DomainError
-from hivelane.models import IndependentFollowup, NewMessage, QuestionAnswer
+from hivelane.models import IndependentFollowup, MessageAction, NewMessage, QuestionAnswer
 from hivelane.modules.catalog.access import can_request
 from hivelane.modules.commerce import turns
 from hivelane.modules.messaging import reply_tokens, turn_billing
@@ -32,7 +32,7 @@ class Messaging:
         self,
         agent_id: str,
         conversation_id: str,
-        data: NewMessage | QuestionAnswer | IndependentFollowup,
+        data: NewMessage | MessageAction | QuestionAnswer | IndependentFollowup,
         *,
         requester_grant=None,
     ) -> dict:

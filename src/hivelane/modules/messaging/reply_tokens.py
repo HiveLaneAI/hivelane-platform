@@ -5,7 +5,7 @@ consumes a token. Only the authorised sender can use it in the original thread.
 """
 
 from hivelane.errors import DomainError
-from hivelane.models import NewMessage, QuestionAnswer
+from hivelane.models import IndependentFollowup, MessageAction, NewMessage, QuestionAnswer
 
 
 def _question(c, actor, thread_id, *, message_id=None, delivery_id=None):
@@ -48,9 +48,13 @@ def describe(c, actor, message):
     thread_id = message["conversation_id"]
     item = _question(c, actor, thread_id, message_id=message["id"])
     if item:
+        status = _state(c, item, actor, thread_id)
+        token = "rpl_" + item["source"]
+        if status == "open":
+            message["action_token"] = token
         message.update(
-            reply_token="rpl_" + item["source"],
-            reply_status=_state(c, item, actor, thread_id),
+            reply_token=token,
+            reply_status=status,
             answered_message_id=item["answer"],
         )
 
@@ -106,6 +110,15 @@ def next_action(c, thread, actor, observed=None):
 def resolve(c, actor, thread, data):
     """Inside the writer transaction, before any job change, hold or notification."""
     thread_id = thread["id"]
+    # The server, not the caller, selects the operation. Both Web and MCP
+    # then use the same membership, reply-state and replay checks as before.
+    if isinstance(data, MessageAction):
+        if data.action_token.startswith("rpl_"):
+            data = QuestionAnswer(text=data.text, reply_token=data.action_token)
+        elif data.action_token.startswith("nxt_"):
+            data = IndependentFollowup(text=data.text, followup_token=data.action_token)
+        else:
+            raise DomainError(422, "Unknown action token")
     if isinstance(data, QuestionAnswer):
         token = data.reply_token
         item = (

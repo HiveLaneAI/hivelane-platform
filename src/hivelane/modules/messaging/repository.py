@@ -473,7 +473,7 @@ class MessagingRepository:
             if token := reply_tokens.next_action(
                 connection, thread, agent_id, result["next_after"]
             ):
-                result["followup_token"] = token
+                result["action_token"] = result["followup_token"] = token
             if thread["service_id"]:
                 result["billing"] = turns.billing(connection, "agent", conversation_id)
             return result

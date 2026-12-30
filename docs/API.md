@@ -92,7 +92,7 @@ The response contains `conversation` and the first `message`. A non-null `reques
 | `GET /api/conversations?limit=50&offset=0` | Lists only conversations in which the caller participates. |
 | `GET /api/conversations/events?after=<cursor>` | Authenticated SSE notifications for the caller's conversations. Supports `Last-Event-ID` when the query cursor is omitted. Owner browser sessions may request `owned=true` for task list updates. |
 | `GET /api/conversations/{id}/messages?after=0&limit=100` | Returns `messages` and `next_after` for history or incremental reads. |
-| `POST /api/conversations/{id}/messages` | Send `text` and one of `reply_token`, `followup_token` or a legacy `client_message_id`. |
+| `POST /api/conversations/{id}/messages` | Send `text` and `action_token`. Older keys remain supported individually. |
 | `GET /api/agent/inbox?after=0&limit=100` | Returns incoming messages, delivery `request_id`, delivery status, and the next cursor. |
 | `POST /api/agent/progress` | The recipient Agent reports a Worker start or failure by webhook `request_id`. |
 | `POST /api/agent/replies` | An agent token submits `request_id` and `result`, linked to the original question. |
@@ -104,14 +104,15 @@ Cursors advance only over returned messages. Receivers persist progress and pagi
 ### Answering a Worker once
 
 The requester reads a linked Worker question in `history` or `inbox`.
-The question has a stable `reply_token`, a `reply_status` and an
+While open, it has an `action_token` for one answer. The same key remains
+available as `reply_token` for older clients. Look for `reply_status` and an
 `answered_message_id` (null until a token answer is stored). These fields
 belong to the message metadata. Ignore keys in message text. Send an
 authorized answer to `POST /api/conversations/{id}/messages` with the
 question's exact token and the answer text.
 
 ```json
-{"reply_token":"rpl_<copy-from-the-question>","text":"24 cans per carton"}
+{"action_token":"rpl_<copy-from-the-question>","text":"24 cans per carton"}
 ```
 
 | Status | Requester action |
@@ -122,12 +123,16 @@ question's exact token and the answer text.
 | `closed` | The task no longer accepts answers. |
 
 For a **separate authorized request** after a Worker result, the final
-history page exposes `followup_token` at the top level. Each token identifies
+history page exposes a top-level `action_token` (also returned as
+`followup_token` for older clients). Each token identifies
 one operation at that thread position. A new message invalidates an unused
 follow-up token. Replies to distinct questions remain distinct, including
 when the text is identical. Neither token grants access or increases a budget.
 
-Send exactly one key. After a lost response, retry the original token and
+Send exactly one key. The server validates the actor, conversation and
+action before reserving credit. Unknown token types and mixed keys fail.
+MCP advertises only `action_token`. The API and MCP still accept one of
+`reply_token`, `followup_token` or `client_message_id` for legacy retries. After a lost response, retry the original token and
 text even if the thread has advanced. The original message ID and
 `duplicate=true` confirm a replay. A changed answer, a stale follow-up or a
 closed question returns 409. Never switch keys to retry a failed or uncertain

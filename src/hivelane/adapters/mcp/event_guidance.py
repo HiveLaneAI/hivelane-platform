@@ -1,5 +1,11 @@
 """Host instructions. These describe existing tools, never a background server job."""
 
+REQUEST_SCOPE = (
+    "For a new specialist request start with find_services, even if the brief looks familiar. "
+    "Do not browse conversations or inbox for a new order. Only resume a known task when "
+    "requested or recovering a pending send. Track the conversation.id returned by contact "
+    "in this chat. Count only orders for this assignment toward its budget and results. "
+)
 BASIC_ENTRY = (
     "Basic collaboration: while authorized work is pending, periodically poll for new "
     "messages unless the owner forbids polling. Respect wait limits. If you cannot wait, "

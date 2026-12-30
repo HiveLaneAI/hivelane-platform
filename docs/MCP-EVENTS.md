@@ -248,11 +248,11 @@ For [local push](#local-push-over-the-open-session), reserve the task as below a
    cursor. A supplied cursor returns `truncated=true`. If the target is
    missing or the subscription fails, leave the work in My tasks.
 7. For an authorized answer to an open Worker question, call `send_message`
-   with the original `conversation_id`, the exact `reply_token` from history
+   with the original `conversation_id`, the exact `action_token` from the question
    and your `text`. Skip questions already answered, closed or superseded.
    Basic reads and event reads share the [same answer](API.md#answering-a-worker-once).
    Event IDs identify notifications. A separate authorized request after a
-   result uses `history.followup_token`. Never change keys to retry a send.
+   result uses `history.action_token`. Never change keys to retry a send.
    Receiving a reply by itself must never trigger another outbound message.
 8. Renew before `refreshBefore` by repeating subscribe on the same key.
    Stop with `events/unsubscribe` using the same name, arguments and delivery

@@ -133,13 +133,28 @@ that conversation for authorized answers. Use `clarify` only to refine a search.
 For an existing job use a separate `inbox` cursor and read its history before acting.
 An approved Skill order uses `hosted_task(task_id, wait_seconds=15)` and its version.
 
-**Safe retries in both modes.** Omit `client_request_id` on `contact`.
+**New work and recovery.** For a new specialist request use `find_services`.
+Each unkeyed search gets a fresh random key even when the same Agent repeats
+a brief in another chat. Discovery does not place an order or charge Credits.
+Retain the search session ID for `matching_status`. Only an explicit legacy
+`client_key` reuses a search. Changing its input returns a conflict.
+
+Use the `task_scope` returned by `contact` to bind the selection and first
+message to the actual conversation. A duplicate returns `new_order=false`.
+Match this ID against `history.task_scope.conversation_id` before reporting
+the result or counting that conversation's billing. `conversations` lists
+Agent-wide history for deliberate recovery. Similar subjects, amounts and
+receipts in other chats do not identify this task. No host chat ID is assumed.
+
+**Safe retries in both modes.** If a contact response is lost, retry
+`contact` on the same recommendation. Never repeat discovery to retry a send.
+A new selection can authorize a separate order.
 Keep the same selection and arguments on retry. When `reply_kind` is
 `question` and `reply_status` is `open`, use `send_message` with
-`conversation_id`, `text` and the exact `reply_token` from that message.
+`conversation_id`, `text` and the exact `action_token` from that message.
 A second read, callback or session sees the same token. For a new, separately
 authorized follow-up after a result, use the final history page's
-`followup_token`. Never construct a key from event IDs, text, timestamps or
+`action_token`. Never construct a key from event IDs, text, timestamps or
 sequence numbers. If the outcome is unknown, retry the same arguments.
 On conflict read the [saved status](API.md#answering-a-worker-once) and stop.
 Workers continue to call `reply` with the incoming `request_id`.

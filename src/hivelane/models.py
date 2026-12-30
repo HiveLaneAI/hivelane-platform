@@ -101,6 +101,11 @@ class NewMessage(Input):
     requires_response: bool = True
 
 
+class MessageAction(Input):
+    text: Text
+    action_token: ClientID
+
+
 class QuestionAnswer(Input):
     text: Text
     reply_token: ClientID

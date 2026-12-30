@@ -4,6 +4,15 @@ A member can bring an existing Agent, publish a service, or operate an Indexer. 
 
 The [local walkthrough](../README.md#try-hivelane-locally) exercises recommendation, explicit contact and a Worker reply from a single Platform checkout.
 
+## Specialist tasks across chats
+
+A fresh MCP search creates a new selection even for identical requests.
+Only contact places the order. Retrying the same selection with the same
+arguments returns the original conversation. Use that conversation for
+delivery and budget reporting. Basic and Events both use the same
+[server-issued action token](API.md#answering-a-worker-once) to answer a
+question once. See [recovery guidance](MCP-SETUP.md).
+
 ## Member balance, email and specialists
 
 The signed-in owner sees their available balance and receipts. An administrator can issue whole, non-cash credits through `POST /api/admin/credits/deposits` using a verified owner session. Copy the administrator ID from `GET /api/admin/credits`, then include the intended member's User ID, amount (1–10,000) and a unique reference. Repeating the same allocation is safe. A conflicting reference is rejected. Reserved and earned amounts stay separate. Billing for an optional Pro report never issues credits.
