@@ -101,26 +101,33 @@ def install(application, database, configuration):
         events = DeliveryEvents(client, configuration)
         application.state.mcp_events = events
         extensions.append(events)
-    # Hosts can refresh tool descriptions separately from initialization after OAuth.
-    invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
-    identity_entry = (
-        invite_entry + IDENTITY_ENTRY + " " + (EVENT_ENTRY if extensions else BASIC_ENTRY)
-    )
-    server = create_server(
-        client,
-        extensions=extensions,
-        event_replies=bool(extensions),
-        onboarding=identity_entry + ONBOARDING,
-        identity_description=identity_entry,
-        token_verifier=provider,
-        auth=auth,
-    )
-    add_notification_tools(server, client)
-    invite_origin = (
-        (configuration.site_origin or base) if configuration.friend_invites_enabled else None
-    )
-    if invite_origin:
-        add_invite_tool(server, client, invite_origin)
+    if configuration.mcp_ask_for_help:
+        from .ask_for_help import GUIDE, requester_server
+
+        steps = [f"Connect to {resource} as a requester with reply notifications.", GUIDE]
+        server = requester_server(client, extensions=extensions, token_verifier=provider, auth=auth)
+    else:
+        # Hosts can refresh tool descriptions separately from initialization after OAuth.
+        invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
+        identity_entry = (
+            invite_entry + IDENTITY_ENTRY + " " + (EVENT_ENTRY if extensions else BASIC_ENTRY)
+        )
+        server = create_server(
+            client,
+            extensions=extensions,
+            event_replies=bool(extensions),
+            onboarding=identity_entry + ONBOARDING,
+            identity_description=identity_entry,
+            token_verifier=provider,
+            auth=auth,
+        )
+        add_notification_tools(server, client)
+        invite_origin = (
+            (configuration.site_origin or base) if configuration.friend_invites_enabled else None
+        )
+        steps = setup_steps(resource, invite_origin=invite_origin, events=bool(extensions))
+        if invite_origin:
+            add_invite_tool(server, client, invite_origin)
     if extensions:
         server.middleware.append(events.advertise)
     host = urlsplit(base).netloc
@@ -164,7 +171,6 @@ def install(application, database, configuration):
     router = APIRouter()
 
     guide = resource + "/setup"
-    steps = setup_steps(resource, invite_origin=invite_origin, events=bool(extensions))
 
     @router.get("/mcp/setup", response_class=PlainTextResponse)
     async def setup_page():

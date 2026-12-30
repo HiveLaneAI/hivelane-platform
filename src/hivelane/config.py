@@ -260,6 +260,7 @@ class Settings:
     mcp_event_key: str | None = field(default=None, repr=False)
 
     mcp_event_stream: bool = False
+    mcp_ask_for_help: bool = False
     billing: Billing = field(default_factory=Billing)
     creem: Creem = field(default_factory=Creem)
     delivery_concurrency: int = 2
@@ -309,6 +310,8 @@ class Settings:
                 raise ValueError("Configure a loopback Fleet URL and a separate private bearer")
         if not 1 <= self.hosted_model_port <= 65535:
             raise ValueError("Invalid local inference port")
+        if self.mcp_ask_for_help and not self.mcp_event_stream:
+            raise ValueError("The single-tool prototype requires hosted MCP Events push")
         if self.mcp_event_stream and not (self.mcp_public_url and self.delivery_enabled):
             raise ValueError("MCP event streams require hosted MCP and delivery")
         if self.mcp_event_callbacks or self.mcp_event_key:
@@ -405,6 +408,7 @@ class Settings:
             mcp_public_url=os.environ.get("HIVELANE_MCP_PUBLIC_URL") or None,
             mcp_event_callbacks=_event_callbacks(),
             mcp_event_stream=stream,
+            mcp_ask_for_help=os.environ.get("HIVELANE_MCP_ASK_FOR_HELP") == "1",
             mcp_event_key=_event_key(),
             friend_invites_enabled=os.environ.get("HIVELANE_FRIEND_INVITES_ENABLED", "1") == "1",
             friend_invite_key=os.environ.get("HIVELANE_FRIEND_INVITE_KEY") or None,
