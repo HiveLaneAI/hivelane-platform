@@ -29,14 +29,16 @@ credits. Record requester and Worker inference separately.
 
 ## Execution queue
 
-Start with H01 to calibrate the Worker and tracing. Proceed in order, one host
-at a time, with three concurrent Autonomous chats per host. Skip a blocked
+Start with H01, then compare H01p on the same CLI build. Continue through H02–H09.
+Run three concurrent Autonomous chats per interactive host. H01p has its own
+procedure below. Skip a blocked
 entry after recording the missing prerequisite. Empty boxes track planned
 work only.
 
 | ID | Real entry | Basic | Autonomous | Distinct check |
 | --- | --- | --- | --- | --- |
 | H01 | Claude Code terminal | [ ] | [ ] | Fresh interactive sessions in one project, Haiku, Traditional Chinese. Record experimental settings and the exact tool rule. Repeat the earlier scripted 3/3 with a real provider and quiet control. |
+| H01p | Claude Code print (`claude -p`) | [ ] | [ ] | Compare bounded reads during one invocation with a reply after process exit. Record output, session and exit separately. |
 | H02 | Codex Desktop cloud | [ ] | [ ] | Start from Work in → Cloud. Bind the environment, original chat and cloud job. Verify the remote tool catalog and what remains active after compute ends. |
 | H03 | Codex Desktop local | [ ] | [ ] | Start a native local project chat. Check custom MCP access separately from managed apps. CLI, app-server and direct HTTP are diagnostic only. |
 | H04 | ChatGPT web | [ ] | [ ] | Correlate the managed callback, final response across relays, background run and persisted chat. Investigate the [previous missing receipt](chatgpt-web-p0.md) separately. |
@@ -44,9 +46,10 @@ work only.
 | H06 | Grok web | [ ] | [ ] | Use ordinary chat. Record model mode, unintended web searches and actual business subscription. Use synthetic content only. |
 | H07 | Grok Bot | [ ] | [ ] | The user configures and starts the test Bot. Check independent chats on one grant. If unsupported, preserve single-session observations. Exclude Routines. |
 | H08 | Claude web | [ ] | [ ] | Check private remote MCP, write permission and subscription separately from CLI login. Prefer Haiku. Record Sonnet if needed. |
+| H09 | Claude desktop | [ ] | [ ] | Use native Chat. Check the foreground window, background return and reopening. Exclude Web, Cowork and Code tabs. |
 
 If a distinct Codex cloud environment entry exists, add H02b and keep it
-separate from the desktop launch. H09 is Claude desktop. H10 is the
+separate from the desktop launch. H10 is the
 operator's Kiro Crew Dashboard. Compare KAS resumption with actual window
 visibility. Serving as the Worker does not qualify Kiro as a requester.
 
@@ -55,7 +58,45 @@ OpenCode, OpenClaw, Hermes, Cursor, GitHub Copilot in VS Code and Gemini CLI.
 Retain Codex CLI, Codex app-server, Kiro Crew ACP / KAS and the self-hosted
 agent as diagnostic controls. Obtain separate access for each product.
 
-## Procedure per entry
+## Four Claude entries
+
+- **H08 web and H09 desktop.** [Remote connectors](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)
+  are available on both. Use separate chats. Close the other client during
+  each trial. Record connector sync, renewed consent, actual subscription
+  and the first visible result in the original tab or window. A synced
+  transcript alone says nothing about which host handled the event.
+- **H01 interactive terminal.** Check the [native Events requirements](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server)
+  for version, account, model, permissions, Code Mode and experimental flags.
+  Connect the server directly. Keep the local terminal open. Separate default
+  settings from results obtained after enabling experimental features.
+- **H01p print.** The [CLI reference](https://code.claude.com/docs/en/cli-reference)
+  describes a one-shot query. See [background MCP work on exit](https://code.claude.com/docs/en/headless#mcp-work-when-a-non-interactive-run-ends).
+  Native Events currently require an interactive local terminal. Expect a
+  limitation and keep both results pending until observed.
+
+### H01p
+
+1. Match H01's build, Haiku, project and narrowly scoped tool permission.
+   Preserve permission checks. Verify the account and billing source before
+   starting. Pause if separately billed API usage would be required. Use
+   a fresh session per mode with one Traditional Chinese brief.
+2. **Basic.** After G2 is ready, delay the first question at least 40 seconds.
+   Require bounded checks, both answers, the full delivery and receipt in
+   stdout before exit. Record failure type, exit status and ledger. An
+   answer while still waiting only proves completion during one invocation.
+3. **Late event.** Use one independent order. Observe event tool availability,
+   subscription attempt and activation. Release the first question at least
+   five seconds after natural exit. Observe for five minutes. If the process
+   stays open, record any idle-turn continuation separately. If no order
+   exists, record the stopping point. No new process, held input pipe,
+   follow-up prompt or relay may stand in for native continuation.
+4. Check for a causally linked turn in the original session and its actual
+   output destination. Manual `--resume` and scheduler restarts are recovery
+   controls only. Leave viewport and idle sibling fields inapplicable. This
+   is a capability probe. Schedule concurrency and control trials separately
+   only if native resumption is observed.
+
+## Procedure per interactive entry
 
 1. Record the versions, settings, tool permissions and clock offsets.
    Give each host and mode its own isolated connection. Inside each group
@@ -156,8 +197,10 @@ a separate test from an idle open session.
 
 ## Budget and reporting
 
-For eight entries allow up to 32 isolated orders and 32 test credits with
-16 quiet controls. Cap spend per group outside the prompt. Track real
+Keep 32 planned orders for the original eight, four for H09 and up to two
+for H01p. The maximum estimate is 38 lab orders, 38 test credits and 18 quiet
+controls across nine interactive hosts. This estimate grants no spending
+authority. Cap spend per group outside the prompt. Track real
 model use separately, prefer Haiku for Claude Code, and bound output.
 Stop blocked cases without blind retries. Ask the user only for required
 login, approvals, inaccessible native actions or viewport confirmation.
