@@ -108,7 +108,7 @@ async def _accept(client, grant, offer):
     existing = await run_in_threadpool(_order, client, grant, offer=offer)
     if existing:
         active = await run_in_threadpool(client.reply_route_active, existing["channel"])
-        if existing["delivered"] or existing["closed"]:
+        if existing["closed"] or existing["outcome"] not in (None, "question"):
             return {
                 "state": "sent",
                 "channel": existing["channel"],
@@ -181,7 +181,12 @@ def _order(client, grant, *, channel=None, offer=None):
     with client.oauth.database.connect() as c:
         orders = c.execute(
             """SELECT t.id AS channel, sent.id AS outgoing, sent.created_at,
-                      reply.id AS response, reply.reply_kind = 'delivery' AS delivered,
+                      reply.id AS response,
+                      CASE
+                        WHEN reply.id IS NOT NULL THEN COALESCE(reply.reply_kind, 'replied')
+                        WHEN turn.worker_failed_at IS NOT NULL THEN 'failed'
+                        WHEN turn.status IN ('failed', 'expired') THEN turn.status
+                      END AS outcome,
                       j.state IN ('declined', 'completed') OR t.service_withdrawn AS closed
                FROM matching_contacts mc
                JOIN matching_sessions s ON s.id=mc.session_id
@@ -190,6 +195,7 @@ def _order(client, grant, *, channel=None, offer=None):
                JOIN messages sent ON sent.id=(
                    SELECT MAX(id) FROM messages WHERE conversation_id=t.id
                    AND sender_id=t.initiator_id AND requires_response=1)
+               JOIN deliveries turn ON turn.message_id=sent.id AND turn.recipient_id=t.recipient_id
                LEFT JOIN messages reply ON reply.conversation_id=t.id
                    AND reply.in_reply_to_message_id=sent.id AND reply.sender_id=t.recipient_id
                JOIN deliveries d ON d.message_id=(
@@ -217,7 +223,7 @@ def _snapshot(client, channel):
 
 
 def _delay(order):
-    if order["active"] or order["closed"] or order["response"]:
+    if order["active"] or order["closed"] or order["outcome"]:
         return 0
     return max(0, min(MAX_WAIT, order["created_at"] + CHECK_WINDOW - time.time()))
 
@@ -247,7 +253,7 @@ async def _direct(client, channel, message, reply_to):
         latest = await read(channel)
         active = latest["active"]
         guidance = WAIT if active else BASIC
-        if latest["response"] or latest["closed"]:
+        if latest["outcome"] or latest["closed"]:
             guidance = "Read this channel once for the latest result. Do not resend."
         return {
             "channel": channel,
@@ -269,7 +275,10 @@ async def _direct(client, channel, message, reply_to):
         "after": order["outgoing"],
         "next_after": target,
     }
-    if order["delivered"]:
+    # Only the linked response can settle this read. Legacy Workers can omit
+    # kind. Never infer an open question or a paid delivery from their text.
+    outcome = order["outcome"]
+    if outcome == "delivery":
         return {
             **result,
             "state": "delivered",
@@ -277,8 +286,23 @@ async def _direct(client, channel, message, reply_to):
             "guidance": "Report the specialist's original delivery and receipt here. "
             "Stop checking and close this order's subscription if active. Do not order again.",
         }
+    if outcome == "replied":
+        return {
+            **result,
+            "state": "replied",
+            "message": current["text"],
+            "guidance": "Report the original reply as unclassified, not a paid delivery. "
+            "Stop checking and close this order's subscription if active. Do not resend.",
+        }
     if order["closed"]:
         return {**result, "state": "closed", "guidance": "Stop monitoring this order."}
+    if outcome in ("failed", "expired"):
+        return {
+            **result,
+            "state": outcome,
+            "guidance": "Report this attempt's status. Stop checking and close its subscription "
+            "if active. Do not resend. Keep this channel for a later authorized read.",
+        }
     if current.get("reply_status") == "open":
         return {
             **result,

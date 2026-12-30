@@ -53,7 +53,7 @@ jobs:
       - name: Verify single-tool Basic, Events, routing isolation and billing
         run: |
           uv run --frozen --extra mcp pytest tests/test_mcp_ask_for_help.py \
-            tests/test_ask_basic.py tests/test_ask_setup.py tests/test_contact_basic_routing.py
+            tests/test_ask_basic.py tests/test_ask_terminal.py tests/test_ask_setup.py tests/test_contact_basic_routing.py
       - name: Verify owner isolation, audited labels, growth cohorts and cost attribution
         run: uv run --frozen --extra mcp pytest tests/test_ops_accounts.py tests/test_ops_growth.py tests/test_ops_summary.py
       - run: uv run --extra mcp pytest

@@ -366,6 +366,8 @@ keep Basic replies away from pre-existing Agent-wide callbacks.
 | `subscribe` | A negotiated transport and notification permission are present. Attempt a native subscription once. Activation still needs confirmation. |
 | `events` | Active. Catch up once for early arrivals. Read on matching events only. |
 | `basic` | No usable subscription, refusal or disconnect. If allowed during a live turn, read the same order. Wait up to 15 seconds per call, recheck permissions and stop periodic reads on reactivation. |
+| `state=replied` | Return a linked reply with no kind verbatim. Do not guess whether the Worker intended a question or a paid delivery. Stop checks and close this subscription. |
+| `state=failed` / `state=expired` | The latest outgoing request failed or expired. Stop checks, close its subscription and preserve the channel for an authorized late read. A progress report alone does not generate a message event. |
 | `state=pending` | The ten-minute window for that outgoing request expired. Empty reads and retries cannot extend it. Stop checking. Preserve the order for a later authorized read. |
 
 Fallback takes effect on the host's next call. Respect no-poll and
