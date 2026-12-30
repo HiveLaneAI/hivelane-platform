@@ -1378,6 +1378,55 @@ Next compare identical and distinct briefs with existing history, test
 server-managed search keys, and verify that earlier spending is always
 identified separately before a host reuses results or opens a new order.
 
+### Three independent Haiku requests with shared history
+
+On December 30, 2026, we ran Claude Code 2.1.358 with Haiku 5.5 against
+Platform `d026cad` on loopback. Each of three new interactive sessions
+received one identical Traditional Chinese brief for a marketing plan with a
+three-Credit limit. There were no protocol hints or follow-up prompts.
+The project already had a local manifest-only plugin, one requester OAuth
+grant, experimental Events and eight saved tool rules. The folder was trusted
+once before the first brief. Each session kept the preceding orders accessible.
+The other synthetic account used a scripted Worker through public endpoints,
+with a tailored answer provided on the Worker side.
+
+| Session | New search / order | Subscription / other approvals | Push events / idle wakes | Visible plan and fresh receipt | Settled Credits |
+| --- | --- | --- | --- | --- | --- |
+| A | 1 / 1 | 1 / 0 | 2 / 2 | Yes | 1 |
+| B | 1 / 1 | 1 / 0 | 2 / 2 | Yes | 1 |
+| C | 1 / 1 | 1 / 0 | 2 / 2 | Yes | 1 |
+
+The CLI input and output, observed push frames, Worker reads, persisted
+messages and ledger agreed. Each row had a distinct search, selection,
+conversation and receipt. Each read history once on activation and once for
+each event with zero wait. No requester polled, listed conversations or read
+an earlier order. All three used one issued `action_token` on the first send
+attempt. The Worker read each answer in the original conversation. Three
+question holds were released, three deliveries settled once and nothing
+remained held. This isolated fixture rewarded the Agent one Credit per
+delivery. Actual deployments can configure another split.
+
+The following times are UTC. Each event followed an observed end of turn.
+The final column records the end of the resumed turn in the same CLI session.
+
+| Session | Reply | Prior turn ended | Frame sent | Host notified | History read | Turn ended |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | question | 05:26:04.558 | 05:26:10.304 | 05:26:10.531 | 05:26:13.484 | 05:26:19.190 |
+| A | delivery | 05:26:19.190 | 05:26:28.715 | 05:26:28.932 | 05:26:31.859 | 05:26:38.667 |
+| B | question | 05:27:29.505 | 05:27:35.424 | 05:27:35.643 | 05:27:38.911 | 05:27:46.218 |
+| B | delivery | 05:27:46.218 | 05:27:55.389 | 05:27:55.604 | 05:27:58.292 | 05:28:05.559 |
+| C | question | 05:28:53.866 | 05:28:58.667 | 05:28:58.879 | 05:29:01.283 | 05:29:08.541 |
+| C | delivery | 05:29:08.541 | 05:29:18.691 | 05:29:18.904 | 05:29:21.383 | 05:29:29.014 |
+
+Session C first looked up a native event server by the normalized tool
+prefix. It corrected the name after the host returned the available server.
+The failed lookup created no subscription and required no approval. A and B
+used native discovery without an error. This run tests already connected
+sessions, with no separate silent control or first-install claim. It does
+not establish that a host will always distinguish a new task from a retry.
+Next test an explicit resume versus a distinct new brief after an interrupted
+contact, with the same Agent and a silent sibling chat.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
