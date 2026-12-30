@@ -404,6 +404,11 @@ tests = [
 [H3]
 name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
 tests = [
+  "mcp_ask_for_help::test_only_one_tool_and_no_cross_grant_or_browser_access",
+  "mcp_ask_for_help::test_chinese_brief_does_not_require_spaces_or_a_rewritten_order",
+  "mcp_ask_for_help::test_concurrent_accept_retries_make_one_order_and_one_reservation",
+  "mcp_ask_for_help::test_recheck_notification_consent_and_reject_ambiguous_or_invalid_writes",
+  "mcp_ask_for_help::test_identical_briefs_three_live_channels_and_direct_replies",
   "mcp_request_scope::test_only_advertise_server_managed_write_handles",
   "mcp_request_scope::test_identical_briefs_are_new_orders_but_contact_retries_are_not",
   "mcp_request_scope::test_schema_refresh_cannot_reorder_a_selection_or_import_an_old_receipt",

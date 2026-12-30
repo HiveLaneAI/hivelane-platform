@@ -40,7 +40,14 @@ def rank_profiles(query: str, cards: list[dict], limit: int | None = 3) -> list[
 
 def match(request: dict, known_agents: set[str] | None = None) -> dict:
     query = " ".join([request["original_query"], *request["turns"]])
-    if len(query.split()) < 2 and not any(ch.isdigit() for ch in query) and not request["turns"]:
+    # A full Chinese brief can be a single whitespace-delimited word. Reuse the
+    # ranker's Han tokens without changing the original text sent to the specialist.
+    if (
+        not request["turns"]
+        and len(query.split()) < 2
+        and not any(ch.isdigit() for ch in query)
+        and not (re.search(r"[\u3400-\u9fff]", query) and len(query_tokens(query)) > 1)
+    ):
         return dict(
             protocol="hivelane.indexer.v1",
             outcome="clarification",

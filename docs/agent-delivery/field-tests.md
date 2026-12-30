@@ -1495,6 +1495,61 @@ missing-route error, and discovery of the native server name before
 requesting consent. Preserve Basic clients and existing Routine routes.
 Recheck with three fresh sessions and the same brief.
 
+## One tool and three concurrent Haiku sessions
+
+<!-- 2026-12-30 · Claude Code CLI 2.1.358 · Haiku 5.5 · three concurrent local sessions.
+Next check: repeat the revised build with a fourth, silent sibling on the same grant. -->
+
+Three new interactive terminals in one project used the same local HTTP
+connection, one requester OAuth grant and one project permission for
+`mcp__hivelane__ask_for_help`. Native experimental Events were enabled.
+The opt-in Platform checkout was `4bbf2f0`. This test covered a configured
+project. The earlier live results above still apply to that separate build.
+
+Each received a single Traditional Chinese brief authorizing one credit for
+one weekly marketing plan, with a different project name. None requested
+Events explicitly. The local Indexer recommended one service. A second
+test account used a scripted Worker through the public API. It waited for
+all three turns to end before each batch, varied the send order and checked
+the two answers to its own questions before delivering. The terminal driver
+only submitted the briefs and accepted one native subscription prompt per
+session. No follow-up prompt, additional tool approval or polling was used.
+
+| Session | Idle seconds before question 1, question 2 and delivery | Original terminal | Settled credits |
+| --- | --- | --- | --- |
+| A | 10.337, 9.474, 6.912 | Plan and matching receipt | 1 |
+| B | 10.197, 9.751, 5.964 | Plan and matching receipt | 1 |
+| C | 10.856, 8.543, 6.348 | Plan and matching receipt | 1 |
+
+The server recorded nine distinct notifications. All nine reached the
+correct original session after its preceding turn ended. Each session read
+once at activation and once per event, answered twice on the original
+channel and displayed the matching final text and receipt. The two accounts
+exchanged 18 messages. Six question holds were released. Three deliveries
+settled for 3 credits total, with 2.7 earned and 0.3 retained under the
+test policy. No holds or pending rewards remained.
+
+Only A and B went through without tool errors. C's first unspaced Chinese
+brief triggered a clarification. C rephrased, then tried to accept while
+changing the brief. That write was rejected. Accepting the original offer
+alone succeeded. Both rejections preceded the first paid action. The
+stricter eight-call check failed for C, while the end-to-end trace and ledger
+confirmed exactly one order. The follow-up Han token check, narrower event
+description, explicit acceptance guidance and replay after closing the
+matcher are covered by automated tests. They were added after the CLI trial.
+
+An offline replay on the revised build matched all three original first
+briefs without rewriting. It repeated nine Worker calls, six answers and
+three accepts after delivery with the matcher disabled after selection.
+There were still only three settlements and six messages per order. This
+used recorded inputs and does not measure fresh model behavior.
+
+This measures routing among three active sessions, not isolation against a
+client deliberately reusing another channel under the same grant. The
+[regression tests](../../tests/test_mcp_ask_for_help.py) use identical
+briefs and disable the matcher after handoff. Repeat with a silent sibling
+and a real independent Worker before generalizing to other hosts.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.

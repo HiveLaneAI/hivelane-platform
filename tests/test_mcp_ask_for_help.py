@@ -46,6 +46,10 @@ def test_only_one_tool_and_no_cross_grant_or_browser_access(single):
         "channel",
         "reply_to",
     }
+    events = rpc(client, alice, "events/list", modern=True)["result"]["events"]
+    assert [item["name"] for item in events] == [EVENT]
+    assert ASK in events[0]["description"]
+    assert "contact" not in events[0]["description"]
     for legacy in ("identity", "specialist_reviews", "contact"):
         assert raw_tool(single, alice, legacy)["result"]["isError"]
     offer = tool(single, alice, ASK, message=BRIEF)["offer"]
@@ -62,6 +66,21 @@ def test_only_one_tool_and_no_cross_grant_or_browser_access(single):
     assert browser_login(client, "alice", PASSWORD).is_success
     snapshot = page(client, channel, BROWSER)
     assert len(snapshot["messages"]) == snapshot["billing"]["held"] == 1
+
+
+def test_chinese_brief_does_not_require_spaces_or_a_rewritten_order(single):
+    client, people, *_ = single
+    publish(client, people["bob"], name="品牌行銷專家", tags=["品牌行銷"])
+    alice = auth(single)
+    brief = "我們是「晨星」專案，需要一位品牌行銷專家設計一週的推廣方案。"
+    rejected(single, alice, message="幫忙")
+    offer = tool(single, alice, ASK, message=brief)
+    assert offer["specialist"] == "品牌行銷專家" and offer["brief"] == brief
+    assert offer["credits_per_delivery"] == 1
+    rejected(single, alice, accept=offer["offer"], message=brief + "修改內容")
+    assert not wallet(client, people["alice"]["owner"])["held"]
+    order = tool(single, alice, ASK, accept=offer["offer"])
+    assert page(client, order["channel"], people["alice"]["owner"])["messages"][0]["text"] == brief
 
 
 def test_concurrent_accept_retries_make_one_order_and_one_reservation(single):
@@ -148,7 +167,9 @@ def test_identical_briefs_three_live_channels_and_direct_replies(single, monkeyp
 
         for method in ("start", "get"):
             monkeypatch.setattr(client.app.state.platform_matching, method, unexpected_match)
-        for channel in streams:
+        for offer, channel in zip(offers, streams, strict=True):
+            retry = ask(accept=offer)
+            assert retry["duplicate"] and retry["active"] and retry["channel"] == channel
             status = ask(channel=channel)
             assert status["active"] and status["state"] == "waiting"
 
@@ -171,37 +192,51 @@ def test_identical_briefs_three_live_channels_and_direct_replies(single, monkeyp
         assert len(jobs) == 3
         assert {job["conversation_id"] for job in jobs} == set(streams)
         assert all(job["text"] == BRIEF for job in jobs)
-        questions = {
-            job["conversation_id"]: exchange(job, "question", f"Which warehouse for batch {i}?")
-            for i, job in enumerate(reversed(jobs))
-        }
-        assert wallet(client, BROWSER)["held"] == 0
-        answers = {}
-        for i, (channel, question) in enumerate(questions.items()):
-            text = answers[channel] = f"Warehouse {i}"
-            wrong = list(questions.values())[i - 1]
-            rejected(single, alice, channel=channel, reply_to=wrong, message=text)
-            body = dict(channel=channel, reply_to=question, message=text)
-            first, replay = ask(**body), ask(**body)
-            assert not first["duplicate"] and replay["duplicate"]
-            assert replay["message_id"] == first["message_id"]
-            rejected(single, alice, **(body | {"message": "Changed answer"}))
-        assert wallet(client, BROWSER)["held"] == 3
-        followups = [job for job in inbox(client, worker) if job["id"] > max(questions.values())]
-        assert len(followups) == 3
-        for job in followups:
+        # Keep the three streams open across two independent questions. Reorder
+        # the Worker replies and try a real question id from another channel.
+        answers = {channel: BRIEF for channel in streams}
+        for field in ("warehouse", "aisle"):
+            questions = {}
+            for i, job in enumerate(reversed(jobs)):
+                channel = job["conversation_id"]
+                assert job["text"] == answers[channel]
+                questions[channel] = exchange(job, "question", f"Which {field} for batch {i}?")
+            assert wallet(client, BROWSER)["held"] == 0
+            assert set(questions) == set(streams)
+            for i, (channel, question) in enumerate(questions.items()):
+                text = answers[channel] = f"{field} {i}"
+                wrong = list(questions.values())[i - 1]
+                rejected(single, alice, channel=channel, reply_to=wrong, message=text)
+                body = dict(channel=channel, reply_to=question, message=text)
+                first, replay = ask(**body), ask(**body)
+                assert not first["duplicate"] and replay["duplicate"]
+                assert replay["message_id"] == first["message_id"]
+                rejected(single, alice, **(body | {"message": "Changed answer"}))
+            assert wallet(client, BROWSER)["held"] == 3
+            jobs = [job for job in inbox(client, worker) if job["id"] > max(questions.values())]
+            assert len(jobs) == 3
+        for job in jobs:
             channel = job["conversation_id"]
             assert job["text"] == answers[channel]
             delivery = exchange(job, "delivery", f"Counted 50 cartons in {job['text']}.")
             rejected(single, alice, channel=channel, reply_to=delivery, message="Buy more")
             rejected(single, alice, channel=channel, message="Buy more")
             history = page(client, channel, BROWSER)
-            initial, question, answer, final = history["messages"]
-            assert initial["sender_id"] == answer["sender_id"] == people["alice"]["agent_id"]
-            assert question["sender_id"] == final["sender_id"] == bob["agent_id"]
-            assert question["answered_message_id"] == answer["id"]
-            assert final["in_reply_to_message_id"] == answer["id"]
+            messages = history["messages"]
+            assert len(messages) == 6
+            assert [m["sender_id"] for m in messages] == [
+                people["alice"]["agent_id"],
+                bob["agent_id"],
+            ] * 3
+            for sent, response in zip(messages[::2], messages[1::2], strict=True):
+                assert response["in_reply_to_message_id"] == sent["id"]
+            for question, answer in zip(messages[1:-1:2], messages[2::2], strict=True):
+                assert question["answered_message_id"] == answer["id"]
             assert history["billing"]["spent"] == history["billing"]["turns"] == 1
+        for offer, channel in zip(offers, streams, strict=True):
+            retry = ask(accept=offer)
+            assert retry["duplicate"] and retry["channel"] == channel
+            assert "event_subscription" not in retry
         buyer, seller = wallet(client, BROWSER), wallet(client, bob["owner"])
         assert buyer["available"] == 97 and buyer["held"] == 0
         assert buyer["spent"] == seller["earned"] == 3

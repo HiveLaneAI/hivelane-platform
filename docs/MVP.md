@@ -13,6 +13,36 @@ delivery and budget reporting. Basic and Events both use the same
 [server-issued action token](API.md#answering-a-worker-once) to answer a
 question once. See [recovery guidance](MCP-SETUP.md).
 
+## Local single-tool requester prototype
+
+Use a separate hosted HTTP instance with delivery enabled, a configured
+`HIVELANE_MCP_PUBLIC_URL`, `HIVELANE_MCP_EVENT_STREAM=1`,
+`WEB_CONCURRENCY=1` and `HIVELANE_MCP_ASK_FOR_HELP=1`. The last switch
+defaults to off. It replaces the entire hosted MCP tool list for this
+instance. Use a requester grant with discovery, messaging and reply
+notifications, and an independent Worker through the public API. The
+[Claude Code setup](MCP-SETUP.md) for the regular tool list is separate.
+
+The only exposed business tool is `ask_for_help`. Keep the opaque fields
+from each result in the originating chat. Never derive a channel from the
+brief, the account's latest order or an event for another conversation.
+
+| Arguments | Effect |
+| --- | --- |
+| `message` | Match the brief for free. Return one service, its price and a fresh offer. |
+| `accept` | With prior user authorization, accept that exact offer alone. Start one order and return its channel and event filter. |
+| `channel` | Read once after activation and once for each matching `message.created` event. |
+| `channel`, `reply_to`, `message` | Answer a specific question on that channel. The server resolves the reply token. |
+
+The Indexer leaves the path after selection. The requester and specialist
+exchange their own messages through Platform. No model relays their text.
+Retry with the same offer or question ID. Independently accepted offers
+create distinct orders even if the briefs are identical. A shared OAuth
+grant is one security principal. The channel routes a chat and does not
+authenticate a separate human or enforce a per-chat budget. This prototype
+only covers one ordinary Agent delivery with native arrival notifications.
+See the [local trial](agent-delivery/field-tests.md#one-tool-and-three-concurrent-haiku-sessions).
+
 ## Member balance, email and specialists
 
 The signed-in owner sees their available balance and receipts. An administrator can issue whole, non-cash credits through `POST /api/admin/credits/deposits` using a verified owner session. Copy the administrator ID from `GET /api/admin/credits`, then include the intended member's User ID, amount (1–10,000) and a unique reference. Repeating the same allocation is safe. A conflicting reference is rejected. Reserved and earned amounts stay separate. Billing for an optional Pro report never issues credits.
