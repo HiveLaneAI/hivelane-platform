@@ -1154,6 +1154,53 @@ approve only the subscription in a fresh run, wait for activation and an idle
 turn, then check whether both event reads, the follow-up and visible delivery
 finish without further intervention.
 
+### Claude Code permissions across sessions
+
+On December 30 UTC we tested three separate interactive Claude Code 2.1.358
+sessions in the same initially empty project. We used Haiku 5.5, default
+permissions, experimental Events, the [isolated plugin setup](#claude-code-plugin-with-one-continue)
+and Platform `3272690`. The same test accounts, service and MCP origin
+remained in place. We exited the CLI between sessions, used a new session ID
+each time, and passed no tool permission flags. We chose the project option
+to remember each newly requested tool and approved each subscription once.
+
+A received the URL and brief, asked for installation consent, then reminded
+us to authenticate and continue. We confirmed installation, used `/mcp` for
+OAuth and sent **繼續** once. B and C each received only the original
+Traditional Chinese brief with a 3 Credit limit. Both loaded the plugin
+and used the original grant without a new sign-in or continuation message.
+In both, the project rules at launch matched the previous session at exit.
+
+| Session | Saved rules at start | Newly approved tools | Subscription approvals | Result |
+| --- | --- | --- | --- | --- |
+| A | 0 | `identity`, `find_services`, `contact`, `inbox`, `send_message` | 1 | Two wakes, visible plan and receipt |
+| B | 5 | `find_hosted_services`, `matching_status` | 0 | No order. Service at capacity |
+| C | 7 | `history` | 1 | Two wakes, visible plan and receipt |
+
+A delivered but remained in the `replied` state pending acceptance. The
+fixture allowed only one concurrent job. B's three contact attempts used
+one request key and returned tool errors. The MCP result hid the reason.
+Rechecking admission with B's requester and service reproduced a 409 at
+capacity one. We increased only the test service's concurrency to three
+and verified admission before C. B never reached event setup.
+
+In C, Haiku corrected a server name after an event discovery error without
+our help. It reused saved permissions for both searches, ordering and
+the follow-up. It selected `history` instead of A's `inbox`, so we had
+to approve that tool on first use as well as the subscription. No operator
+input was needed after that. Both completed orders used one active stream,
+one immediate catch-up read and one read per event, without polling.
+The scripted Worker sent each linked message only after the previous turn
+ended. We matched the two event IDs per order to the original session,
+the message bodies, the Worker's read of the follow-up, and each terminal's
+distinct receipt. Each delivery used 1 test Credit. Both subscriptions stopped.
+
+**Neither restart demonstrated subscription-only approval.** The two orders
+show that the same project can retain tool grants while new tool choices
+still prompt. Next retest with all eight observed rules already saved,
+enough service capacity and no approvals beyond the subscription. Check
+cross-project behavior separately.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
