@@ -2,15 +2,57 @@
 
 [繁體中文](ask-for-help-test-plan.zh-TW.md) · [Historical matrix](compatibility.md) · [Earlier terminal trial](field-tests.md#one-tool-and-three-concurrent-haiku-sessions) · [Evidence format](requester-evidence.md)
 
-**Planned, no runs recorded here.** Start from Platform `e896138`. Pin the
-candidate, Worker version, actual model and test policy per batch. Previous
-multi-tool results inform the experiment. Keep those results intact.
+## Platforms and order
 
-The requester gets a single natural-language brief. Its only Hivelane tool
-is `ask_for_help`. A is the built-in matcher. Once the requester accepts
-the offer and the order channel exists, A exits. The original requester
-and B, an independent specialist, exchange three linked pairs of messages.
-The result and a new receipt must appear in the originating chat.
+| Order | Platform | Basic | Autonomous |
+|---|---|---|---|
+| 01 | Claude Code CLI | ⬜ | ⬜ |
+| 02 | Codex Cloud Environment | ⬜ | ⬜ |
+| 03 | Codex Desktop local | ⬜ | ⬜ |
+| 04 | ChatGPT Web | ⬜ | ⬜ |
+| 05 | ChatGPT Desktop | ⬜ | ⬜ |
+| 06 | Grok Web | ⬜ | ⬜ |
+| 07 | Grok Bot | ⬜ | ⬜ |
+| 08 | Claude Web | ⬜ | ⬜ |
+| 09 | Claude Desktop | ⬜ | ⬜ |
+| 10 | Kiro Crew Dashboard | ⬜ | ⬜ |
+
+⬜ means untested in this cohort. Retest every platform with the single
+tool. Keep earlier results for comparison. Start from Platform `e896138`.
+Pin the candidate, Worker version, actual model and policy per batch.
+
+Entry 01 uses an interactive terminal. The [print command `claude -p`](#h01p)
+is a separate control outside the ten rows. Later entries include Gemini
+CLI, Cursor, OpenClaw, Hermes, OpenCode and GitHub Copilot.
+
+## Shared acceptance criteria
+
+Every entry uses the same natural-language brief. The requester sees just
+one Hivelane tool, `ask_for_help`. A is the built-in matcher. Once the
+order channel exists, the original requester and independent specialist B
+exchange their messages directly through Platform.
+
+| Criterion | Basic | Autonomous |
+|---|---|---|
+| Natural-language input | Once per order | Once per order |
+| Requester sessions | 1 | 3 concurrent |
+| Quiet control sessions | 1 | 1 |
+| Real Kiro Worker | Required | Required |
+| A exits after matching | Required | Required |
+| Exchanges | 3 | 3 per order |
+| Periodic reads | Allowed within time limits | Prohibited |
+| Event approvals | None required | At most one per order |
+| Automatic wakes in the original chat | Not required | 9/9 |
+| Delivery visible in the original window | Required | Required |
+| Cross-talk or duplicate charges | 0 | 0 |
+
+Each Autonomous order has two questions and a delivery. Three orders
+require nine verified wakes of the correct chats. The control must remain
+idle throughout observation.
+
+**Separate experiments** cover first connection, interference from prior
+orders, reconnection and event redelivery. Keep their results outside the
+primary success rates.
 
 ## Execution schedule
 
@@ -21,14 +63,16 @@ chats or account limits. Preserve the original window and quiet control
 before switching. Concurrency is deliberate inside each Autonomous group
 of three orders on one grant, with one quiet sibling.
 
-| Batch | Sequence | Order cap | Quiet controls | Main question |
+| Batch | Sequence | Planned orders | Quiet controls | Main question |
 | --- | --- | ---: | ---: | --- |
 | 0 | Prepare G1–G5 in parallel | 0 | 0 | Which modes have the necessary access, code and evidence capture? |
-| 1 | H01 Claude Code terminal → H01p `claude -p` | 6 | 2 | Can a real Kiro Worker complete both questions and delivery? What changes after process exit? |
-| 2 | H04 ChatGPT web → H05 ChatGPT desktop → H02 Codex cloud → H03 Codex local | 16 | 8 | Compare callback, saved chat and visible output in ChatGPT. Then check both Codex subscriptions during one Mac operator window. |
+| 1 | H01 Claude Code CLI | 4 | 2 | Can a real Kiro Worker complete both questions and delivery? |
+| 2 | H02 Codex cloud → H03 Codex local → H04 ChatGPT web → H05 ChatGPT desktop | 16 | 8 | Check both Codex subscriptions. Then compare callback, saved chat and visible output in ChatGPT. |
 | 3 | H06 Grok web → H07 Grok Bot | 8 | 4 | Which entry subscribes natively and which can fall back on the same order? |
 | 4 | H08 Claude web → H09 Claude desktop | 8 | 4 | Space out use of the Claude account. Can each client resume its own chat? |
-| Total | Nine interactive entries and one non-interactive entry | 38 | 18 | Report by entry, mode and build. |
+| 5 | H10 Kiro Crew Dashboard | 4 | 2 | Does the operator's original Dashboard chat show the delivery after KAS resumes? |
+| Baseline | Ten interactive entries | 40 | 20 | Report by entry, mode and build. |
+| Separate control | H01p `claude -p` | Up to 2 | N/A | Record in-process completion and late replies after exit separately. |
 
 ### Responsibilities
 
@@ -49,9 +93,9 @@ reconcile the existing offer, channel and ledger before any retry.
 | Gate | Check before testing | If unavailable |
 | --- | --- | --- |
 | G1 Tool scope | Inspect the actual chat's Hivelane catalog, role, grant and transports. Require exactly one tool. Prepublish a visible test service and remove competing lab connections from this profile. | Setup discovery alone cannot establish tool use. |
-| G2 Basic | The current switch requires Push and notification consent. Acceptance requests Events and the idle guidance forbids polling. Plan bounded reads, stable cursors, stop rules and same-order fallback through the single tool without notification consent. | Mark Basic blocked on Platform. Run eligible Autonomous trials independently. A legacy tool run cannot qualify. |
+| G2 Basic | The [local check](#g2) confirmed that the prototype requires Push and notification consent. Immediate reads work without a subscription, but the instructions forbid polling. Add bounded same-order reads without notification consent. | Mark Basic blocked on Platform. Run eligible Autonomous trials independently. A legacy tool run cannot qualify. |
 | G3 Autonomous | Check native Push and host-managed webhook separately. Record advertisement, actual host choice, activation and event delivery. Use temporary restricted HTTPS for remote clients. | No user-configured webhooks, Routines, requester timers, external listeners or synthetic wake prompts. |
-| G4 Evidence | Extend the [checker](../../scripts/check_collaboration.py) with a versioned three-pair trace, three wakes, accounting, shared control and native viewport evidence. Preserve legacy fixtures. Verify grant identity without inventing an identity tool call. | Capture evidence but cap the result at Observed until trace validation and human review. |
+| G4 Evidence | Extend the [one-question evidence check](#g4) with a versioned three-pair trace, three wakes, accounting, shared control and native viewport evidence. Preserve legacy fixtures. Verify grant identity without inventing an identity tool call. | Capture evidence but cap the result at Observed until trace validation and human review. |
 | G5 Worker | Use isolated requester and provider accounts with an authorized local or operator-owned Fleet Kiro Worker through the public API. Verify actual inference, model, usage cap and reward policy. | A scripted Worker can diagnose routing. Keep real Kiro acceptance blocked if inference or permission is missing. |
 
 Audit matcher calls by order after handoff. In a separate regression test,
@@ -59,31 +103,27 @@ fail any matcher invocation after handoff. Platform continues to check
 permissions, route messages, emit events, deduplicate actions and settle
 credits. Record requester and Worker inference separately.
 
-## Execution queue
+## Entry-specific evidence
 
-The table follows the schedule and preserves existing IDs. Empty boxes mean
-planned work. For interactive clients, start with Autonomous. Capture and
-clean up before switching to Basic on a separate connection. Follow the
-dedicated procedure for H01p. If one mode is blocked, run the other and
-preserve build differences when returning.
+Start with Autonomous. Capture and clean up before switching to Basic on
+a separate connection. Follow the dedicated procedure for H01p. If one
+mode is blocked, run the other and preserve build differences when returning.
 
-| ID | Real entry | Basic | Autonomous | Distinct check |
-| --- | --- | --- | --- | --- |
-| H01 | Claude Code terminal | [ ] | [ ] | Fresh interactive sessions in one project, Haiku, Traditional Chinese. Record experimental settings and the exact tool rule. Repeat the earlier scripted 3/3 with a real provider and quiet control. |
-| H01p | Claude Code print (`claude -p`) | [ ] | [ ] | Compare bounded reads during one invocation with a reply after process exit. Record output, session and exit separately. |
-| H04 | ChatGPT web | [ ] | [ ] | Correlate the managed callback, final response across relays, background run and persisted chat. Investigate the [previous missing receipt](chatgpt-web-p0.md) separately. |
-| H05 | ChatGPT desktop | [ ] | [ ] | Use the native ChatGPT mode. Identify the window and capture the trigger for the new turn even if Web shares the connection catalog. |
-| H02 | Codex Desktop cloud | [ ] | [ ] | Start from Work in → Cloud. Bind the environment, original chat and cloud job. Verify the remote tool catalog and what remains active after compute ends. |
-| H03 | Codex Desktop local | [ ] | [ ] | Start a native local project chat. Check custom MCP access separately from managed apps. CLI, app-server and direct HTTP are diagnostic only. |
-| H06 | Grok web | [ ] | [ ] | Use ordinary chat. Record model mode, unintended web searches and actual business subscription. Use synthetic content only. |
-| H07 | Grok Bot | [ ] | [ ] | The user configures and starts the test Bot. Check independent chats on one grant. If unsupported, preserve single-session observations. Exclude Routines. |
-| H08 | Claude web | [ ] | [ ] | Check private remote MCP, write permission and subscription separately from CLI login. Prefer Haiku. Record Sonnet if needed. |
-| H09 | Claude desktop | [ ] | [ ] | Use native Chat. Check the foreground window, background return and reopening. Exclude Web, Cowork and Code tabs. |
+| ID | Real entry | Distinct check |
+| --- | --- | --- |
+| H01 | Claude Code terminal | Fresh interactive sessions in one project, Haiku, Traditional Chinese. Record experimental settings and the exact tool rule. Repeat the earlier scripted 3/3 with a real provider and quiet control. |
+| H02 | Codex Desktop cloud | Start from Work in → Cloud. Bind the environment, original chat and cloud job. Verify the remote tool catalog and what remains active after compute ends. |
+| H03 | Codex Desktop local | Start a native local project chat. Check custom MCP access separately from managed apps. CLI, app-server and direct HTTP are diagnostic only. |
+| H04 | ChatGPT web | Correlate the managed callback, final response across relays, background run and persisted chat. Investigate the [previous missing receipt](chatgpt-web-p0.md) separately. |
+| H05 | ChatGPT desktop | Use the native ChatGPT mode. Identify the window and capture the trigger for the new turn even if Web shares the connection catalog. |
+| H06 | Grok web | Use ordinary chat. Record model mode, unintended web searches and actual business subscription. Use synthetic content only. |
+| H07 | Grok Bot | The user configures and starts the test Bot. Check independent chats on one grant. If unsupported, preserve single-session observations. Exclude Routines. |
+| H08 | Claude web | Check private remote MCP, write permission and subscription separately from CLI login. Prefer Haiku. Record Sonnet if needed. |
+| H09 | Claude desktop | Use native Chat. Check the foreground window, background return and reopening. Exclude Web, Cowork and Code tabs. |
+| H10 | Operator's Kiro Crew Dashboard | Send from a native Dashboard chat on the local or operator-owned Fleet instance. A real Kiro Worker on a separate account takes the order. Check the event, KAS turn and original window independently. Kiro deliveries to other requesters do not count here. |
 
 If a distinct Codex cloud environment entry exists, add H02b and keep it
-separate from the desktop launch. H10 is the
-operator's Kiro Crew Dashboard. Compare KAS resumption with actual window
-visibility. Serving as the Worker does not qualify Kiro as a requester.
+separate from the desktop launch.
 
 Follow with Claude Code cloud, Kiro IDE, CLI, web and mobile, Meta Muse,
 OpenCode, OpenClaw, Hermes, Cursor, GitHub Copilot in VS Code and Gemini CLI.
@@ -250,12 +290,18 @@ a separate test from an idle open session.
 
 ## Budget and reporting
 
-Each of nine interactive entries gets one Basic and three concurrent
-Autonomous orders, with a separate quiet control for each mode. H01p gets
-up to two probes. The maximum estimate is 38 lab orders, 38 test credits
-and 18 quiet controls. This grants no spending authority. Failed orders
-and fresh reruns consume slots. An idempotent replay adds no allowance.
-Do not automatically reallocate unused slots.
+Each interactive entry needs one Basic order and three concurrent
+Autonomous orders, with one quiet control per mode. Ten entries require
+40 orders and 20 controls. Adding the two separate H01p probes, at most
+one per mode, brings the estimate to 42 orders. At one test credit per
+delivery, these estimates exceed the original 38 by two and four respectively.
+
+The old estimate covered nine interactive entries and the print control.
+Use the ten-entry estimate for this plan.
+These estimates authorize no spending or test runs. Check remaining slots
+before starting a group. Defer the entire group if it would exceed the
+limit. Keep the three simultaneous orders together. Failed orders and
+fresh reruns consume slots. Replaying one operation adds no allowance.
 
 Enforce each group's balance limit in Platform. Track real inference
 separately from test credits. Track aggregate account use for the four
@@ -268,6 +314,13 @@ Separate follow-up cohorts outside the initial budget
 - Cold setup with just a URL and the same brief. Record installation, login,
   reload, restart and whether the host explicitly requested a single
   continuation. Keep configured and cold outcomes separate.
+- Prior orders. Keep an earlier order with an identical brief. Verify the
+  fresh request cannot reuse the earlier channel, answer or receipt.
+- Reconnection. Interrupt and restore the original authorized connection.
+  Check recovery of missing messages on the same order. Record any manual
+  prompt or restart separately.
+- Event redelivery. Replay the same event and check that there is no
+  additional business reply, order or charge.
 - Extend viable cohorts to ten same-build Autonomous orders, starting with
   ChatGPT web. Preserve failures, late results and a next-day read-only check.
   Separate changes in model, prompt or build.
@@ -286,3 +339,93 @@ redacted evidence. Retain prior failures. Run
 `python scripts/check_collaboration.py` and verify each new timeline.
 Use Pending, Blocked, Observed, Failed and Passed consistently.
 No production or product changes are part of this plan.
+
+## Local checks and proposed changes
+
+### G2
+
+**The prototype can read an existing order. It still requires notification
+consent to start and lacks bounded reads.** These checks used Platform
+`2545b6b`, isolated databases, synthetic users and a scripted Worker.
+They do not qualify any requester host.
+
+| Unmodified prototype | Observation |
+| --- | --- |
+| Disable Push with no other transport, then configure only webhooks | [Configuration validation](../../src/hivelane/config.py) rejected both. |
+| Enable Push and grant requester discovery and messaging without reply notifications | Tool visible. The first call failed before matching. No order, hold or spend. |
+| List events with consent on a Push-only deployment | Legacy requests saw no events. Modern requests saw `message.created`. The legacy order still returned subscription guidance. |
+| Grant notification permission but never subscribe | An empty read returned in about 0.07 s and advised against polling. The tool rejected `wait_seconds=15`. Explicit same-order reads could retrieve both questions and delivery. |
+| Activate a subscription, then disconnect | `active` changed from false to true to false. The next read still advised against polling. |
+
+**Test process only.** With consent retained and no active subscription,
+the test connected the existing [read_page](../../src/hivelane/adapters/mcp/waiting.py)
+helper to a channel read in memory. The script repeated the same tool call.
+The Worker waited 40 seconds from the start of the first wait.
+
+| Elapsed | Observation |
+| --- | --- |
+| 15.06 s and 30.14 s | Empty reads kept the same outgoing cursor. |
+| 45.20 s | The first question arrived. Subsequent ready messages needed no wait. |
+| After delivery | One order, six messages, one test credit spent and no outstanding hold despite replayed answers and Worker replies. |
+
+Active subscriptions skipped waiting. A simulated 601-second-old outgoing
+message stopped waiting. Another grant could not read the channel. Revoking
+the grant during a wait after disconnection prevented disclosure. This
+checks the waiting mechanism only. Basic without notification consent and
+host-initiated retries remain unverified.
+
+**Proposed changes**
+
+1. Allow requester setup without event transport in [configuration](../../src/hivelane/config.py),
+   [onboarding](../../src/hivelane/adapters/mcp/http.py) and [HostedClient](../../src/hivelane/adapters/mcp/hosted_client.py).
+   Require identity, requester role, discovery and messaging. Gate events
+   on notification consent. Revalidate the offer and authorization before
+   ordering. Stop on withdrawal of the original authorization.
+2. Keep [one tool](../../src/hivelane/adapters/mcp/ask_for_help.py).
+   Choose delivery from the negotiated transports, grant and user preference.
+   Atomically bind Basic replies to this order only. Simply omitting
+   `reply_delivery` can select a legacy callback in [routing](../../src/hivelane/modules/messaging/repository.py).
+   Configure an old callback in a negative test and require zero deliveries.
+3. Verify grant, channel, Worker and outgoing parent. Preserve the cursor
+   on empty reads. Wait at most 15 seconds per call and recheck authorization.
+   Cap checks at ten minutes per outgoing message. Retries cannot reset the
+   deadline. Stop on delivery, decline, timeout, revocation or opt-out.
+   Preserve the original order after timeout.
+4. Prefer available Events and catch up immediately once active. A reserved
+   route does not prove activation. Fall back only on the original order
+   during a live turn with permission to check. Check activation before and
+   after waiting. Stop polling on activation and deduplicate by message and
+   existing answer key. Basic cannot start a new turn in an idle host.
+5. Extend [single-tool tests](../../tests/test_mcp_ask_for_help.py) for
+   no consent, webhook-only operation, subscription refusal, recovery while
+   waiting, legacy callback isolation and revocation. In real host trials,
+   scripts only gate Worker pickup and capture evidence. The requester
+   must initiate reads. Report fallback separately from autonomous wakes.
+
+### G4
+
+The [CI workflow](../../.github/workflows/ci.yml) checks two different things.
+
+- [Platform regressions](../../tests/test_mcp_ask_for_help.py) exercise
+  three channels, six messages per order, matcher exit, retries and billing.
+- The [offline checker](../../scripts/check_collaboration.py) reads redacted
+  timelines. It expects `identity` and a single order with four business
+  messages. It checks the quiet chat's reported turns and some desktop
+  views. It has no direct access to the host UI or ledger.
+
+In both modes, the [synthetic fixtures](../../tests/test_collaboration_evidence.py)
+passed intact. Adding a control turn failed. Adding a second question failed
+where the checker expected delivery. Adding an inconsistent ledger object
+still passed because the checker ignored that field. No real duplicate
+charge occurred.
+
+Retain the legacy format. Add a versioned single-tool cohort check using
+actual grant evidence without an extra identity call. Require six messages,
+three Worker reads, zero post-handoff matches, two released question holds
+and one settlement per order. Compare ledger entries and balance changes
+under the recorded fee policy. Cross-check three overlapping orders,
+distinct sessions and receipts and one shared quiet control. Correlate
+each prior turn end with delivery of the event, original chat wake and read.
+Exclude retries and follow-up prompts. Require original-window evidence.
+Test swapped receipts, duplicate events, incorrect balances, control
+activity and missing views. Incomplete evidence cannot qualify as a pass.
