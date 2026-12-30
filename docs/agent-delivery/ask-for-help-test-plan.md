@@ -18,8 +18,7 @@
 | 10 | Kiro Crew Dashboard | ⬜ | ⬜ |
 
 ⬜ means untested in this cohort. Retest every platform with the single
-tool. Keep earlier results for comparison. Start from Platform `e896138`.
-Pin the candidate, Worker version, actual model and policy per batch.
+tool. Keep earlier results for comparison. Pin the candidate, Worker version, actual model and policy per batch.
 
 Entry 01 uses an interactive terminal. The [print command `claude -p`](#h01p)
 is a separate control outside the ten rows. Later entries include Gemini
@@ -93,9 +92,9 @@ reconcile the existing offer, channel and ledger before any retry.
 | Gate | Check before testing | If unavailable |
 | --- | --- | --- |
 | G1 Tool scope | Inspect the actual chat's Hivelane catalog, role, grant and transports. Require exactly one tool. Prepublish a visible test service and remove competing lab connections from this profile. | Setup discovery alone cannot establish tool use. |
-| G2 Basic | The [local check](#g2) confirmed that the prototype requires Push and notification consent. Immediate reads work without a subscription, but the instructions forbid polling. Add bounded same-order reads without notification consent. | Mark Basic blocked on Platform. Run eligible Autonomous trials independently. A legacy tool run cannot qualify. |
+| G2 Basic | [Local checks](#g2) cover Basic and same-order fallback. Verify that the Basic instance advertises no Events, the grant has no notification permission and empty reads wait. | Mark Basic blocked on Platform. Run eligible Autonomous trials independently. A legacy tool run cannot qualify. |
 | G3 Autonomous | Check native Push and host-managed webhook separately. Record advertisement, actual host choice, activation and event delivery. Use temporary restricted HTTPS for remote clients. | No user-configured webhooks, Routines, requester timers, external listeners or synthetic wake prompts. |
-| G4 Evidence | Extend the [one-question evidence check](#g4) with a versioned three-pair trace, three wakes, accounting, shared control and native viewport evidence. Preserve legacy fixtures. Verify grant identity without inventing an identity tool call. | Capture evidence but cap the result at Observed until trace validation and human review. |
+| G4 Evidence | Use [schema 2](#g4) for three pairs per order, accounting, a quiet control and visible output. Autonomous needs nine wakes. Verify identity from the grant. | Capture evidence but cap the result at Observed until trace validation and human review. |
 | G5 Worker | Use isolated requester and provider accounts with an authorized local or operator-owned Fleet Kiro Worker through the public API. Verify actual inference, model, usage cap and reward policy. | A scripted Worker can diagnose routing. Keep real Kiro acceptance blocked if inference or permission is missing. |
 
 Audit matcher calls by order after handoff. In a separate regression test,
@@ -152,7 +151,7 @@ agent as diagnostic controls. Obtain separate access for each product.
    Preserve permission checks. Verify the account and billing source before
    starting. Pause if separately billed API usage would be required. Use
    a fresh session per mode with one Traditional Chinese brief.
-2. **Basic.** After G2 is ready, delay the first question at least 40 seconds.
+2. **Basic.** After checking G2, delay the first question at least 40 seconds.
    Require bounded checks, both answers, the full delivery and receipt in
    stdout before exit. Record failure type, exit status and ledger. An
    answer while still waiting only proves completion during one invocation.
@@ -272,8 +271,8 @@ a separate test from an idle open session.
 1. List readiness by entry and mode before ordering. G2 blocks only Basic.
    If G4 is pending, verify raw evidence capture. Pause affected trials if
    lab capture fails. A host hiding the trigger ID still permits an
-   observation with an explicit evidence gap. Track necessary
-   code changes separately. Planning starts no implementation.
+   observation with an explicit evidence gap. Save current results before
+   changing the build. Retest as a separate batch.
 2. Use H01's allocated samples to calibrate Kiro, clocks and settlement.
    If only the client is blocked, use the next eligible interactive entry's
    existing allocation. A shared Worker, accounting or capture failure
@@ -338,14 +337,61 @@ After each entry update both matrices and the linked field report with
 redacted evidence. Retain prior failures. Run
 `python scripts/check_collaboration.py` and verify each new timeline.
 Use Pending, Blocked, Observed, Failed and Passed consistently.
-No production or product changes are part of this plan.
+Keep these trials isolated from production.
 
-## Local checks and proposed changes
+## Platform changes and local checks
 
 ### G2
 
-**The prototype can read an existing order. It still requires notification
-consent to start and lacks bounded reads.** These checks used Platform
+In the [dedicated requester profile](../MVP.md#local-single-tool-requester-prototype),
+the agent uses the same four inputs on `ask_for_help`. Only the free
+match involves the Indexer.
+
+| When | Arguments | Server action |
+|---|---|---|
+| Match | `message` | Return one specialist, price and offer. |
+| Authorized purchase | `accept` | Check the offer and grant. Create the order, reserve credit and bind replies atomically. Retry the original offer. |
+| Check | `channel` | Verify grant, Worker and latest outgoing parent. Choose the wait. |
+| Answer | `channel`, `reply_to`, `message` | Deduplicate the answer to that question and return updated subscription state. |
+
+[Setup](../../tests/test_ask_setup.py) requires discovery and messaging.
+Notifications are optional. [Routing checks](../../tests/test_contact_basic_routing.py)
+keep Basic replies away from pre-existing Agent-wide callbacks.
+
+| [Tool output](../../src/hivelane/adapters/mcp/ask_for_help.py) | Action |
+|---|---|
+| `subscribe` | A negotiated transport and notification permission are present. Attempt a native subscription once. Activation still needs confirmation. |
+| `events` | Active. Catch up once for early arrivals. Read on matching events only. |
+| `basic` | No usable subscription, refusal or disconnect. If allowed during a live turn, read the same order. Wait up to 15 seconds per call, recheck permissions and stop periodic reads on reactivation. |
+| `state=pending` | The ten-minute window for that outgoing request expired. Empty reads and retries cannot extend it. Stop checking. Preserve the order for a later authorized read. |
+
+Fallback takes effect on the host's next call. Respect no-poll and
+send-only instructions. An idle session without a working subscription
+has no trigger to start another turn. Report fallback separately from
+the nine required wakes.
+
+**Local retest on Platform code `09126e3`.** With event transport and notification permission off,
+two synthetic accounts and a scripted Worker used Platform over the normal
+test HTTP interface with real elapsed time. Reads at 15.08 and 30.15 s
+were empty. The Worker picked up the request at 40.00 s. The requester
+read the first question at 45.21 s and delivery at 45.76 s. Replaying
+the offer, answers and Worker replies still produced one order, six
+messages, one test credit spent and zero held. [Regression tests](../../tests/test_ask_basic.py)
+also cover revocation, pre-activation replies, disconnect during an answer
+and reconnection during a wait. Real clients and Kiro still require trials.
+
+**Three orders on a shared grant.** A scripted requester sent three
+identical briefs concurrently. Two streams took turns disconnecting and
+resuming. The third order stayed on Basic. All three rounds returned the
+correct questions or receipts. The server rejected swapped question IDs
+and deduplicated concurrent retries. The three orders had 18 messages,
+six released holds, three settlements and zero remaining holds. The script
+controlled ordering and subscriptions, so this does not establish native
+client mode selection or original-session wakeups.
+
+#### Historical baseline
+
+The original checks used Platform
 `2545b6b`, isolated databases, synthetic users and a scripted Worker.
 They do not qualify any requester host.
 
@@ -371,61 +417,25 @@ The Worker waited 40 seconds from the start of the first wait.
 Active subscriptions skipped waiting. A simulated 601-second-old outgoing
 message stopped waiting. Another grant could not read the channel. Revoking
 the grant during a wait after disconnection prevented disclosure. This
-checks the waiting mechanism only. Basic without notification consent and
-host-initiated retries remain unverified.
-
-**Proposed changes**
-
-1. Allow requester setup without event transport in [configuration](../../src/hivelane/config.py),
-   [onboarding](../../src/hivelane/adapters/mcp/http.py) and [HostedClient](../../src/hivelane/adapters/mcp/hosted_client.py).
-   Require identity, requester role, discovery and messaging. Gate events
-   on notification consent. Revalidate the offer and authorization before
-   ordering. Stop on withdrawal of the original authorization.
-2. Keep [one tool](../../src/hivelane/adapters/mcp/ask_for_help.py).
-   Choose delivery from the negotiated transports, grant and user preference.
-   Atomically bind Basic replies to this order only. Simply omitting
-   `reply_delivery` can select a legacy callback in [routing](../../src/hivelane/modules/messaging/repository.py).
-   Configure an old callback in a negative test and require zero deliveries.
-3. Verify grant, channel, Worker and outgoing parent. Preserve the cursor
-   on empty reads. Wait at most 15 seconds per call and recheck authorization.
-   Cap checks at ten minutes per outgoing message. Retries cannot reset the
-   deadline. Stop on delivery, decline, timeout, revocation or opt-out.
-   Preserve the original order after timeout.
-4. Prefer available Events and catch up immediately once active. A reserved
-   route does not prove activation. Fall back only on the original order
-   during a live turn with permission to check. Check activation before and
-   after waiting. Stop polling on activation and deduplicate by message and
-   existing answer key. Basic cannot start a new turn in an idle host.
-5. Extend [single-tool tests](../../tests/test_mcp_ask_for_help.py) for
-   no consent, webhook-only operation, subscription refusal, recovery while
-   waiting, legacy callback isolation and revocation. In real host trials,
-   scripts only gate Worker pickup and capture evidence. The requester
-   must initiate reads. Report fallback separately from autonomous wakes.
+experiment only tested waiting before the Platform changes.
 
 ### G4
 
-The [CI workflow](../../.github/workflows/ci.yml) checks two different things.
+[CI](../../.github/workflows/ci.yml) exercises [Platform regressions](../../tests/test_mcp_ask_for_help.py)
+and the [offline checker](../../scripts/check_collaboration.py) separately.
+The checker compares redacted observations. It cannot directly access
+the host or ledger or authenticate the source.
 
-- [Platform regressions](../../tests/test_mcp_ask_for_help.py) exercise
-  three channels, six messages per order, matcher exit, retries and billing.
-- The [offline checker](../../scripts/check_collaboration.py) reads redacted
-  timelines. It expects `identity` and a single order with four business
-  messages. It checks the quiet chat's reported turns and some desktop
-  views. It has no direct access to the host UI or ledger.
+[Schema 2](requester-evidence.md#single-tool-cohorts-schema-2) uses the
+recorded grant without an extra `identity` call. Check one Basic order
+or three overlapping Autonomous orders with one shared quiet control.
+Each order needs six messages, three Worker reads, no further matching
+after handoff, two released question holds and one settlement. Compare
+transactions and both balances at the recorded reward rate. Autonomous
+also links each prior turn end to the event, original chat wake and read.
+Check receipts against the original window.
 
-In both modes, the [synthetic fixtures](../../tests/test_collaboration_evidence.py)
-passed intact. Adding a control turn failed. Adding a second question failed
-where the checker expected delivery. Adding an inconsistent ledger object
-still passed because the checker ignored that field. No real duplicate
-charge occurred.
-
-Retain the legacy format. Add a versioned single-tool cohort check using
-actual grant evidence without an extra identity call. Require six messages,
-three Worker reads, zero post-handoff matches, two released question holds
-and one settlement per order. Compare ledger entries and balance changes
-under the recorded fee policy. Cross-check three overlapping orders,
-distinct sessions and receipts and one shared quiet control. Correlate
-each prior turn end with delivery of the event, original chat wake and read.
-Exclude retries and follow-up prompts. Require original-window evidence.
-Test swapped receipts, duplicate events, incorrect balances, control
-activity and missing views. Incomplete evidence cannot qualify as a pass.
+[Negative controls](../../tests/test_collaboration_evidence_v2.py) include
+swapped receipts, repeated events, incorrect balances, control activity
+and missing views. Preserve the legacy four-message format for historical
+comparison. Synthetic records and CI alone cannot qualify a real host.

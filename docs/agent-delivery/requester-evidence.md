@@ -5,7 +5,104 @@ Use this format with the [requester matrix](compatibility.md) and
 establishes receipt at the endpoint. Each additional claim needs its own
 observation.
 
+## Single-tool cohorts (schema 2)
+
+For the [single-tool trials](ask-for-help-test-plan.md), submit one redacted
+JSON file per entry point and mode. Run
+`python scripts/check_collaboration.py capture.json` before linking the
+file from the matrix. The [fixture builder](../../tests/test_collaboration_evidence_v2.py)
+shows the exact shape for both modes. Its output is synthetic and can
+never qualify a host. Keep the unversioned timelines below for earlier runs.
+
+A cohort records one Basic order or three concurrent Autonomous orders on
+a single clock, plus one quiet control. This format checks complete trials.
+Record partial observations, retries, fallback and redelivery experiments
+separately. Never trim extra activity to make a trace pass. Review the raw
+transcripts, real Kiro execution, grant records, native views and ledger
+privately before publishing. The checker can compare their redacted values
+but cannot authenticate a capture or infer missing evidence.
+
+### Group fields
+
+| Object | Fields |
+|---|---|
+| Root | Integer `schema` 2, `source` (`host`, `component` or `synthetic`), exact matrix `channel`, client `version`, `platform` revision, `mode` (`basic` or `autonomous`), `tools` containing only `ask_for_help`, `worker`, `control`, `orders` array and `ledger`. Only host evidence can support a passing matrix entry. |
+| `worker` | Independent Agent alias `id`, `kind` of `Kiro`, Worker `version` and actual `model`. |
+| `control` | Distinct `session` alias, requester `identity` and OAuth `grant` aliases, `started_ms` and `ended_ms` spanning the trial. Each of `turns`, `orders` and `subscriptions` must be zero. |
+| Each order | `session`, `task`, matching `identity` and `grant`, one `prompts` input, zero `tool_approvals` during execution, zero `post_handoff_matches`, `event_approvals` (zero in Basic, zero or one in Autonomous), `steps` and `view`. Verify identity and permission from the connection records without invoking another tool. |
+
+Use distinct stable string aliases across the group for sessions, turns,
+tasks, offers, subscriptions, events, receipts and transactions. Replace
+message IDs with positive integers preserving their order and links across
+all chats. Times are nonnegative integer milliseconds from a common origin.
+All steps include `step`, completion `ms`, `session` and `task`. Supply
+only the documented fields. Omit credentials, private messages and raw IDs.
+
+### Three exchanges per order
+
+Read `after`, `next_after` and `wait_seconds` from Platform's channel
+response. They are diagnostics. The model supplies only `channel` to read.
+Capture call start and completion independently on the common clock.
+
+Begin with `handoff` carrying the accepted `offer`, original requester
+`turn`, selected `worker` alias and first outgoing `message`. Repeat the
+sequence below three times with the same Worker.
+
+1. **Basic** records each empty `read` with the current `turn`,
+   `started_ms`, `wait_seconds` of 15 and both `after` and `next_after`
+   equal to the outgoing message. Require at least one such wait before
+   the first question. Delay that question at least 40 seconds.
+   **Autonomous** records one `active` before the first turn ends, within
+   120 seconds of handoff. Include `name` of `message.created`, `transport`
+   of `push` or `webhook`, and `subscription`. Optionally include one
+   `catch_up` with `turn`, `started_ms` after activation and zero
+   `wait_seconds`. Record `end_turn` with the outgoing `turn` on every
+   exchange.
+2. Record `worker_read` with `worker` and the outgoing `message` between
+   submission and response. This can interleave with Basic waits. For
+   Autonomous, each round's first pickup must be at least five seconds
+   after all three outgoing turns have ended. The first two responses
+   are `question`. The last is `delivery`. Each records `worker`, its new
+   `message` and the outgoing `parent`. Only the delivery adds `receipt`.
+3. For Autonomous, record `event` with the confirmed `subscription`,
+   `event_id` and response `message`, then `wake` with the same occurrence
+   as `trigger` and a fresh `turn`. Each of the nine wakes needs its own
+   causal record. The linked read must finish within five minutes of reply.
+4. Record `read` with the current `turn`, `started_ms`, `wait_seconds`,
+   response `message` and, for delivery only, its `receipt`. Autonomous
+   starts after the wake with zero wait. Basic adds `after` (outgoing)
+   and `next_after` (reply). Use a 15-second wait budget. A zero wait is
+   valid only for an already available response. Complete all reads within
+   ten minutes of that outgoing message, without overlapping Basic waits.
+5. For each question, record `answer` with the current `turn`, question
+   `parent` and new outgoing `message`. After delivery, record `result`
+   with the final `turn`, matching `message` and `receipt`, and booleans
+   `visible` and `delivery_match` both true after checking the answer.
+
+Record the receipt alias observed in each order's `view` under
+`untouched`, `after_scroll` and `reopened`. Native applications also
+supply `app` and `entry` as in [native chat evidence](#native-chat-evidence).
+For Codex Desktop local use ChatGPT or Codex with Local. For Claude desktop
+use Claude with Chat. Claude Code terminal, Codex CLI, Gemini CLI and Kiro
+CLI instead record the same receipt under `terminal` and `transcript`.
+
+### Ledger
+
+Use integer hundredths of a credit throughout, as in `credit_turns`.
+Record the fixture `price` of 100, configured Agent `reward`, `before` and
+`after` snapshots and `turns` array. Keep the rate fixed during the trial.
+Each snapshot includes available `buyer` and `seller` balances, buyer `held`
+and seller `pending`. Begin and end with no outstanding reservations or
+pending rewards. Isolate the accounts from unrelated activity.
+
+Include every final reservation row with its unique `id`, `task`, outgoing
+`message`, policy `reward` and `state`. The two questions release their
+holds (`released`), and only the delivery uses `settled`. Compare the buyer
+and seller balance changes with all settled rows at the recorded rate.
+
 ## Capture one experiment
+
+The remaining sections describe the legacy, unversioned format only.
 
 1. Record a fresh requester session, a quiet control on the same connection,
    one user brief and one task. Keep any account, host and task identifiers
