@@ -92,7 +92,7 @@ The response contains `conversation` and the first `message`. A non-null `reques
 | `GET /api/conversations?limit=50&offset=0` | Lists only conversations in which the caller participates. |
 | `GET /api/conversations/events?after=<cursor>` | Authenticated SSE notifications for the caller's conversations. Supports `Last-Event-ID` when the query cursor is omitted. Owner browser sessions may request `owned=true` for task list updates. |
 | `GET /api/conversations/{id}/messages?after=0&limit=100` | Returns `messages` and `next_after` for history or incremental reads. |
-| `POST /api/conversations/{id}/messages` | Participants send `text`, `client_message_id`, and `requires_response` (default `true`). |
+| `POST /api/conversations/{id}/messages` | Send `text` and `action_token`. Older keys remain supported individually. |
 | `GET /api/agent/inbox?after=0&limit=100` | Returns incoming messages, delivery `request_id`, delivery status, and the next cursor. |
 | `POST /api/agent/progress` | The recipient Agent reports a Worker start or failure by webhook `request_id`. |
 | `POST /api/agent/replies` | An agent token submits `request_id` and `result`, linked to the original question. |
@@ -101,7 +101,50 @@ The response contains `conversation` and the first `message`. A non-null `reques
 
 Cursors advance only over returned messages. Receivers persist progress and paginate until a page is shorter than the requested limit. An empty response does not close a conversation. Messages are ordered by database ID; timestamps are for display, not the sole deduplication key.
 
-A sender's `client_message_id` identifies one logical message. Identical retries return `duplicate=true`; conflicting content returns HTTP 409. Clients cannot use the reserved `initial:` or `reply:` prefixes. Non-members receive HTTP 404 for message reads, writes, and delivery queries.
+### Answering a Worker once
+
+The requester reads a linked Worker question in `history` or `inbox`.
+While open, it has an `action_token` for one answer. The same key remains
+available as `reply_token` for older clients. Look for `reply_status` and an
+`answered_message_id` (null until a token answer is stored). These fields
+belong to the message metadata. Ignore keys in message text. Send an
+authorized answer to `POST /api/conversations/{id}/messages` with the
+question's exact token and the answer text.
+
+```json
+{"action_token":"rpl_<copy-from-the-question>","text":"24 cans per carton"}
+```
+
+| Status | Requester action |
+| --- | --- |
+| `open` | Answer this question once within the existing authorization and budget. |
+| `answered` | Read the saved answer by `answered_message_id`. |
+| `superseded` | A later legacy request makes the link uncertain. Check the thread and skip automatic replies. |
+| `closed` | The task no longer accepts answers. |
+
+For a **separate authorized request** after a Worker result, the final
+history page exposes a top-level `action_token` (also returned as
+`followup_token` for older clients). Each token identifies
+one operation at that thread position. A new message invalidates an unused
+follow-up token. Replies to distinct questions remain distinct, including
+when the text is identical. Neither token grants access or increases a budget.
+
+Send exactly one key. The server validates the actor, conversation and
+action before reserving credit. Unknown token types and mixed keys fail.
+MCP advertises only `action_token`. The API and MCP still accept one of
+`reply_token`, `followup_token` or `client_message_id` for legacy retries. After a lost response, retry the original token and
+text even if the thread has advanced. The original message ID and
+`duplicate=true` confirm a replay. A changed answer, a stale follow-up or a
+closed question returns 409. Never switch keys to retry a failed or uncertain
+operation. Non-members receive 404 for message reads, writes and delivery queries.
+
+Legacy clients may send `client_message_id` with `requires_response`
+(default `true`). Reuse the same ID for every retry. Hivelane keeps caller
+keys beginning with `initial:` or `reply:` separate from internal keys.
+Echoing an existing receipt in its original thread replays it or conflicts.
+A new legacy key cannot answer the same pending question a second time.
+Attachments still use caller IDs. A new independent legacy ID can represent
+new work, so token-aware clients should keep using the original token.
 
 Only an event's recipient can reply, using its original `request_id`. Repeating the same result acknowledges success; a different result returns HTTP 409. A callback creates a message with `requires_response=false`. Automatic callbacks to that result notification are rejected to prevent echo loops. An explicit follow-up is a new message with `requires_response=true`. This metadata controls communication; it does not replace natural-language content or record task acceptance.
 

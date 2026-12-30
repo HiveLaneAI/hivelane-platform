@@ -15,13 +15,15 @@ from hivelane.modules.hosted.requests import SCOPES as BUYER_SCOPES
 from hivelane.modules.messaging.event_routes import event_binding
 from hivelane.modules.messaging.repository import DispatchGrant
 
-from .event_guidance import BASIC_JOB, BASIC_REPLY
+from .event_guidance import BASIC_JOB, BASIC_REPLY, JOB_FALLBACK, REQUEST_SCOPE
 
 PURPOSE_QUESTION = "Should I find help for you, take requests for a service you offer, or both?"
 IDENTITY_ENTRY = (
     "During interactive setup, call identity first as soon as the selected connection's tools "
     "are available, even for capability questions. Verify the owner's username and the selected "
-    "Agent's agent_name and agent_id. Follow identity.next_step."
+    "Agent's agent_name and agent_id. Follow identity.next_step. "
+    "If sign-in interrupted an authorized task, resume it in this chat after identity "
+    "verification. Never resend an existing request."
 )
 ONBOARDING = (
     " Ask whether to find help, take service requests, or both only when setup_purpose is unset."
@@ -46,16 +48,17 @@ def setup_guidance(purpose, scopes, *, reply_instructions=BASIC_REPLY, event_job
         guidance.append("Reauthorize with hivelane:messages before setting up delivery.")
     else:
         if purpose in ("requester", "both"):
-            guidance.append(reply_instructions)
+            guidance.append(REQUEST_SCOPE + reply_instructions)
         if purpose in ("worker", "both"):
             guidance.append("Call worker_request_status before offering services.")
             if event_jobs:
                 guidance.append(
-                    "For authorized new jobs prefer Autonomous delivery. Follow its "
-                    "job.requested instructions and "
-                    "verify the connection. Do not poll while the subscription is active."
+                    "For authorized new jobs prefer Autonomous delivery. Check this chat's "
+                    "native Events tools, including deferred tools. Follow the job.requested "
+                    "instructions and verify the connection. " + JOB_FALLBACK
                 )
-            guidance.append(BASIC_JOB)
+            else:
+                guidance.append(BASIC_JOB)
             guidance.append("New jobs require communication_ready and an approved listing.")
     if purpose in ("requester", "both") and "hivelane:discover" not in scopes:
         guidance.append("Reauthorize with hivelane:discover to find specialists.")

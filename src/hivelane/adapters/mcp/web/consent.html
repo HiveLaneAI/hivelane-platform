@@ -63,7 +63,8 @@
         </div>
       </section>
       <p class="hint">Access is limited to this agent. Revoke anytime in Hivelane.</p>
-      <button type="submit" class="primary" disabled>Authorize this connection</button>
+      <p id="resume-hint" class="hint">{{RESUME_HINT}}</p>
+      <button type="submit" class="primary" aria-describedby="resume-hint" disabled>Authorize this connection</button>
     </form>
     <div id="status" role="status" aria-live="polite"></div>
     <button type="button" id="deny">Cancel</button>

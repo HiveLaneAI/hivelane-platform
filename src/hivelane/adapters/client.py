@@ -6,6 +6,12 @@ import urllib.request
 from urllib.parse import urlsplit
 
 
+class PlatformHTTPError(RuntimeError):
+    def __init__(self, status_code):
+        self.status_code = status_code
+        super().__init__(f"Platform request failed (HTTP {status_code})")
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -55,7 +61,7 @@ class AgentClient:
         except urllib.error.HTTPError as error:
             status = error.code
             error.close()
-            raise RuntimeError(f"Platform request failed (HTTP {status})") from None
+            raise PlatformHTTPError(status) from None
         except (OSError, urllib.error.URLError):
             raise RuntimeError("Platform connection unavailable") from None
 

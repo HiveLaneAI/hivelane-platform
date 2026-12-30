@@ -164,7 +164,7 @@ def install(application, database, configuration):
     router = APIRouter()
 
     guide = resource + "/setup"
-    steps = setup_steps(resource, invite_origin=invite_origin)
+    steps = setup_steps(resource, invite_origin=invite_origin, events=bool(extensions))
 
     @router.get("/mcp/setup", response_class=PlainTextResponse)
     async def setup_page():
@@ -177,12 +177,22 @@ def install(application, database, configuration):
         if not 20 <= len(ticket) <= 100:
             raise DomainError(400, "Invalid authorization request")
         data = store.consent(ticket, request.cookies.get(cookie_name(ticket)))
+        client_name = data["client"].get("client_name") or "MCP client"
+        # The client supplies this label. Use it for display hints only.
+        resume_hint = ""
+        if client_name == "Claude Code (plugin:hivelane:hivelane)":
+            resume_hint = (
+                "After approval, return to the original Claude Code chat. "
+                "If it shows connected and your task is still waiting, send 繼續 (Continue) once. "
+                "No need to repeat your request. If work has resumed, skip this step."
+            )
         replacements = {
             "{{REQUEST_ID}}": ticket,
             "{{CSRF}}": data["browser_token"],
             "{{SIGN_IN_URL}}": "/sign-in?"
             + urlencode({"return_to": f"/oauth/consent?request={ticket}"}),
-            "{{CLIENT_NAME}}": data["client"].get("client_name") or "MCP client",
+            "{{CLIENT_NAME}}": client_name,
+            "{{RESUME_HINT}}": resume_hint,
             "{{GRANTS}}": json.dumps(purpose_options(data["params"]["scopes"])),
             "{{REDIRECT_HOST}}": urlsplit(data["params"]["redirect_uri"]).netloc,
             "{{SCOPES}}": "".join(

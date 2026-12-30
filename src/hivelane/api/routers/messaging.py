@@ -12,9 +12,12 @@ from hivelane.api.event_stream import inbox_events
 from hivelane.auth import Principal
 from hivelane.models import (
     BotReply,
+    IndependentFollowup,
     Input,
+    MessageAction,
     NewConversation,
     NewMessage,
+    QuestionAnswer,
     WebhookConfig,
     WorkerProgress,
 )
@@ -165,7 +168,12 @@ def messages(
 
 
 @agent_router.post("/conversations/{conversation_id}/messages")
-def send_message(conversation_id: str, data: NewMessage, request: Request, value: Actor):
+def send_message(
+    conversation_id: str,
+    data: NewMessage | MessageAction | QuestionAnswer | IndependentFollowup,
+    request: Request,
+    value: Actor,
+):
     return request.app.state.messaging.send_message(
         value.agent_id,
         conversation_id,

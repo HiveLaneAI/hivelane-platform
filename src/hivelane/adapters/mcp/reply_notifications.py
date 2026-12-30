@@ -225,7 +225,7 @@ def add_notification_tools(server, client):
             and row["identity_verified_at"] is not None
         )
         if offer_events:
-            step = JOB_SETUP + " Without an active subscription, " + step
+            step = JOB_SETUP + " " + step
         if not events and not verified and "My tasks" not in step:
             step += " Review existing jobs in My tasks."
         if availability["blocked"] and verified:

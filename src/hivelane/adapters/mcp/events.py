@@ -100,10 +100,7 @@ class Subscribe(Stop):
 
 DESCRIPTOR = {
     "name": NAME,
-    "description": "A specialist's reply on one task. "
-    + REPLY_SETUP
-    + " Read history on each event. "
-    + EVENT_RESULT,
+    "description": f"A specialist's reply on one task. {REPLY_SETUP} {EVENT_RESULT}",
     "delivery": ["webhook"],
     "inputSchema": Filter.model_json_schema(),
     "payloadSchema": {

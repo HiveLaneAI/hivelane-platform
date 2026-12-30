@@ -63,7 +63,8 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
     ).fetchone()
     if active and active[0].startswith("push_"):
         setup = (
-            "Keep this session open for updates. After reconnecting read the current task once. "
+            "Keep this session open for updates. After reconnecting read the current task "
+            "once with wait_seconds=0. "
         )
     elif active:
         setup = (
@@ -97,13 +98,13 @@ def guidance(hosted, c, buyer, *, request_id=None, task_id=None):
             "instructions": (
                 "Only with owner approval and native MCP Events in this chat: "
                 + setup
-                + "On each update, read hosted_task with the event task_id. Process each "
-                "version once. When work is ready or the owner must decide, notify the owner "
-                "in the originating chat with one visible final answer containing the results, "
-                "cost, task_url and any pending confirmation_url. If the host cannot display "
-                "updates, use My tasks. Do not poll while subscribed. Without a subscription, "
-                "use Basic on the same order if allowed. After approval, use hosted_task "
-                "with its wait limits. Never resubmit to switch modes."
+                + "Per update, read hosted_task once with the event task_id and wait_seconds=0. "
+                "Process each version once. When work is ready or the owner must decide, "
+                "notify the owner in the originating chat with one visible final answer containing "
+                "the results, cost, task_url and any pending confirmation_url. If the host cannot "
+                "display updates, use My tasks. Do not poll while subscribed. Without a "
+                "subscription, use Basic on the same order if allowed. After approval, use "
+                "hosted_task with its wait limits. Never resubmit to switch modes."
             ),
         }
     }

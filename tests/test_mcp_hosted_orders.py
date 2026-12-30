@@ -89,6 +89,7 @@ def test_hosted_order_through_review(buyers, monkeypatch):
     assert "wait_seconds" not in status.input_schema["properties"]
     assert "wait_seconds" in task.input_schema["properties"]
     assert "wait_seconds=15" in task.description and "10 minutes" in task.description
+    assert task.description.index("wait_seconds=0") < task.description.index("wait_seconds=15")
     draft = call(agent, "prepare_hosted_request", **brief)
     rid = draft["request_id"]
     assert draft["status"] == "pending" and draft["task_id"] is None

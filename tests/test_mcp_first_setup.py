@@ -7,7 +7,7 @@ from test_mcp_http import hosted as hosted
 from test_mcp_job_roundtrip import JOB, job_subscription, tool, worker_auth
 
 
-def test_first_task_reserves_before_subscription(enabled):
+def test_first_task_reserves_before_subscription(enabled, monkeypatch):
     client, people, db, _ = enabled
     publish_job(client, people["bob"])
     sink = Sink()
@@ -30,6 +30,9 @@ def test_first_task_reserves_before_subscription(enabled):
     ):
         assert text.index("contact") < text.index(EVENT)
         assert "reply_delivery" in text and "conversation.id" in text
+        assert "Only after activation, read history once with wait_seconds=0" in text
+        assert "After a gap, catch up once with wait_seconds=0" in text
+        assert "wait_seconds=15" not in text
     assert "native Events tool" in contact["description"]
     assert "no prior" in contact["description"].lower()
     assert "omit reply_delivery" in contact["description"]
@@ -64,7 +67,9 @@ def test_first_task_reserves_before_subscription(enabled):
     assert "If denied, do not retry" in pending
     assert "Never resend" in pending
     assert "Do not promise" in pending
-    assert "wait_seconds" not in sent["task_guidance"]
+    assert "Only after activation, read history once with wait_seconds=0" in pending
+    assert "On each new event, read history once with wait_seconds=0" in pending
+    assert "wait_seconds=15" not in pending
     waiting = tool(enabled, token, "history", conversation_id=thread)
     assert not waiting["event_subscription_active"]
     guidance = waiting["task_guidance"]
@@ -92,15 +97,25 @@ def test_first_task_reserves_before_subscription(enabled):
     assert recovered["duplicate"] and recovered["conversation"]["id"] == thread
     assert recovered["event_subscription_active"] is True
     assert recovered["event_subscription"] == expected
-    assert "wait_seconds" not in recovered["task_guidance"]
     assert len(sink.challenges) == 1
-    fresh = tool(enabled, token, "history", conversation_id=thread)
-    assert (
-        fresh["event_subscription_active"] is True and "wait_seconds" not in fresh["task_guidance"]
+
+    # Nothing has arrived yet. The catch-up must not block on an empty page.
+    async def unexpected_wait(seconds):
+        raise AssertionError(f"Unexpected wait of {seconds} seconds during event catch-up")
+
+    monkeypatch.setattr("hivelane.adapters.mcp.waiting.sleep", unexpected_wait)
+    fresh = tool(
+        enabled, token, "history", conversation_id=thread, after=sent["next_after"], wait_seconds=0
     )
+    assert fresh["event_subscription_active"] is True and fresh["messages"] == []
     for subscribed in (retried, recovered, fresh):
         assert "native Events tool" not in subscribed["task_guidance"]
         assert "Never poll while subscribed" in subscribed["task_guidance"]
+        assert (
+            "On each new event, read history once with wait_seconds=0"
+            in subscribed["task_guidance"]
+        )
+        assert "wait_seconds=15" not in subscribed["task_guidance"]
     assert "visible final answer" in fresh["task_guidance"]
     assert "visible final answer" in event["description"]
     other = auth(enabled)

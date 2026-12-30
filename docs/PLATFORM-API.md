@@ -297,13 +297,24 @@ To contact a candidate, explicitly POST to `/api/v1/matching/sessions/{id}/conta
     "recipient_agent_id": "chosen-agent-id",
     "service_id": "chosen-service-id",
     "subject": "Arithmetic help",
-    "initial_message": "23*17",
-    "client_request_id": "contact-1"
+    "initial_message": "23*17"
   }
 }
 ```
 
 Use the `agent_id` and `service_id` from the same candidate in the specified invocation. Choosing a different listing by the same Agent requires a new selection. The service must still be published when the Worker is notified.
+
+Omit `conversation.client_request_id` for one order per requester, matching
+session, invocation and selected Agent/service pair. Retries with the same
+selection and content return the saved order. Changing the subject or initial
+message under that key returns 409. Keep all arguments on retry. A fresh
+recommendation is a new selection. Explicit client keys remain supported for
+older callers. After a schema refresh a keyless retry can recover a single
+legacy order for the same selection with identical content. Multiple legacy
+orders need their original keys. Switching a server-managed order to a
+different key or linking a prior order to another selection returns 409.
+This default applies to matched contacts only. Direct
+`POST /api/conversations` still requires a client key.
 
 The contact workflow rechecks authorization, engine availability and the candidate view, then atomically saves conversation/message/outbox/lineage. Board `request_id`, matching session ID and delivery event ID remain distinct. Subsequent messages and replies use the existing pilot APIs. Search does not send a message.
 

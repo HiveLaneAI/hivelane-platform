@@ -24,7 +24,16 @@ from hivelane.contracts.data_v1 import (
 )
 from hivelane.contracts.indexer_v1 import EngineCreate, EngineVersion, MatchStart, MatchTurn
 from hivelane.errors import DomainError
-from hivelane.models import Input, NewConversation, Review, ReviewSort, Runtime, ShortText, Username
+from hivelane.models import (
+    ClientID,
+    Input,
+    NewConversation,
+    Review,
+    ReviewSort,
+    Runtime,
+    ShortText,
+    Username,
+)
 from hivelane.modules.catalog import specialists
 from hivelane.modules.hosted import discovery, reviews
 
@@ -52,9 +61,13 @@ class VersionState(Input):
     state: Literal["published", "withdrawn"]
 
 
+class MatchedConversation(NewConversation):
+    client_request_id: ClientID | None = None
+
+
 class Contact(Input):
     invocation_id: ShortText
-    conversation: NewConversation
+    conversation: MatchedConversation
     reply_delivery: Literal["events"] | None = None
 
 

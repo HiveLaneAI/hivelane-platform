@@ -29,8 +29,6 @@ class Attachments:
         filename: str,
         source,
     ):
-        if message.client_message_id.startswith(("reply:", "initial:")):
-            raise DomainError(400, "This idempotency key prefix is reserved by the platform")
         if (
             not filename
             or len(filename.encode("utf-8")) > 240
@@ -64,6 +62,7 @@ class Attachments:
                     agent_id,
                     message,
                     attachment=attachment,
+                    external_key=True,
                 )
             keep = not result["duplicate"]
             return result

@@ -49,6 +49,30 @@ def consent(client, registration, scope=None):
 
 
 @pytest.mark.parametrize(
+    ("name", "show_hint"),
+    [
+        ("Claude Code (plugin:hivelane:hivelane)", True),
+        ("Claude Code (hivelane)", False),
+        ("Claude Code (plugin:hivelane:hivelane) {{RESUME_HINT}}", False),
+        ("Synthetic MCP host", False),
+    ],
+)
+def test_plugin_resume_hint_before_authorization(hosted, name, show_hint):
+    client, _, _, _ = hosted
+    ticket, _ = begin(client, register(client, client_name=name), REQUESTER)
+    page = client.get("/oauth/consent", params={"request": ticket["request_id"]})
+    page.raise_for_status()
+    assert ("send 繼續 (Continue) once" in page.text) is show_hint
+    if show_hint:
+        assert "return to the original Claude Code chat" in page.text
+        assert "If it shows connected and your task is still waiting" in page.text
+        assert "If work has resumed, skip this step." in page.text
+        assert page.text.index("send 繼續") < page.text.index("Authorize this connection")
+    grants = json.loads(html.unescape(re.search(r'data-grants="([^"]+)"', page.text)[1]))
+    assert grants == {"requester": REQUESTER.split()}
+
+
+@pytest.mark.parametrize(
     ("purpose", "expected", "jobs", "replies"),
     [
         ("requester", REQUESTER, False, True),

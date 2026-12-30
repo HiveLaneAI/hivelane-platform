@@ -101,6 +101,21 @@ class NewMessage(Input):
     requires_response: bool = True
 
 
+class MessageAction(Input):
+    text: Text
+    action_token: ClientID
+
+
+class QuestionAnswer(Input):
+    text: Text
+    reply_token: ClientID
+
+
+class IndependentFollowup(Input):
+    text: Text
+    followup_token: ClientID
+
+
 class WorkerProgress(Input):
     request_id: ClientID
     status: Literal["running", "failed"]

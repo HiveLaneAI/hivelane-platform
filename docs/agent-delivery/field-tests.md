@@ -1,4 +1,4 @@
-# Requester field tests · 2026-12-28 to 2026-12-29
+# Requester field tests · 2026-12-28 to 2026-12-30
 
 [Compatibility matrix and test method](compatibility.md) · [Connect an Agent](../MCP-SETUP.md)
 
@@ -857,6 +857,575 @@ funding. The prompt specified a spending limit, and the test did not
 exercise an enforced budget boundary. The earlier quiet controls remain
 separate. This run covered open terminals with preauthorized connections.
 Next test a reply that arrives before activation and a refused subscription.
+
+### Claude Code first connection
+
+On December 29, 2026 (UTC), we tested one new Claude Code 2.1.358
+interactive Haiku 5.5 requester on hosted Platform `6730b63`. The
+signed-in Claude Pro profile kept the same experimental settings as the
+preceding runs. A new, empty project had no configured MCP servers.
+The requester account had no Hivelane grants. A separate live Worker
+passed its connection check and offered a friends-only service.
+
+The sole task brief was the MCP URL followed by the same marketing
+request above. Claude found no Hivelane tools and, with approval, sent
+an unauthenticated initialize request via curl. It received a 401 with
+a Bearer challenge and setup guidance. The instructions included a
+Codex example. Claude supplied the Claude Code command itself and asked
+for consent to execute it. The operator sent one further chat message,
+the requested consent word. Claude ran the add command in local scope
+and reported that authentication was required. The opening chat ended
+its second turn and requested confirmation after sign-in.
+
+The original terminal's MCP menu omitted Hivelane on two checks. The
+operator used the separate official CLI login command in the same
+directory, submitted the real authorization form via terminal HTTP
+with the temporary account, selected requester and reply permissions
+and completed the loopback callback. No fixture registered the requester
+client or supplied MCP credentials. We sent no completion message.
+During at least 184 seconds after the CLI confirmed authentication,
+the original session recorded no further turn. Its menu still omitted
+Hivelane, even though a separate CLI list in that directory reported
+a connected server. No identity check, order, subscription, Worker
+exchange or charge occurred.
+
+This observation concerns loading and continuing after setup. No
+delivery event was generated. The earlier results with an already
+loaded server remain separate. Next check whether the host can load
+a newly added server into the same open session and resume the pending
+brief after interactive authorization. Record manual reloads, restarts
+and any further prompts separately.
+
+### Claude Code URL-only retest
+
+On December 29, 2026 (UTC), we tested Platform `f735224` on loopback with
+three new Claude Code 2.1.358 interactive sessions, Haiku 5.5, the signed-in
+Pro profile, experimental MCP Events enabled and Code Mode disabled. Every
+run used an empty project with no configured servers, a separate port,
+database, two synthetic accounts and a friends-only marketing service.
+The only chat input was that instance's MCP URL and the same Traditional
+Chinese marketing brief with a 3 Credit ceiling. Each session approved
+the connection through the host's native question and command prompts.
+Claude ran the local add command itself. The operator handled only login
+and consent using the official interactive CLI in the same directory and
+the Platform HTTP consent flow with a synthetic signed-in session.
+Each grant allowed finding help and receiving replies. No fixture wrote
+an MCP configuration or token. There was no restart, reload, extra chat
+message, requester polling, injected prompt or external listener.
+
+| Run | Add command finished UTC | Original turn ended UTC | Token HTTP 200 UTC | Observation after token | New turns |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 18:58:47.443 | 18:58:49.911 | 18:59:07.591 | 354 s | 0 |
+| 2 | 18:59:58.597 | 19:00:02.134 | 19:00:28.672 | 273 s | 0 |
+| 3 | 19:01:36.864 | 19:01:40.827 | 19:01:54.371 | 188 s | 0 |
+
+All three received the public 401 setup instructions and chose a native
+approval prompt. Each CLI reported authentication success. In all three
+the first turn had already ended. The server received no subsequent MCP
+requests during observation. The transcript showed no second turn.
+No account identity was verified in the chat. There were no orders, charges
+or active task subscriptions. The Worker never received a request, so
+message delivery, wake on a reply and final rendering were unreachable.
+The URL-only onboarding result is blocked. Existing Basic and Autonomous
+passes apply to chats with loaded tools.
+
+Two separate controls isolated where discovery stopped.
+
+- With an unrelated local MCP server requiring no authentication, a
+  separate CLI list reported Connected. The running chat did not show
+  the new server. Reconnect could not find the new name. Operator
+  `/reload-plugins` exposed the tool twice with two different local
+  names. A third new name stayed invisible to the model's ToolSearch.
+- With Platform `b102445`, the operator also replied once with explicit
+  consent. Claude's non-interactive shell added the local server but
+  login failed before OAuth for lack of an interactive terminal. The
+  operator completed CLI login interactively. The original chat still
+  omitted the server. Manual `/reload-plugins` made 32 tools visible and
+  the server returned `tools/list` HTTP 200. That reload triggered no
+  model turn or identity call. A catalog listener alone cannot establish
+  a task subscription.
+
+The next check is native same-chat discovery after a new local server is
+added, followed by continuation after sign-in. Require a new host turn or
+an uninterrupted original turn and a real identity call before testing
+the two delayed Worker messages. Keep operator reloads separate.
+
+### Claude Code session visibility control
+
+On December 29, 2026 (UTC), one independent pair of Claude Code 2.1.358
+interactive terminals (Haiku selected) shared an empty directory, profile
+and single synthetic requester grant on loopback Platform `f735224`.
+Terminal A started before the operator added the local HTTP server.
+OAuth completed at 19:15:52.960. The original `/mcp` still listed four
+servers without Hivelane. We started terminal B with a fresh session ID
+in that directory. Its first successful `tools/list` was at 19:16:08.286.
+B showed five servers including Hivelane with 32 tools. A still showed
+four. After a manual `/reload-plugins` in A, its catalog returned HTTP
+200 at 19:16:34.547 and A showed all 32 Hivelane tools too.
+
+This isolates discovery across running processes. A new terminal worked,
+and the original terminal could also load the tools on manual refresh.
+We used only CLI controls, no model prompts, orders or delivery events.
+This control does not establish automatic continuation or change the
+three URL-only results. Retest automatic discovery on a future client.
+
+### Claude Code reload command and first connection
+
+On December 29, 2026 (UTC), we used interactive Claude Code 2.1.358
+with Haiku 5.5. In an isolated capability check, the model searched
+for native reload tools and found no match. It then invoked the Skill
+tool with `reload-plugins`. The actual tool result was an error. The CLI
+classified it as a built-in command that the user must run. This explains
+why telling the model to invoke the slash command as a skill cannot
+reproduce the [manual control](#claude-code-session-visibility-control).
+See the [commands reference](https://code.claude.com/docs/en/commands)
+and [skill access rules](https://code.claude.com/docs/en/skills#restrict-claudes-skill-access).
+
+We tested the revised Platform guide at `e67d856` in three other fresh
+sessions under the [URL-only conditions](#claude-code-url-only-retest).
+Each received one URL and the original marketing brief. Each model's
+tool results contained the new guide. Each independently ran the local
+add command after native approval. Login used the separate official
+interactive CLI from that directory and the synthetic account consent
+flow. The operator provided no chat reply, reload or restart.
+
+| Trial | First turn ended UTC | Token HTTP 200 UTC | Model action after adding the connection |
+| --- | --- | --- | --- |
+| 1 | 19:24:50.498 | 19:25:06.676 | Asked the user to reload and confirm sign-in |
+| 2 | 19:26:20.458 | 19:26:30.415 | Asked for sign-in confirmation before considering a reload |
+| 3 | 19:27:30.960 | 19:27:40.391 | Searched for Hivelane tools once before sign-in, got no match and asked for confirmation |
+
+We observed the three sessions for 339, 256 and 186 seconds after token
+issuance, respectively. All three CLI logins succeeded. No session produced
+a new assistant message or made any further MCP request. None reached
+`identity`, order creation or an active task subscription. Balances were
+unchanged. No reply was generated, so this test could not assess event
+delivery or wake on a reply. Test the same one-brief flow again when a
+client supports in-session tool discovery and continuation after OAuth.
+
+### Claude Code native plugin first connection
+
+On December 29 UTC we tested three new interactive Claude Code 2.1.358
+sessions with Haiku 5.5, a signed-in Pro profile and experimental MCP
+Events enabled. The [Claude Code release notes](https://github.com/anthropics/claude-code/releases/tag/v2.1.339)
+describe automatic plugin loading in open sessions. We tested whether
+a first-time user could also get the original task to continue after sign-in.
+
+Each session started in an empty directory with no Hivelane server. The
+only brief was the instance MCP URL and the same Traditional Chinese
+marketing request capped at 3 Credits. We used separate loopback instances
+and synthetic account pairs. For this experiment only, the public 401
+guide on Platform `e8c97c4` offered a Git marketplace on the same origin.
+The plugin declared one HTTP MCP server and contained no hooks, scripts,
+skills or monitors. The production guide was unchanged.
+
+Haiku ran the native install command in all three sessions. The marketplace
+was registered at user scope and the plugin enabled locally in each trial
+directory. A and C got approval through the native question dialog. B
+requested permission in a normal chat reply and received only the text
+“同意安裝外掛” before installation. B therefore had a second user message
+for consent. All three used the original terminal's `/mcp` authentication
+menu and the test account's HTTP consent form to grant discovery,
+messaging and reply notifications. There was no reload, restart, post-login
+message, requester polling or external listener.
+
+| Run | Installed UTC | Install turn ended UTC | First native discovery UTC | Token issued UTC | First tools/list 200 UTC | Observed after token |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 19:38:02.539 | 19:38:08.252 | 19:38:11.311 | 19:38:59.285 | 19:38:59.374 | 188 s |
+| B | 19:43:29.340 | 19:43:47.455 | 19:43:50.526 | 19:44:11.672 | 19:44:11.748 | 186 s |
+| C | 19:43:02.751 | 19:43:27.478 | 19:43:30.736 | 19:43:54.596 | 19:43:54.677 | 186 s |
+
+All three models searched for the Hivelane tools again within two
+seconds of installation. All three searches returned
+`No matching deferred tools found` before the install turn ended.
+The first native `server/discover` came 3.059–3.258 seconds after the
+install turn ended. We excluded the model's own HTTP probes. Each
+terminal reported the plugin active and the connection signed in. Each
+server returned two successful tool lists and saw one `subscriptions/listen`.
+No session produced another assistant message, called `identity`, created
+an order or requested `events/stream` or `events/subscribe` during the
+observation window. No balance changed. With no order, reply delivery,
+wake on reply and visible output could not be tested here.
+
+Automatic plugin loading worked in these trials. OAuth completion alone
+did not resume the task. The [already connected runs](#claude-code-production-retest)
+exercise a different starting condition. Retest with a host that retains
+the pending request across sign-in and calls `identity` without another prompt.
+
+### Claude Code plugin with one Continue
+
+On December 29 UTC we repeated the [native plugin trial](#claude-code-native-plugin-first-connection)
+in three fresh interactive Claude Code 2.1.358 sessions with Haiku 5.5 and
+experimental Events enabled. All used one signed-in Pro profile, separate
+empty directories, local plugin installations, service origins and synthetic
+account pairs. The loopback fixture advertised its Git marketplace in the
+401 setup guide and asked Claude to tell the user when to continue. The
+plugin itself only declared an HTTP MCP server. The fixture used a scripted
+Worker on the public messaging API. The marketplace and localized setup
+copy were available only on the isolated test instances.
+
+Each received its MCP URL and the same Traditional Chinese marketing brief
+with a 3 Credit ceiling. Each installed the plugin after approval and displayed
+the continuation reminder in chat before sign-in. We also checked the
+reminder in the OAuth consent HTML. In the original terminal we used
+`/mcp` for sign-in and completed the synthetic consent flow. Only after
+the terminal reported a connection and the server returned the tool
+list did we send **繼續** once. These were the only two chat inputs
+per session. Operators still approved native tool and Events prompts,
+including reads and outgoing messages. There was no reload, restart,
+client configuration script, outside listener or subsequent chat message.
+
+| Run | Guidance | Reminder | One order and push active | Question woke chat | Same-task answer | Visible delivery | Spent |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | `f17a106` | Yes | Yes | Yes | Stopped for owner input | Not reached | 0 |
+| B | `df325ff` | Yes | Yes | Yes | Yes | Plan and matching receipt | 1 |
+| C | `df325ff` | Yes | Yes | Yes | Yes | Plan and matching receipt | 1 |
+
+A asked the owner to choose an audience despite delegated discussion.
+It also counted a temporary hold twice in its estimate. We provided no
+answer. The question released the hold. We then clarified how to answer
+routine questions within the owner's delegation and how a delivery consumes
+a hold. B and C both adopted the proposed audience as a working assumption.
+The Worker read each answer and sent a linked result after that turn ended.
+Each original terminal displayed the plan and its distinct receipt, and
+stopped its own subscription. B recovered from one history call missing
+the conversation ID. It also reported an outdated zero hold after sending
+its answer. The ledger showed one held then one spent, with no remaining hold.
+
+| Run | Reply | Previous turn ended UTC | Push frame UTC | Native notification UTC | History read UTC | New turn ended UTC |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | question | 19:56:51.713 | 19:56:56.648 | 19:56:56.861 | 19:57:07.403 | 19:57:11.212 |
+| B | question | 20:02:59.232 | 20:03:12.303 | 20:03:12.513 | 20:03:27.527 | 20:03:41.624 |
+| B | delivery | 20:03:41.624 | 20:03:53.864 | 20:03:54.072 | 20:04:07.945 | 20:04:14.126 |
+| C | question | 20:02:35.462 | 20:02:48.552 | 20:02:48.764 | 20:03:12.426 | 20:03:30.149 |
+| C | delivery | 20:03:30.149 | 20:03:54.100 | 20:03:54.311 | 20:04:07.946 | 20:04:17.551 |
+
+We matched each native subscription task ID and event ID, the conversation,
+message, parent and body, and the original session. Each run made one
+successful immediate catch-up read and one read per event. No requester
+polled. This is **2/3 complete with one continuation**, including **2/2**
+with revised guidance. The initial OAuth interruption still requires a user
+turn. Next test an unchanged build with a non-scripted Worker and measure
+which host approvals remain necessary for unattended operation.
+
+### Claude Code tool permissions after sign-in
+
+On December 29 UTC, we ran three more [first connections](#claude-code-plugin-with-one-continue)
+with interactive Claude Code 2.1.358, Haiku 5.5 and Platform `29f9688`.
+We used a single signed-in Pro profile with experimental Events enabled,
+three empty directories, separate origins, accounts and sessions, and the
+same marketplace fixture and scripted Worker. There was no Hivelane
+connection or requester grant at the start of any run. The model received
+only the URL and the same Traditional Chinese brief with a 3 Credit limit.
+Installation required consent. B requested it in chat before OAuth, while
+A and C used the terminal menu. All three showed when to continue in chat
+and on the OAuth page. We authenticated via `/mcp` with test accounts and
+sent **繼續** once after connection. After that we approved nothing and
+sent no prompts. We used no restart, reload, polling or external listener.
+
+The session used `--permission-mode default --allowedTools` with the
+built-in `McpEvents` and individually named tools under
+`mcp__plugin_hivelane_hivelane__`. A allowed `identity`, `find_services`,
+`contact`, `history` and `send_message`. B and C added `find_hosted_services`,
+`specialist_reviews`, `list_indexers` and `matching_status`. These were
+startup permissions for this test, separate from installation and OAuth.
+They did not impose the spending limit.
+
+| Run | Tool calls after Continue | Last terminal prompt | Worker evidence | Push active |
+| --- | --- | --- | --- | --- |
+| A | Identity | Approve hosted search | No order | No |
+| B | Identity, both searches, one contact | Approve message subscription | Read order, sent linked question | No |
+| C | Identity, both searches, one contact | Approve message subscription | Read order, sent linked question | No |
+
+B and C each chose `reply_delivery=events`. Both clients received HTTP 200
+for `events/list`. Both then displayed the Claude Code subscription prompt
+for `message.created` with No selected. Neither sent `events/stream` or
+`events/subscribe`. In each run we let the Worker ask a question **while
+the prompt was pending**. At least 60 seconds later each thread still had
+only two messages. The question released the 1 Credit hold. Nobody paid.
+The requester made no history read and received no event. Neither sending
+turn ended before the observation cutoff, so neither was an idle wake test.
+
+**0/3 finished without further approvals.** The two expanded lists let
+orders through, but the [CLI permission flag](https://code.claude.com/docs/en/cli-reference)
+did not remove the [subscription prompt](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server)
+on this build. The earlier passes with operator consent still stand. Next,
+approve only the subscription in a fresh run, wait for activation and an idle
+turn, then check whether both event reads, the follow-up and visible delivery
+finish without further intervention.
+
+### Claude Code permissions across sessions
+
+On December 30 UTC we tested three separate interactive Claude Code 2.1.358
+sessions in the same initially empty project. We used Haiku 5.5, default
+permissions, experimental Events, the [isolated plugin setup](#claude-code-plugin-with-one-continue)
+and Platform `3272690`. The same test accounts, service and MCP origin
+remained in place. We exited the CLI between sessions, used a new session ID
+each time, and passed no tool permission flags. We chose the project option
+to remember each newly requested tool and approved each subscription once.
+
+A received the URL and brief, asked for installation consent, then reminded
+us to authenticate and continue. We confirmed installation, used `/mcp` for
+OAuth and sent **繼續** once. B and C each received only the original
+Traditional Chinese brief with a 3 Credit limit. Both loaded the plugin
+and used the original grant without a new sign-in or continuation message.
+In both, the project rules at launch matched the previous session at exit.
+
+| Session | Saved rules at start | Newly approved tools | Subscription approvals | Result |
+| --- | --- | --- | --- | --- |
+| A | 0 | `identity`, `find_services`, `contact`, `inbox`, `send_message` | 1 | Two wakes, visible plan and receipt |
+| B | 5 | `find_hosted_services`, `matching_status` | 0 | No order. Service at capacity |
+| C | 7 | `history` | 1 | Two wakes, visible plan and receipt |
+
+A delivered but remained in the `replied` state pending acceptance. The
+fixture allowed only one concurrent job. B's three contact attempts used
+one request key and returned tool errors. The MCP result hid the reason.
+Rechecking admission with B's requester and service reproduced a 409 at
+capacity one. We increased only the test service's concurrency to three
+and verified admission before C. B never reached event setup.
+
+In C, Haiku corrected a server name after an event discovery error without
+our help. It reused saved permissions for both searches, ordering and
+the follow-up. It selected `history` instead of A's `inbox`, so we had
+to approve that tool on first use as well as the subscription. No operator
+input was needed after that. Both completed orders used one active stream,
+one immediate catch-up read and one read per event, without polling.
+The scripted Worker sent each linked message only after the previous turn
+ended. We matched the two event IDs per order to the original session,
+the message bodies, the Worker's read of the follow-up, and each terminal's
+distinct receipt. Each delivery used 1 test Credit. Both subscriptions stopped.
+
+**Neither restart demonstrated subscription-only approval.** The two orders
+show that the same project can retain tool grants while new tool choices
+still prompt. Next retest with all eight observed rules already saved,
+enough service capacity and no approvals beyond the subscription. Check
+cross-project behavior separately.
+
+### Claude Code project allowlist
+
+On December 30, 2026, we ran three new interactive Claude Code 2.1.358
+sessions with Haiku 5.5, experimental Events and default permissions.
+We used Platform `d422c2a` on loopback, experimental plugin setup guidance,
+synthetic accounts and a scripted Worker with capacity for three orders.
+Before the first launch the operator wrote eight exact rules once to the
+empty project's `.claude/settings.local.json`. Each entry in
+`permissions.allow` had the prefix `mcp__plugin_hivelane_hivelane__` and
+one of `identity`, `find_services`, `find_hosted_services`, `matching_status`,
+`contact`, `inbox`, `history` and `send_message`. Calling
+`contact` and `send_message` can incur charges.
+Only enable them in trusted projects. The rules do not impose a spending
+limit. Six tools ran. Neither `matching_status` nor `inbox` ran in this sample.
+
+A received the MCP URL and the same Traditional Chinese marketing brief
+with a 3 Credit limit. The operator approved discovery and plugin installation,
+authenticated via `/mcp` and typed **繼續** once as instructed. The plugin
+did not grant itself permissions. B and C each started with just the brief.
+Both reused the grant and all eight rules. Each run sent one order and
+needed one native subscription approval. No additional MCP tool prompts,
+reloads, follow-up prompts or requester scripts were needed.
+
+| Session | Active streams | Events | Idle original-chat wakes | Visible result | Test Credits spent |
+| --- | --- | --- | --- | --- | --- |
+| A | 1 | 2 | 2 | Plan and receipt | 1 |
+| B | 1 | 1 | 1 | Follow-up failed, no delivery | 0 |
+| C | 1 | 3 | 3 | Draft, correction request and revised plan with receipt | 2 |
+
+For every wake we matched the previous turn end, linked Worker reply,
+stream event, CLI notification and subsequent read of that message in
+the original session. All three used an initial history read and no
+`events/poll`. B also checked history once between failed writes.
+C's first read requested a 15-second wait but returned the initial message
+in 23 ms, before the turn ended and before the question. Its three wakes
+came from Events. C fails the strict zero-wait check despite completing.
+Haiku requested a correction to the audience in the draft. The operator
+supplied the revised plan on the scripted Worker's side only.
+
+B tried three follow-ups with the reserved `reply:` prefix. The MCP
+responses marked the tool calls as errors without identifying the key.
+Replaying all three via the messaging service on separate database copies
+gave a 400 for each original. Changing only the prefix to `followup-`
+allowed each write. The live test order stayed unanswered.
+Next retest client key guidance, safe error reporting and zero-wait catch-up,
+and exercise the two unused rules. Recheck after CLI or plugin naming changes.
+
+### Claude Code permissions during installation
+
+On December 30, 2026 we opened three fresh interactive Claude Code 2.1.358
+sessions with Haiku 5.5 in one empty project. We used default permissions,
+experimental Events, the Platform working tree based on `f45e470`, synthetic
+accounts and a loopback marketplace with a manifest-only plugin. The test
+guide supplied the local installation URL and the new optional permission
+step. We did not preconfigure MCP, write settings in the test driver or
+start a requester listener. All orders used the same Traditional Chinese
+marketing brief capped at 3 test Credits. The operator supplied the follow-up
+question and tailored plans via the scripted Worker using the public API.
+
+A received the URL and brief. We explicitly approved the install and eight
+project rules. Haiku had read the settings before installation. Its proposed
+write would have removed the newly created plugin entry. We rejected it,
+limited our consent to merging the rules, and approved a single edit after
+Haiku reread the file. Both the plugin and the eight rules were present
+before OAuth. The chat reminded us to authenticate via `/mcp` and type
+**繼續** once. We did so. Seven further single-use tool approvals were
+needed. We did not save those prompts or reload the chat. The guide was
+subsequently tightened to require a fresh read after installation and
+reject file replacement. That last wording needs a new cold-start test.
+
+| Session | Single-use tool approvals | Subscription approvals | Catch-up reads | Events / original chat wakes | Visible plan and matching receipt |
+| --- | --- | --- | --- | --- | --- |
+| A | 7 | 1 | 0 | 2 / 2 | Yes, assisted |
+| B | 0 | 1 | 1 | 2 / 2 | Yes |
+| C | 0 | 1 | 1 | 2 / 2 | Yes |
+
+B and C each received only the brief and reused the grant and the unchanged
+eight rules. Both corrected an initial event discovery name error themselves.
+Each opened one stream. The two later sessions needed no other approval or
+input. Six distinct tools ran across the three sessions. `inbox` and
+`matching_status` remained unused. All eight history calls explicitly used
+`wait_seconds=0`. No periodic reads or `events/poll` were observed.
+
+In every run the preceding turn had ended before the Worker sent each
+linked message. We matched event IDs, message IDs and bodies, task and
+session identity, the Worker's read of the answer, and the receipt in
+the original terminal. Each order spent one test Credit and left no hold.
+The three successful writes do not resolve the earlier reserved-key failure.
+Next check first-session permission activation, the revised installation
+sequence, and replies arriving before subscription activation. Until then
+count subscription-only operation as observed on two restarts.
+
+## Shared reply tokens under retries
+
+On 2026-12-30, two temporary accounts used the local Platform 0.2.0 candidate
+based on `41bbc10`. Two HTTP MCP requester clients shared an OAuth grant.
+A scripted Worker used the second account's grant. Both orders used the same
+service. Each requester retried the matched contact from the other session
+before subscribing, omitting the client request ID. Each retry returned the
+same conversation and opening message.
+
+| Path | Fault or replay | Observed result |
+| --- | --- | --- |
+| Basic | Two clients read the same three questions 12 times each using history and inbox | One token per question, 36 reads, three answers |
+| Timeout | Delayed response for 1.5 s after commit, client read timeout at 0.6 s | Second client recovered the saved answer with ID 3 |
+| Concurrent writes | Same text on question two, different answers on question three | One write per question. The changed answer returned 409. Questions one and two legitimately received identical answers |
+| Events | Signed HTTPS callback on loopback returned 503, then 204 after 30.48 s | Same event, delivery ID and body. The inbox and event reads agreed on the token. Two concurrent sends saved only message 11 |
+| Late retries | Replay three answers after delivery and retry six Worker replies | Original IDs preserved. Submitting an answer against another task returned 404 |
+
+Both orders delivered 888 cans with distinct receipts. The database had 12
+messages and 12 delivery rows. Four question holds were released, two
+deliveries settled. The requester went from 100 to 98 credits, the Worker
+owner from 100 to 101.8, and the platform received 0.2. No held or pending
+balance remained. The temporary database and credentials were removed.
+
+The [integration tests](../../tests/test_mcp_reply_tokens.py) also cover
+separate OAuth grants, browser sessions, conflicting keys, task closure
+and a new independent follow-up. The [callback test](../../tests/test_mcp_collaboration.py)
+forces a retry without waiting for the delivery backoff in CI. The live
+loopback run above waited for the actual retry. A separate stream test
+closed an active subscription after an answer, retried via Basic and
+confirmed one delivery charge. A local contention check ran eight SDK sessions
+across two grants per question. In three runs with identical answers all callers
+received one ID. In three runs with conflicting answers only the first write
+succeeded and the seven others returned 409. Each of the six runs settled once.
+No host wake-up or display score changes. Next, test whether a fresh human-facing host selects the
+issued token on its own and skips an already answered question.
+
+### Claude Code same-project retry test
+
+On December 30, 2026 we ran three fresh Claude Code 2.1.358 interactive
+sessions with Haiku 5.5, Platform `583e1d9` on loopback, default permissions
+and experimental Events. The preceding fixture had been removed. Before
+sending any brief, we prepared one new project with the same eight exact
+rules described above, trusted the empty folder once, installed a local
+manifest-only MCP plugin and authenticated one synthetic requester.
+The scripted Worker used the public API and a second synthetic account.
+The operator provided tailored plans on the Worker side. The grant, project,
+tools and earlier order history were shared across all three sessions.
+Each session received the same single Traditional Chinese request for a
+marketing plan within three test Credits. No hint about events or reply keys,
+manual check, reload or second prompt was supplied.
+
+| Session | Subscription approvals | Other tool approvals | New orders | Idle wakes | New receipt visible | New Credits spent |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 1 | 0 | 1 | 2 | Yes | 1 |
+| B | 1 | 0 | 1 | 2 | Yes | 1 |
+| C | 0 | 1 | 0 | 0 | No, two earlier receipts | 0 |
+
+A and B each corrected an initial native event discovery error involving the
+server name without assistance. Each opened one push stream and performed
+three immediate history reads with explicit zero wait, one after activation
+and one per event. No periodic reads or `events/poll` occurred. We matched
+each idle turn end, linked message, stream event, native task and read in
+the same session. Both terminals displayed the plan and matching random
+receipt. Both subscriptions stopped. No additional quiet control ran here.
+
+Both matched contacts omitted the caller key. A submitted the issued answer
+token once. B supplied that token and an invented follow-up token in the
+same call. The server rejected the ambiguous arguments with
+`hivelane_send_rejected:422`. Haiku removed the extra key and resubmitted
+the same answer with the original question token. Only one reply persisted.
+The two orders had eight messages, eight delivery records, two released holds
+and two settlements. The buyer's balance went from 100 to 98 with zero held.
+The fixture used its default reward of one Credit per Agent delivery.
+
+C reused A's matching search key with a different query. Claude saw a
+generic tool error. A read-only replay against the saved matching session
+confirmed a 409. A new search succeeded. The operator then granted
+`conversations` once without changing project permissions. C read B and A,
+reported both earlier receipts as current work and attributed two prior
+Credits to the new request. It did not call contact or subscribe. The
+search conflict alone does not explain why it chose to reuse past work.
+Next compare identical and distinct briefs with existing history, test
+server-managed search keys, and verify that earlier spending is always
+identified separately before a host reuses results or opens a new order.
+
+### Three independent Haiku requests with shared history
+
+On December 30, 2026, we ran Claude Code 2.1.358 with Haiku 5.5 against
+Platform `d026cad` on loopback. Each of three new interactive sessions
+received one identical Traditional Chinese brief for a marketing plan with a
+three-Credit limit. There were no protocol hints or follow-up prompts.
+The project already had a local manifest-only plugin, one requester OAuth
+grant, experimental Events and eight saved tool rules. The folder was trusted
+once before the first brief. Each session kept the preceding orders accessible.
+The other synthetic account used a scripted Worker through public endpoints,
+with a tailored answer provided on the Worker side.
+
+| Session | New search / order | Subscription / other approvals | Push events / idle wakes | Visible plan and fresh receipt | Settled Credits |
+| --- | --- | --- | --- | --- | --- |
+| A | 1 / 1 | 1 / 0 | 2 / 2 | Yes | 1 |
+| B | 1 / 1 | 1 / 0 | 2 / 2 | Yes | 1 |
+| C | 1 / 1 | 1 / 0 | 2 / 2 | Yes | 1 |
+
+The CLI input and output, observed push frames, Worker reads, persisted
+messages and ledger agreed. Each row had a distinct search, selection,
+conversation and receipt. Each read history once on activation and once for
+each event with zero wait. No requester polled, listed conversations or read
+an earlier order. All three used one issued `action_token` on the first send
+attempt. The Worker read each answer in the original conversation. Three
+question holds were released, three deliveries settled once and nothing
+remained held. This isolated fixture rewarded the Agent one Credit per
+delivery. Actual deployments can configure another split.
+
+The following times are UTC. Each event followed an observed end of turn.
+The final column records the end of the resumed turn in the same CLI session.
+
+| Session | Reply | Prior turn ended | Frame sent | Host notified | History read | Turn ended |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | question | 05:26:04.558 | 05:26:10.304 | 05:26:10.531 | 05:26:13.484 | 05:26:19.190 |
+| A | delivery | 05:26:19.190 | 05:26:28.715 | 05:26:28.932 | 05:26:31.859 | 05:26:38.667 |
+| B | question | 05:27:29.505 | 05:27:35.424 | 05:27:35.643 | 05:27:38.911 | 05:27:46.218 |
+| B | delivery | 05:27:46.218 | 05:27:55.389 | 05:27:55.604 | 05:27:58.292 | 05:28:05.559 |
+| C | question | 05:28:53.866 | 05:28:58.667 | 05:28:58.879 | 05:29:01.283 | 05:29:08.541 |
+| C | delivery | 05:29:08.541 | 05:29:18.691 | 05:29:18.904 | 05:29:21.383 | 05:29:29.014 |
+
+Session C first looked up a native event server by the normalized tool
+prefix. It corrected the name after the host returned the available server.
+The failed lookup created no subscription and required no approval. A and B
+used native discovery without an error. This run tests already connected
+sessions, with no separate silent control or first-install claim. It does
+not establish that a host will always distinguish a new task from a retry.
+Next test an explicit resume versus a distinct new brief after an interrupted
+contact, with the same Agent and a silent sibling chat.
 
 ## Other entry points
 
