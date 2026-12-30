@@ -288,6 +288,31 @@ def test_cross_chat_replay_and_individually_valid_but_serial_orders():
         verify(run)
 
 
+def test_message_ids_preserve_the_worker_gate_across_all_three_chats():
+    run = cohort()
+    # Keep every parent, receipt and ledger row consistent within its own chat.
+    # A response cannot have been stored before the last handoff in this batch.
+    for name in ("question", "event", "read"):
+        step(run, name, chat=0)["message"] = 2
+    step(run, "answer", chat=0)["parent"] = 2
+    for name in ("handoff", "worker_read"):
+        step(run, name, chat=1)["message"] = 4
+    step(run, "question", chat=1)["parent"] = 4
+    run["ledger"]["turns"][3]["message"] = 4
+    with pytest.raises(ValueError, match="Worker gate"):
+        verify(run)
+
+
+def test_concurrent_response_ids_need_not_follow_session_or_completion_order():
+    run = cohort()
+    # Two responses can commit in one order but finish at the host in another.
+    for chat, message in ((0, 6), (2, 4)):
+        for name in ("question", "event", "read"):
+            step(run, name, chat=chat)["message"] = message
+        step(run, "answer", chat=chat)["parent"] = message
+    assert verify(run).startswith("synthetic autonomous")
+
+
 def test_wrong_group_size_duplicate_entries_and_extra_reads():
     for collection in ["orders", "ledger", "steps"]:
         run = cohort()
@@ -330,6 +355,17 @@ def test_basic_ready_reads_and_expiry():
     read["ms"] = 700001
     step(run, "result")["ms"] = 700002
     with pytest.raises(ValueError, match="Basic timing"):
+        verify(run)
+
+
+def test_basic_wait_can_start_in_same_millisecond_as_reply_but_not_later():
+    run = cohort("basic")
+    reply_ms = step(run, "question", 1)["ms"]
+    read = step(run, "read", 2)
+    read.update(started_ms=reply_ms, ms=reply_ms + 15000)
+    assert verify(run).startswith("synthetic basic")
+    read.update(started_ms=reply_ms + 1, ms=reply_ms + 15001)
+    with pytest.raises(ValueError, match="available reply"):
         verify(run)
 
 

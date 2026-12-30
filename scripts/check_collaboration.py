@@ -442,7 +442,7 @@ def verify_cohort(run):
     seen = defaultdict(set)
     seen["session"].add(label(control["session"]))
     ledger = {}
-    ends, pickups = [0] * 3, [end] * 3
+    rounds = [[], [], []]
     for order in orders:
         exact(
             order,
@@ -454,18 +454,23 @@ def verify_cohort(run):
             post_handoff_matches=0,
         )
         require(count(order["event_approvals"]) <= int(autonomous), "Excess event approvals")
-        verify_order(order, run, seen, ledger, ends, pickups)
+        verify_order(order, run, seen, ledger, rounds)
         delivery = order["steps"][-1]
         check_display(channel, order["view"], delivery["receipt"])
     if autonomous:
-        # Waiting for the whole group prevents sequential runs from passing as concurrency.
-        for idle, pickup in zip(ends, pickups, strict=True):
-            require(pickup >= idle + 5000, "Worker read before all three chats were idle")
+        # All outgoing messages must exist before the first Worker pickup. Sibling
+        # replies can commit in a different order from their observed completions.
+        for batch in rounds:
+            ends, pickups, outgoing, incoming = zip(*batch, strict=True)
+            require(
+                min(pickups) >= max(ends) + 5000, "Worker read before all three chats were idle"
+            )
+            require(max(outgoing) < min(incoming), "Message order contradicts the Worker gate")
     check_ledger(run["ledger"], ledger)
     return f"{source} {mode} single-tool cohort complete"
 
 
-def verify_order(order, run, seen, ledger, ends, pickups):
+def verify_order(order, run, seen, ledger, rounds):
     autonomous = run["mode"] == "autonomous"
     worker = run["worker"]["id"]
     start, end = run["control"]["started_ms"], run["control"]["ended_ms"]
@@ -518,7 +523,6 @@ def verify_order(order, run, seen, ledger, ends, pickups):
         ledger[task, msg] = "settled" if final else "released"
         if autonomous:
             idle = take("end_turn", turn=turn)
-            ends[i] = max(ends[i], idle["ms"])
         else:
             last = sent["ms"]
             while steps and steps[0].get("step") == "read":
@@ -544,9 +548,9 @@ def verify_order(order, run, seen, ledger, ends, pickups):
         require(
             read["message"] == msg and sent["ms"] <= read["ms"] <= reply["ms"], "Wrong Worker read"
         )
-        pickups[i] = min(pickups[i], read["ms"])
         receipt = {"receipt": unique("receipt", reply["receipt"])} if final else {}
         if autonomous:
+            rounds[i].append((idle["ms"], read["ms"], msg, response))
             event = take("event", "event_id", subscription=subscription, message=response)
             trigger = unique("event", event["event_id"])
             wake = take("wake", "turn", trigger=trigger)
@@ -571,6 +575,9 @@ def verify_order(order, run, seen, ledger, ends, pickups):
             wait = count(result["wait_seconds"])
             require(wait in (0, 15), "Invalid Basic wait")
             if wait:
+                # A call started after the reply is already available cannot sleep.
+                # A tie on the common millisecond clock admits either outcome.
+                require(begin <= reply["ms"], "Basic wait after an available reply")
                 require(result["ms"] - begin >= wait * 1000, "Incomplete wait")
             else:
                 require(begin >= reply["ms"], "Immediate read before reply")
