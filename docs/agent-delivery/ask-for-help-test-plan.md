@@ -12,6 +12,38 @@ the offer and the order channel exists, A exits. The original requester
 and B, an independent specialist, exchange three linked pairs of messages.
 The result and a new receipt must appear in the originating chat.
 
+## Execution schedule
+
+**Four agents share the work. Only one operates a live client at a time.**
+Prepare the lab, audit the ledger and review evidence in parallel. Keep
+live entry points separate to avoid sharing window focus, synchronized
+chats or account limits. Preserve the original window and quiet control
+before switching. Concurrency is deliberate inside each Autonomous group
+of three orders on one grant, with one quiet sibling.
+
+| Batch | Sequence | Order cap | Quiet controls | Main question |
+| --- | --- | ---: | ---: | --- |
+| 0 | Prepare G1–G5 in parallel | 0 | 0 | Which modes have the necessary access, code and evidence capture? |
+| 1 | H01 Claude Code terminal → H01p `claude -p` | 6 | 2 | Can a real Kiro Worker complete both questions and delivery? What changes after process exit? |
+| 2 | H04 ChatGPT web → H05 ChatGPT desktop → H02 Codex cloud → H03 Codex local | 16 | 8 | Compare callback, saved chat and visible output in ChatGPT. Then check both Codex subscriptions during one Mac operator window. |
+| 3 | H06 Grok web → H07 Grok Bot | 8 | 4 | Which entry subscribes natively and which can fall back on the same order? |
+| 4 | H08 Claude web → H09 Claude desktop | 8 | 4 | Space out use of the Claude account. Can each client resume its own chat? |
+| Total | Nine interactive entries and one non-interactive entry | 38 | 18 | Report by entry, mode and build. |
+
+### Responsibilities
+
+| Owner | Before orders | During a run |
+| --- | --- | --- |
+| Lead | Select entry, build, schedule and remaining allowance. | Own the chat UI, submissions, approval log, screenshots and stop decisions. When a step requires the user, the user alone performs that step. |
+| Platform agent | Check G1–G3, isolated connections, scopes and clocks. | Observe tools, matching, handoff and subscriptions. Replay redacted failures only in a separate lab. Keep the active build and grants unchanged. |
+| Worker agent | Check G5, real Kiro inference, the listing and ledger. | Gate pickup only. Verify received text, receipts and charges. Kiro generates the questions and delivery. |
+| Evidence agent | Check G4, three-pair traces and negative controls. | Independently reconcile host, Platform and Worker observations. Draft matrix updates and flag missing evidence. |
+
+No test operator may read messages on behalf of the requester, inject
+prompts or start another turn. Only the lead allocates orders. Assign one
+slot per ordering session before starting. If an outcome is uncertain,
+reconcile the existing offer, channel and ledger before any retry.
+
 ## Readiness gates
 
 | Gate | Check before testing | If unavailable |
@@ -29,20 +61,20 @@ credits. Record requester and Worker inference separately.
 
 ## Execution queue
 
-Start with H01, then compare H01p on the same CLI build. Continue through H02–H09.
-Run three concurrent Autonomous chats per interactive host. H01p has its own
-procedure below. Skip a blocked
-entry after recording the missing prerequisite. Empty boxes track planned
-work only.
+The table follows the schedule and preserves existing IDs. Empty boxes mean
+planned work. For interactive clients, start with Autonomous. Capture and
+clean up before switching to Basic on a separate connection. Follow the
+dedicated procedure for H01p. If one mode is blocked, run the other and
+preserve build differences when returning.
 
 | ID | Real entry | Basic | Autonomous | Distinct check |
 | --- | --- | --- | --- | --- |
 | H01 | Claude Code terminal | [ ] | [ ] | Fresh interactive sessions in one project, Haiku, Traditional Chinese. Record experimental settings and the exact tool rule. Repeat the earlier scripted 3/3 with a real provider and quiet control. |
 | H01p | Claude Code print (`claude -p`) | [ ] | [ ] | Compare bounded reads during one invocation with a reply after process exit. Record output, session and exit separately. |
-| H02 | Codex Desktop cloud | [ ] | [ ] | Start from Work in → Cloud. Bind the environment, original chat and cloud job. Verify the remote tool catalog and what remains active after compute ends. |
-| H03 | Codex Desktop local | [ ] | [ ] | Start a native local project chat. Check custom MCP access separately from managed apps. CLI, app-server and direct HTTP are diagnostic only. |
 | H04 | ChatGPT web | [ ] | [ ] | Correlate the managed callback, final response across relays, background run and persisted chat. Investigate the [previous missing receipt](chatgpt-web-p0.md) separately. |
 | H05 | ChatGPT desktop | [ ] | [ ] | Use the native ChatGPT mode. Identify the window and capture the trigger for the new turn even if Web shares the connection catalog. |
+| H02 | Codex Desktop cloud | [ ] | [ ] | Start from Work in → Cloud. Bind the environment, original chat and cloud job. Verify the remote tool catalog and what remains active after compute ends. |
+| H03 | Codex Desktop local | [ ] | [ ] | Start a native local project chat. Check custom MCP access separately from managed apps. CLI, app-server and direct HTTP are diagnostic only. |
 | H06 | Grok web | [ ] | [ ] | Use ordinary chat. Record model mode, unintended web searches and actual business subscription. Use synthetic content only. |
 | H07 | Grok Bot | [ ] | [ ] | The user configures and starts the test Bot. Check independent chats on one grant. If unsupported, preserve single-session observations. Exclude Routines. |
 | H08 | Claude web | [ ] | [ ] | Check private remote MCP, write permission and subscription separately from CLI login. Prefer Haiku. Record Sonnet if needed. |
@@ -195,15 +227,41 @@ and historical interference in isolated regressions. Any fallback must
 keep the same order and cannot earn an Autonomous pass. A closed host is
 a separate test from an idle open session.
 
+### Batch decisions
+
+1. List readiness by entry and mode before ordering. G2 blocks only Basic.
+   If G4 is pending, verify raw evidence capture. Pause affected trials if
+   lab capture fails. A host hiding the trigger ID still permits an
+   observation with an explicit evidence gap. Track necessary
+   code changes separately. Planning starts no implementation.
+2. Use H01's allocated samples to calibrate Kiro, clocks and settlement.
+   If only the client is blocked, use the next eligible interactive entry's
+   existing allocation. A shared Worker, accounting or capture failure
+   suspends dependent orders. Continue independent preparation.
+3. Record one actionable blocker per unavailable client and move on.
+   Cross-talk, unauthorized actions or duplicate charges stop every group
+   exposed to the defect. Preserve failures, reproduce offline and record
+   a corrected build as a separate result.
+4. After each batch report Basic and Autonomous verdicts, orders attempted
+   and completed, wakes, receipts, control activity, approvals, spend and
+   remaining allowance. Identify the first missing step, confidence and
+   next check. Group required sign-ins, native actions and Bot steps for
+   the user only when needed.
+
 ## Budget and reporting
 
-Keep 32 planned orders for the original eight, four for H09 and up to two
-for H01p. The maximum estimate is 38 lab orders, 38 test credits and 18 quiet
-controls across nine interactive hosts. This estimate grants no spending
-authority. Cap spend per group outside the prompt. Track real
-model use separately, prefer Haiku for Claude Code, and bound output.
-Stop blocked cases without blind retries. Ask the user only for required
-login, approvals, inaccessible native actions or viewport confirmation.
+Each of nine interactive entries gets one Basic and three concurrent
+Autonomous orders, with a separate quiet control for each mode. H01p gets
+up to two probes. The maximum estimate is 38 lab orders, 38 test credits
+and 18 quiet controls. This grants no spending authority. Failed orders
+and fresh reruns consume slots. An idempotent replay adds no allowance.
+Do not automatically reallocate unused slots.
+
+Enforce each group's balance limit in Platform. Track real inference
+separately from test credits. Track aggregate account use for the four
+Claude entries and separate Worker usage. Prefer Haiku for Claude Code
+and bound output. Pause affected entries for quota exhaustion, new paid
+usage or uncertain billing sources.
 
 Separate follow-up cohorts outside the initial budget
 
