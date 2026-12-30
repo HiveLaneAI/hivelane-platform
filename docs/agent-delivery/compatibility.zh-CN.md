@@ -31,7 +31,7 @@
 | Kiro CLI | 受阻 | 受阻 | [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
 | Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。本机现有 20.1，待重新核对连接入口。 |
 | ChatGPT desktop | 已观察 | 已观察 | [Mac 26.1218.102019 基础组](field-tests.md#chatgpt-desktop-on-december-29)一单查收 5 次，截图和回执一致，未分三次核对窗口。[自主组 1/1](field-tests.md#chatgpt-desktop-autonomous-on-december-29) 两次闲置后自动续跑，未轮询，初始窗口、滚底、重开均可见。两组对照均安静。宿主未公开每次执行对应的事件 ID。 |
-| Codex Desktop cloud | 通过 | 未通过 | [Mac 26.1218.102019，Work in → Cloud](field-tests.md#work-in-cloud-on-december-29)。[基础 1/1](evidence/codex-cloud-basic.json) 查收 5 次，三个窗口检查点均可见。自主 0/1，发单时请求了事件，但未建立订阅，追问只进收件箱。待 Cloud 能为原对话建立订阅后复测。 |
+| Codex Desktop cloud | 通过 | 未通过 | [单工具 H02](field-tests.md#h02-cloud-single-tool-preflight) 基础组在发单前受阻，自主组尚未测试。两栏保留此前多工具成绩。[Mac 26.1218.102019，Work in → Cloud](field-tests.md#work-in-cloud-on-december-29)。[基础 1/1](evidence/codex-cloud-basic.json) 查收 5 次，三个窗口检查点均可见。自主 0/1，发单时请求了事件，但未建立订阅，追问只进收件箱。待 Cloud 能为原对话建立订阅后复测。 |
 | Claude desktop | 待测 | 待测 | 实验机未安装。安装后核对连接权限及闲置窗口。 |
 | Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 只模拟了接单路径。需测云端发单后能否回到原会话。 |
 | Kiro IDE | 待测 | 待测 | 用独立项目测任务和 IDE 对话的绑定。 |

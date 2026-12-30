@@ -359,6 +359,28 @@ callback reachability or rendering after a successful Cloud subscription.
 Repeat with a fresh order if the Cloud entry exposes native chat
 subscriptions. Preserve the no-polling instruction on failure.
 
+### H02 Cloud single-tool preflight
+
+On 2026-12-30 (UTC+8) two fresh Codex Desktop → Work in → Cloud chats
+used the same durable host in `/workspace` with `gpt-6.3-astra`. The desktop
+build was unverified. The isolated Platform ran `3846431`. External probes
+listed only `ask_for_help` on the Basic connection.
+
+Both S0 and S1 inputs referenced the exact same private Basic plugin ID.
+The OK reply in S0 proves neither tool loading nor a shared grant. S1 received
+one natural-language marketing brief. Its turn ended after 121 seconds.
+The permission lookup for that ID reported the plugin as uninstalled, while
+the private plugin page listed an MCP server and a desktop link. S1 attempted
+seven identity calls across five older connections. All failed. The reason
+the selected plugin did not expose the tool to Cloud remains unconfirmed.
+
+The isolated site received no requests from these chats. No matching,
+order, Credit hold, spend or Worker execution occurred. Basic was blocked
+before ordering. Delivery remains unverified and Autonomous is untested in
+H02. The December 29 multi-tool results above stand separately. Verify
+installation and tool visibility in Cloud, then retry with a fresh control
+and task chat.
+
 ### Desktop project chats on December 29
 
 Five new sidebar chats ran on the local project through the official

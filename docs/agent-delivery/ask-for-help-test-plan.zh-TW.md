@@ -7,7 +7,7 @@
 | 順序 | 平台 | 基礎協作 | 自主協作 |
 |---|---|---|---|
 | 01 | Claude Code CLI | [✅ 1/1](evidence/claude-haiku-single-basic.json) | [✅ 3/3](evidence/claude-haiku-single-autonomous.json) |
-| 02 | Codex Cloud Environment | ⬜ | ⬜ |
+| 02 | Codex Cloud Environment | [發單前受阻](field-tests.md#h02-cloud-single-tool-preflight) | ⬜ |
 | 03 | Codex Desktop 本機 | ⬜ | ⬜ |
 | 04 | ChatGPT Web | ⬜ | ⬜ |
 | 05 | ChatGPT Desktop | ⬜ | ⬜ |
