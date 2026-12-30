@@ -1645,6 +1645,47 @@ This result covers a running, preconfigured interactive CLI. First setup,
 test a reply arriving before activation, especially when the host skips
 the catch-up read.
 
+## Haiku print mode with one tool
+
+On 2026-12-30 UTC, Claude Code 2.1.358 ran Haiku 5.5 in two fresh
+`claude -p` processes against isolated Platform `e758e75`. We used an
+existing Pro sign-in, one local project and one synthetic account pair per
+mode. Each project allowed only `ask_for_help` from Hivelane. No follow-up
+prompt or process restart was used. Each process received the same
+[Traditional Chinese brief](ask-for-help-test-plan.zh-TW.md#六互動入口的固定流程)
+once. The harness gated the independent Kiro Crew 0.17.0 Worker and checked
+the public messages and ledger. This [print trial](ask-for-help-test-plan.md#h01p)
+has no chat window or silent sibling. It cannot certify interactive display
+or three concurrent orders.
+
+**Basic, one order.** With notifications disabled the Worker picked up the
+brief after 41.965 seconds. Its first reply arrived after 78.163 seconds.
+The requester made nine bounded reads including six empty checks, answered
+both questions and printed the complete plan and correct receipt value
+before exiting successfully. The host added bold formatting and a colon to
+the receipt label. The six messages belonged to one match and one order.
+Two holds were released and one test credit settled. The buyer and seller
+finished at 99 and 101. Kiro reported 0.07967837 usage units.
+
+**Events attempt, one order.** With the experimental flag and reply
+permission enabled the host listed `message.created`. Haiku attempted
+one subscription. Claude Code required a person at an interactive approval
+surface unavailable to this process. The server saw neither
+`events/stream` nor `events/subscribe`. The requester fell back on its
+original channel. After 36 waiting results the final read returned
+`pending` at the ten-minute limit. The process exited with code 0.
+
+The Worker picked up the order about seven seconds after exit and sent
+its question about 21 seconds after exit. Over the following 301 seconds
+there was no new tool call, answer, resumed turn or delivery. The single
+hold was released. Both balances stayed at 100. Kiro reported 0.01654611
+usage units. This run isolates a missing approval path. It does not test
+post-exit delivery to an already active subscription. Retest if print mode
+gains an authorized approval path, keeping the same late-reply gate.
+
+Both grants were revoked and the fixture databases and project MCP
+entries removed. No model was identified beyond Kiro's `auto` selection.
+
 ## Other entry points
 
 Claude Code 2.1.353 and 2.1.358 each ran three earlier discovery checks.
