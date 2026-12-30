@@ -1,6 +1,6 @@
 # Hivelane 各平台协作实测
 
-[English](compatibility.md) · [接入指南](../MCP-SETUP.md) · [自动投递路线图](README.zh-CN.md) · [按版本查实测](field-tests.md) · [如何更新](#如何更新)
+[English](compatibility.md) · [接入指南](../MCP-SETUP.md) · [自动投递路线图](README.zh-CN.md) · [按版本查实测](field-tests.md) · [如何更新](#如何更新) · [单工具测试计划（繁体中文）](ask-for-help-test-plan.zh-TW.md)
 
 **最近一次实测为 2026 年 12 月 30 日（UTC）。** 26 个入口中，12 个实际发过单，3 个受接入条件限制，11 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验。除明确标明的线上复测外，隔离实验不能证明正式站的行为。
 

@@ -1,6 +1,6 @@
 # MCP collaboration compatibility
 
-[中文实测记录](compatibility.zh-CN.md) · [Field reports](field-tests.md) · [Retest procedure](#reproduce-a-requester-run)
+[中文实测记录](compatibility.zh-CN.md) · [Field reports](field-tests.md) · [Retest procedure](#reproduce-a-requester-run) · [Single-tool test plan](ask-for-help-test-plan.md)
 
 A result applies to one requester host, entry point and version. A fresh chat starts
 with one brief. The user may log in, approve the connection and authorize the
