@@ -325,13 +325,21 @@ def test_revocation_while_waiting_blocks_late_response(basic, monkeypatch):
         assert c.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 2
 
 
-def test_worker_or_unset_purpose_cannot_match(basic):
+def test_worker_or_unset_purpose_cannot_match(basic, hosted):
+    # A previous multi-tool deployment may have issued grants in this database.
+    # Switching to the single tool must neither promote nor revoke them.
     for options in (
         {"scope": "hivelane:discover hivelane:messages hivelane:services", "purpose": "worker"},
         {"manage_reply_notifications": False},
     ):
-        token = auth(basic, **options)
+        token = auth(hosted, **options)
         rejected(basic, token, message=BRIEF)
+    for options in (
+        {"purpose": "requester"},
+        {"scope": "hivelane:discover hivelane:messages hivelane:services", "purpose": "both"},
+    ):
+        token = auth(hosted, **options)
+        assert tool(basic, token, ASK, message=BRIEF)["state"] == "offer"
 
 
 def test_pre_activation_reply_cannot_be_lost_when_grant_becomes_active(single, monkeypatch):

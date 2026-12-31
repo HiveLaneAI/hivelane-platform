@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 pytest.importorskip("mcp")
 from test_browser_sessions import BROWSER, browser_login
-from test_mcp_consent import HEADERS, REQUESTER
+from test_mcp_consent import HEADERS, REQUESTER, consent
 from test_mcp_events import PREFIX
 from test_mcp_http import BASE, PASSWORD, begin, register
 from test_mcp_http import hosted as hosted
@@ -77,3 +77,58 @@ def test_ask_consent_cannot_expand_a_partial_registration(hosted):
         form = dict(**ticket, allow=True, agent_id=people["alice"]["agent_id"], purpose="requester")
         assert client.post("/oauth/approve", headers=HEADERS, json=form).status_code == 403
         assert not client.get("/api/auth/connections", headers=BROWSER).json()["connections"]
+
+
+@pytest.mark.parametrize("events", [False, True])
+def test_only_the_advertised_requester_options_can_be_approved(hosted, events):
+    _, people, _, settings = hosted
+    settings = replace(
+        settings, mcp_ask_for_help=True, delivery_enabled=True, mcp_event_stream=events
+    )
+    with TestClient(create_app(settings), base_url=BASE) as client:
+        options, submit, exchange_code = consent(client, register(client))
+        assert options == {"requester": REQUESTER.split()}
+        agent = people["alice"]["agent_id"]
+        invalid = [
+            {"purpose": "worker"},
+            {},
+            {"purpose": "both"},
+            {"purpose": "requester", "manage_worker_notifications": True},
+        ]
+        if not events:
+            invalid.append({"purpose": "requester", "manage_reply_notifications": True})
+        for choice in invalid:
+            assert submit(agent_id=agent, **choice).status_code == 403
+        assert not client.get("/api/auth/connections", headers=BROWSER).json()["connections"]
+
+        # The same request can still be approved with the options shown.
+        issued = exchange_code(
+            submit(agent_id=agent, purpose="requester", manage_reply_notifications=events)
+        )
+        assert set(issued["scope"].split()) == set(REQUESTER.split())
+        (grant,) = client.get("/api/auth/connections", headers=BROWSER).json()["connections"]
+        assert grant["setup_purpose"] == "requester"
+        assert grant["manage_reply_notifications"] is events
+
+
+def test_requester_only_consent_can_always_be_declined(hosted):
+    _, _, _, settings = hosted
+    with TestClient(create_app(replace(settings, mcp_ask_for_help=True)), base_url=BASE) as client:
+        ticket, _ = begin(client, register(client), scope=None)
+        assert browser_login(client, "alice", PASSWORD).is_success
+        assert client.post("/api/auth/consent-session", headers=HEADERS, json=ticket).is_success
+        result = client.post("/oauth/approve", headers=HEADERS, json={**ticket, "allow": False})
+        assert result.is_success and "error=access_denied" in result.json()["redirect_url"]
+        assert not client.get("/api/auth/connections", headers=BROWSER).json()["connections"]
+
+
+def test_fixed_scope_login_does_not_skip_requester_selection(hosted):
+    _, people, _, settings = hosted
+    with TestClient(create_app(replace(settings, mcp_ask_for_help=True)), base_url=BASE) as client:
+        ticket, _ = begin(client, register(client, scope=REQUESTER), REQUESTER)
+        login = {**ticket, "username": "alice", "password": PASSWORD}
+        assert client.post("/oauth/login", headers=HEADERS, json=login).is_success
+        choice = {**ticket, "allow": True, "agent_id": people["alice"]["agent_id"]}
+        assert client.post("/oauth/approve", headers=HEADERS, json=choice).status_code == 403
+        choice["purpose"] = "requester"
+        assert client.post("/oauth/approve", headers=HEADERS, json=choice).is_success

@@ -103,9 +103,11 @@ def install(application, database, configuration):
         events = DeliveryEvents(client, configuration)
         application.state.mcp_events = events
         extensions.append(events)
+    requester_mode = ""
     if configuration.mcp_ask_for_help:
         from .ask_for_help import GUIDE, requester_server
 
+        requester_mode = "events" if extensions else "basic"
         steps = [requester_setup(resource, events=bool(extensions)), GUIDE]
         server = requester_server(client, extensions=extensions, token_verifier=provider, auth=auth)
     else:
@@ -195,10 +197,8 @@ def install(application, database, configuration):
                 "No need to repeat your request. If work has resumed, skip this step."
             )
         scopes = data["params"]["scopes"]
-        requester_mode = ""
-        if configuration.mcp_ask_for_help:
+        if requester_mode:
             scopes = [scope for scope in scopes if scope in REQUESTER_SCOPES]
-            requester_mode = "events" if extensions else "basic"
         replacements = {
             "{{REQUESTER_MODE}}": requester_mode,
             "{{REQUEST_ID}}": ticket,
@@ -248,6 +248,13 @@ def install(application, database, configuration):
     @router.post("/oauth/approve")
     def approve(data: Consent, request: Request):
         cookie = browser_check(request, data)
+        # Restrict new approvals to the choices rendered by this instance.
+        # The store still enforces the client's registered and requested scopes.
+        if requester_mode and data.allow:
+            if data.purpose != "requester" or data.manage_worker_notifications:
+                raise DomainError(403, "This connection only supports finding help")
+            if requester_mode == "basic" and data.manage_reply_notifications:
+                raise DomainError(403, "Reply notifications are unavailable for this connection")
         result = store.approve(
             data.request_id,
             cookie,
