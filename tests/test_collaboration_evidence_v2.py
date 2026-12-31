@@ -390,3 +390,19 @@ def test_automatic_webhook_and_native_receipt_views():
         invalid["orders"][1]["view"].update(change)
         with pytest.raises(ValueError):
             verify(invalid)
+
+
+@pytest.mark.parametrize("untouched", [None, False, "", "different-receipt"])
+def test_webhook_read_and_reopened_receipt_do_not_prove_untouched_display(untouched):
+    """A saved Web answer may only become visible after scrolling."""
+    run = cohort()
+    run["channel"] = "ChatGPT web"
+    for order in run["orders"]:
+        order["event_approvals"] = 0
+        receipt = order["view"]["terminal"]
+        order["view"] = dict(untouched=receipt, after_scroll=receipt, reopened=receipt)
+        order["steps"][1]["transport"] = "webhook"
+    assert verify(run).startswith("synthetic autonomous")
+    run["orders"][2]["view"]["untouched"] = untouched
+    with pytest.raises(ValueError, match="Unexpected untouched"):
+        verify(run)
