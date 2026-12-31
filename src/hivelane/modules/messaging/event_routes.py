@@ -45,7 +45,7 @@ def clear_disconnected_streams(c):
     c.execute("UPDATE mcp_reply_routes SET expires_at=0 WHERE subscription_id GLOB 'push_*'")
 
 
-def permitted(c, thread, grant_id, agent_id):
+def _authorized(c, thread, grant_id, agent_id, *, notifications):
     # A second connector for the same Agent must not claim this conversation.
     # The initial delivery records the exact OAuth grant that opened the task.
     return (
@@ -59,7 +59,8 @@ def permitted(c, thread, grant_id, agent_id):
                SELECT MIN(id) FROM messages WHERE conversation_id=t.id)
            WHERE t.id=:thread AND t.initiator_id=:agent AND d.requester_grant=g.id
              AND g.revoked_at IS NULL AND a.active=1 AND u.must_change_password=0
-             AND g.manage_reply_notifications=1 AND g.setup_purpose IN ('requester','both')
+             AND (:notifications=0 OR g.manage_reply_notifications=1)
+             AND g.setup_purpose IN ('requester','both')
              AND EXISTS (SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:messages')
              AND EXISTS (SELECT 1 FROM json_each(g.scopes) WHERE value='hivelane:discover')
              AND j.state NOT IN ('declined','completed') AND t.service_withdrawn=0
@@ -68,21 +69,36 @@ def permitted(c, thread, grant_id, agent_id):
                  AND k.expires_at>:now
                  AND EXISTS (SELECT 1 FROM json_each(k.scopes) WHERE value='hivelane:messages')
                  AND EXISTS (SELECT 1 FROM json_each(k.scopes) WHERE value='hivelane:discover'))""",
-            {"thread": thread, "grant": grant_id, "agent": agent_id, "now": time.time()},
+            {
+                "thread": thread,
+                "grant": grant_id,
+                "agent": agent_id,
+                "now": time.time(),
+                "notifications": notifications,
+            },
         ).fetchone()
         is not None
     )
 
 
-def reserve(c, thread, grant_id, agent_id, *, retry):
-    if not permitted(c, thread, grant_id, agent_id):
+def permitted(c, thread, grant_id, agent_id):
+    """Every activation, renewal and event dispatch requires notification consent."""
+    return _authorized(c, thread, grant_id, agent_id, notifications=True)
+
+
+def reserve(c, thread, grant_id, agent_id, *, retry, basic):
+    # An empty reservation keeps replies off any Agent-wide Routine. Basic only
+    # reserves the original grant. It never installs or replaces a subscription.
+    if not _authorized(c, thread, grant_id, agent_id, notifications=not basic):
+        if basic:
+            raise DomainError(403, "A valid requester connection for this order is required")
         raise DomainError(403, "Enable reply notifications for this requester connection")
     if retry:
         if not c.execute(
             "SELECT 1 FROM mcp_reply_routes WHERE conversation_id=? AND grant_id=?",
             (thread, grant_id),
         ).fetchone():
-            raise DomainError(409, "The original request did not reserve event delivery")
+            raise DomainError(409, "The original request did not reserve reply delivery")
         return
     c.execute(
         "INSERT INTO mcp_reply_routes(conversation_id,grant_id) VALUES(?,?)", (thread, grant_id)

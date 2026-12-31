@@ -204,7 +204,12 @@ def register(data: Registration, request: Request, response: Response, browser: 
 
 @router.get("/mcp/config")
 def mcp_config(request: Request, value: AccountOwner):
-    return connection_config(request.app.state.settings.mcp_public_url)
+    settings = request.app.state.settings
+    return connection_config(
+        settings.mcp_public_url,
+        ask_only=settings.mcp_ask_for_help,
+        events=request.app.state.mcp_events is not None,
+    )
 
 
 @router.post("/auth/login")

@@ -6,7 +6,7 @@ See docs/agent-delivery/requester-evidence.md for the capture format.
 import argparse
 import json
 import re
-from collections import deque
+from collections import defaultdict, deque
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -213,6 +213,9 @@ def verify_result(delivery, history, result):
 
 def verify(run):
     """Check consistency only. Human review must establish the capture's provenance."""
+    require(isinstance(run, dict), "Expected a timeline or cohort")
+    if run.keys() & {"schema", "orders", "tools", "ledger"}:
+        return verify_cohort(run)
     mode = run["mode"]
     source = run["source"]
     require(source in ("host", "component", "synthetic"), "Missing evidence source")
@@ -330,6 +333,262 @@ def verify(run):
     require(len(messages) == 4 and all(messages), "Reused or missing message id")
     verdict = "observation only" if observation_only else "trace complete"
     return f"{source} {mode} {verdict}"
+
+
+# Single-tool evidence is a cohort on one clock. Keep the old per-chat format
+# above for historical captures, including its looser timing requirements.
+NATIVE_ENTRIES = DESKTOP_ENTRIES | {
+    "Codex Desktop local": (("ChatGPT", "Local"), ("Codex", "Local")),
+    "Claude desktop": (("Claude", "Chat"),),
+}
+TERMINALS = ("Claude Code terminal", "Codex CLI", "Kiro CLI", "Gemini CLI")
+
+
+def exact(record, fields="", **fixed):
+    """Reject undocumented or contradictory evidence, including true in place of 1."""
+    require(isinstance(record, dict), "Expected an evidence object")
+    require(record.keys() == set(fields.split()) | fixed.keys(), "Check evidence fields")
+    for field, value in fixed.items():
+        actual = record[field]
+        require(type(actual) is type(value) and actual == value, f"Unexpected {field}")
+
+
+def count(value):
+    require(type(value) is int and value >= 0, "Use nonnegative integer measurements")
+    return value
+
+
+def label(value):
+    require(isinstance(value, str) and value.strip() == value and value, "Missing alias")
+    return value
+
+
+def check_display(channel, view, receipt):
+    # Record the observed receipt in each view. A background result alone is insufficient.
+    if channel in TERMINALS:
+        exact(view, terminal=receipt, transcript=receipt)
+        return
+    native = channel in NATIVE_ENTRIES
+    exact(
+        view,
+        "app entry" if native else "",
+        untouched=receipt,
+        after_scroll=receipt,
+        reopened=receipt,
+    )
+    if native:
+        require((view["app"], view["entry"]) in NATIVE_ENTRIES[channel], "Wrong chat entry")
+
+
+def check_ledger(ledger, expected):
+    # Compare one final credit_turns record per outgoing message with independent
+    # balance snapshots. All amounts are integer hundredths of a credit.
+    exact(ledger, "before after turns reward", price=100)
+    price, reward = ledger["price"], count(ledger["reward"])
+    require(reward <= price, "Reward exceeds price")
+    rows = ledger["turns"]
+    require(isinstance(rows, list) and len(rows) == len(expected), "Missing or extra charge")
+    ids = set()
+    settled = 0
+    for row in rows:
+        exact(row, "id task message state", reward=reward)
+        ids.add(label(row["id"]))
+        request = label(row["task"]), count(row["message"])
+        require(request in expected and row["state"] == expected.pop(request), "Wrong settlement")
+        settled += row["state"] == "settled"
+    require(len(ids) == len(rows) and not expected, "Duplicate ledger record")
+    before, after = ledger["before"], ledger["after"]
+    for snapshot in (before, after):
+        exact(snapshot, "buyer seller", held=0, pending=0)
+        count(snapshot["buyer"])
+        count(snapshot["seller"])
+    require(before["buyer"] - after["buyer"] == settled * price, "Wrong buyer charge")
+    require(after["seller"] - before["seller"] == settled * reward, "Wrong Worker earnings")
+
+
+def verify_cohort(run):
+    """One Basic order or three simultaneous Autonomous orders plus a quiet sibling."""
+    exact(
+        run,
+        "channel version platform mode source worker control orders ledger",
+        schema=2,
+        tools=["ask_for_help"],
+    )
+    mode, channel, source = run["mode"], label(run["channel"]), run["source"]
+    require(channel in REQUIRED, "Use the exact matrix entry for the client")
+    require(mode in ("basic", "autonomous"), "Invalid mode")
+    require(source in ("synthetic", "host", "component"), "Invalid capture source")
+    label(run["version"])
+    label(run["platform"])
+    worker, control = run["worker"], run["control"]
+    exact(worker, "id model version", kind="Kiro")
+    exact(control, "session identity grant started_ms ended_ms", turns=0, orders=0, subscriptions=0)
+    for value in (
+        worker["id"],
+        worker["model"],
+        worker["version"],
+        control["identity"],
+        control["grant"],
+    ):
+        label(value)
+    require(worker["id"] != control["identity"], "Worker must be independent")
+    end = count(control["ended_ms"])
+    require(count(control["started_ms"]) < end, "Invalid control window")
+    autonomous = mode == "autonomous"
+    orders = run["orders"]
+    require(
+        isinstance(orders, list) and len(orders) == (3 if autonomous else 1), "Wrong group size"
+    )
+    seen = defaultdict(set)
+    seen["session"].add(label(control["session"]))
+    ledger = {}
+    rounds = [[], [], []]
+    for order in orders:
+        exact(
+            order,
+            "session task steps event_approvals view",
+            identity=control["identity"],
+            grant=control["grant"],
+            prompts=1,
+            tool_approvals=0,
+            post_handoff_matches=0,
+        )
+        require(count(order["event_approvals"]) <= int(autonomous), "Excess event approvals")
+        verify_order(order, run, seen, ledger, rounds)
+        delivery = order["steps"][-1]
+        check_display(channel, order["view"], delivery["receipt"])
+    if autonomous:
+        # All outgoing messages must exist before the first Worker pickup. Sibling
+        # replies can commit in a different order from their observed completions.
+        for batch in rounds:
+            ends, pickups, outgoing, incoming = zip(*batch, strict=True)
+            require(
+                min(pickups) >= max(ends) + 5000, "Worker read before all three chats were idle"
+            )
+            require(max(outgoing) < min(incoming), "Message order contradicts the Worker gate")
+    check_ledger(run["ledger"], ledger)
+    return f"{source} {mode} single-tool cohort complete"
+
+
+def verify_order(order, run, seen, ledger, rounds):
+    autonomous = run["mode"] == "autonomous"
+    worker = run["worker"]["id"]
+    start, end = run["control"]["started_ms"], run["control"]["ended_ms"]
+
+    def unique(kind, value):
+        if kind == "message":
+            require(count(value) > 0, "Invalid message")
+        else:
+            label(value)
+        require(value not in seen[kind], f"Reused {kind}")
+        seen[kind].add(value)
+        return value
+
+    session = unique("session", order["session"])
+    task = unique("task", order["task"])
+    require(isinstance(order["steps"], list), "Missing timeline")
+    steps, reads = deque(), deque()
+    previous = start
+    for row in order["steps"]:
+        require(isinstance(row, dict) and "ms" in row, "Missing timestamp")
+        now = count(row["ms"])
+        require(previous <= now <= end, "Check common clock and control coverage")
+        previous = now
+        if row.get("step") == "worker_read":
+            exact(row, "ms message", step="worker_read", session=session, task=task, worker=worker)
+            count(row["message"])
+            reads.append(row)
+        else:
+            steps.append(row)
+
+    def take(step, fields="", **fixed):
+        require(steps and steps[0].get("step") == step, f"Expected {step}")
+        item = steps.popleft()
+        exact(item, "ms " + fields, step=step, session=session, task=task, **fixed)
+        return item
+
+    sent = take("handoff", "message offer turn", worker=worker)
+    unique("offer", sent["offer"])
+    turn = unique("turn", sent["turn"])
+    if autonomous:
+        active = take("active", "transport subscription", name="message.created")
+        subscription = unique("subscription", active["subscription"])
+        require(active["transport"] in ("push", "webhook"), "Invalid event transport")
+        require(active["ms"] - sent["ms"] <= 120000, "Late activation")
+        if steps and steps[0].get("step") == "catch_up":
+            verify_event_read(take("catch_up", "started_ms wait_seconds", turn=turn), active, False)
+    for i in range(3):
+        msg = unique("message", sent["message"])
+        final = i == 2
+        ledger[task, msg] = "settled" if final else "released"
+        if autonomous:
+            idle = take("end_turn", turn=turn)
+        else:
+            last = sent["ms"]
+            while steps and steps[0].get("step") == "read":
+                empty = take(
+                    "read", "started_ms", turn=turn, wait_seconds=15, after=msg, next_after=msg
+                )
+                require(
+                    last <= count(empty["started_ms"]) <= empty["ms"] - 15000, "Incomplete wait"
+                )
+                last = empty["ms"]
+            if not i:
+                require(last > sent["ms"], "Need an empty check before the first question")
+        reply = take(
+            "delivery" if final else "question",
+            "message receipt" if final else "message",
+            parent=msg,
+            worker=worker,
+        )
+        response = unique("message", reply["message"])
+        require(response > msg, "Invalid reply order")
+        require(reads, "Missing Worker read")
+        read = reads.popleft()
+        require(
+            read["message"] == msg and sent["ms"] <= read["ms"] <= reply["ms"], "Wrong Worker read"
+        )
+        receipt = {"receipt": unique("receipt", reply["receipt"])} if final else {}
+        if autonomous:
+            rounds[i].append((idle["ms"], read["ms"], msg, response))
+            event = take("event", "event_id", subscription=subscription, message=response)
+            trigger = unique("event", event["event_id"])
+            wake = take("wake", "turn", trigger=trigger)
+            turn = unique("turn", wake["turn"])
+            result = take("read", "started_ms wait_seconds", turn=turn, message=response, **receipt)
+            verify_event_read(result, wake, False)
+            require(result["ms"] - reply["ms"] <= 300000, "Late wake or read")
+        else:
+            if not i:
+                require(reply["ms"] - sent["ms"] >= 40000, "Delay the first question")
+            result = take(
+                "read",
+                "started_ms wait_seconds",
+                turn=turn,
+                message=response,
+                after=msg,
+                next_after=response,
+                **receipt,
+            )
+            begin = count(result["started_ms"])
+            require(last <= begin <= result["ms"] <= sent["ms"] + 600000, "Invalid Basic timing")
+            wait = count(result["wait_seconds"])
+            require(wait in (0, 15), "Invalid Basic wait")
+            if wait:
+                # A call started after the reply is already available cannot sleep.
+                # A tie on the common millisecond clock admits either outcome.
+                require(begin <= reply["ms"], "Basic wait after an available reply")
+                require(result["ms"] - begin >= wait * 1000, "Incomplete wait")
+            else:
+                require(begin >= reply["ms"], "Immediate read before reply")
+        if final:
+            take(
+                "result", turn=turn, message=response, visible=True, delivery_match=True, **receipt
+            )
+        else:
+            sent = take("answer", "message", turn=turn, parent=response)
+            require(count(sent["message"]) > response, "Answer out of order")
+    require(not reads and not steps, "Unexpected activity")
 
 
 def main():

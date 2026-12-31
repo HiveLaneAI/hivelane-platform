@@ -192,7 +192,8 @@ class HostedClient:
 
     def reply_route_active(self, thread):
         row = self.grant("hivelane:messages", record_activity=False)
-        if not self.app.state.mcp_events.allowed(row):
+        events = self.app.state.mcp_events
+        if not events or not events.allowed(row):
             return False
         with self.app.state.worker_check.database.connect() as c:
             _, route = event_binding(c, {"id": thread}, row["agent_id"])

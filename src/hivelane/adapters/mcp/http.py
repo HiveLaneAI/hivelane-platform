@@ -27,10 +27,12 @@ from hivelane.api.dependencies import AccountOwner, Credentials
 from hivelane.errors import DomainError
 from hivelane.models import Input, Login, ShortText
 from hivelane.modules.authorization.oauth import (
+    REQUESTER_SCOPES,
     SCOPES,
     SUPPORTED_SCOPES,
     OAuthStore,
     purpose_options,
+    requester_setup,
 )
 from hivelane.security import token_digest
 
@@ -101,26 +103,35 @@ def install(application, database, configuration):
         events = DeliveryEvents(client, configuration)
         application.state.mcp_events = events
         extensions.append(events)
-    # Hosts can refresh tool descriptions separately from initialization after OAuth.
-    invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
-    identity_entry = (
-        invite_entry + IDENTITY_ENTRY + " " + (EVENT_ENTRY if extensions else BASIC_ENTRY)
-    )
-    server = create_server(
-        client,
-        extensions=extensions,
-        event_replies=bool(extensions),
-        onboarding=identity_entry + ONBOARDING,
-        identity_description=identity_entry,
-        token_verifier=provider,
-        auth=auth,
-    )
-    add_notification_tools(server, client)
-    invite_origin = (
-        (configuration.site_origin or base) if configuration.friend_invites_enabled else None
-    )
-    if invite_origin:
-        add_invite_tool(server, client, invite_origin)
+    requester_mode = ""
+    if configuration.mcp_ask_for_help:
+        from .ask_for_help import GUIDE, requester_server
+
+        requester_mode = "events" if extensions else "basic"
+        steps = [requester_setup(resource, events=bool(extensions)), GUIDE]
+        server = requester_server(client, extensions=extensions, token_verifier=provider, auth=auth)
+    else:
+        # Hosts can refresh tool descriptions separately from initialization after OAuth.
+        invite_entry = INVITE_ENTRY if configuration.friend_invites_enabled else ""
+        identity_entry = (
+            invite_entry + IDENTITY_ENTRY + " " + (EVENT_ENTRY if extensions else BASIC_ENTRY)
+        )
+        server = create_server(
+            client,
+            extensions=extensions,
+            event_replies=bool(extensions),
+            onboarding=identity_entry + ONBOARDING,
+            identity_description=identity_entry,
+            token_verifier=provider,
+            auth=auth,
+        )
+        add_notification_tools(server, client)
+        invite_origin = (
+            (configuration.site_origin or base) if configuration.friend_invites_enabled else None
+        )
+        steps = setup_steps(resource, invite_origin=invite_origin, events=bool(extensions))
+        if invite_origin:
+            add_invite_tool(server, client, invite_origin)
     if extensions:
         server.middleware.append(events.advertise)
     host = urlsplit(base).netloc
@@ -164,7 +175,6 @@ def install(application, database, configuration):
     router = APIRouter()
 
     guide = resource + "/setup"
-    steps = setup_steps(resource, invite_origin=invite_origin, events=bool(extensions))
 
     @router.get("/mcp/setup", response_class=PlainTextResponse)
     async def setup_page():
@@ -186,18 +196,21 @@ def install(application, database, configuration):
                 "If it shows connected and your task is still waiting, send 繼續 (Continue) once. "
                 "No need to repeat your request. If work has resumed, skip this step."
             )
+        scopes = data["params"]["scopes"]
+        if requester_mode:
+            scopes = [scope for scope in scopes if scope in REQUESTER_SCOPES]
         replacements = {
+            "{{REQUESTER_MODE}}": requester_mode,
             "{{REQUEST_ID}}": ticket,
             "{{CSRF}}": data["browser_token"],
             "{{SIGN_IN_URL}}": "/sign-in?"
             + urlencode({"return_to": f"/oauth/consent?request={ticket}"}),
             "{{CLIENT_NAME}}": client_name,
             "{{RESUME_HINT}}": resume_hint,
-            "{{GRANTS}}": json.dumps(purpose_options(data["params"]["scopes"])),
+            "{{GRANTS}}": json.dumps(purpose_options(scopes)),
             "{{REDIRECT_HOST}}": urlsplit(data["params"]["redirect_uri"]).netloc,
             "{{SCOPES}}": "".join(
-                f'<li data-scope="{scope}">{html.escape(SCOPES[scope])}</li>'
-                for scope in data["params"]["scopes"]
+                f'<li data-scope="{scope}">{html.escape(SCOPES[scope])}</li>' for scope in scopes
             ),
         }
         page = (WEB / "consent.html").read_text()
@@ -235,6 +248,13 @@ def install(application, database, configuration):
     @router.post("/oauth/approve")
     def approve(data: Consent, request: Request):
         cookie = browser_check(request, data)
+        # Restrict new approvals to the choices rendered by this instance.
+        # The store still enforces the client's registered and requested scopes.
+        if requester_mode and data.allow:
+            if data.purpose != "requester" or data.manage_worker_notifications:
+                raise DomainError(403, "This connection only supports finding help")
+            if requester_mode == "basic" and data.manage_reply_notifications:
+                raise DomainError(403, "Reply notifications are unavailable for this connection")
         result = store.approve(
             data.request_id,
             cookie,

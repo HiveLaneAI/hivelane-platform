@@ -248,6 +248,11 @@ tests = [
 [G1]
 name = "Browser sessions and scoped hosted MCP share operations and access decisions"
 tests = [
+  "ask_setup::test_ask_setup_and_consent_keep_notifications_optional",
+  "ask_setup::test_ask_consent_cannot_expand_a_partial_registration",
+  "ask_setup::test_only_the_advertised_requester_options_can_be_approved",
+  "ask_setup::test_requester_only_consent_can_always_be_declined",
+  "ask_setup::test_fixed_scope_login_does_not_skip_requester_selection",
   "workspace_actors::test_agent_retirement_preserves_threads_without_privilege_or_login_transfer",
   "workspace_actors::test_disconnect_blocks_open_jobs_then_keeps_agent_available_for_reconnection",
   "mcp_consent::test_authorize_once_for_role_and_create_agent",
@@ -307,6 +312,20 @@ tests = [
 [G3]
 name = "Only authorized requests for the selected published service can wake a Worker"
 tests = [
+  "ask_basic::test_no_transport_or_notifications_three_exchanges_and_single_charge",
+  "ask_basic::test_push_without_consent_and_legacy_profile_choose_basic",
+  "ask_basic::test_webhook_only_decline_and_recover_on_same_order",
+  "ask_basic::test_deadline_follows_last_request_not_latest_note_or_read",
+  "ask_basic::test_disconnect_and_reconnect_during_wait_no_second_answer",
+  "ask_basic::test_revocation_while_waiting_blocks_late_response",
+  "ask_basic::test_worker_or_unset_purpose_cannot_match",
+  "ask_basic::test_pre_activation_reply_cannot_be_lost_when_grant_becomes_active",
+  "ask_basic::test_disconnect_during_answer_switches_to_basic",
+  "ask_basic::test_legacy_unaccepted_offer_requires_original_notification_permission",
+  "contact_basic_routing::test_basic_preserves_worker_and_never_dispatches_to_an_old_reply_route",
+  "contact_basic_routing::test_native_opt_in_on_same_grant_survives_basic_retry",
+  "contact_basic_routing::test_cannot_convert_a_legacy_order_or_reserve_from_public_http",
+  "contact_basic_routing::test_lost_authorization_rolls_back_basic_order_and_hold",
   "workspace_actors::test_personal_scope_never_switches_or_impersonates_an_agent",
   "workspace_actors::test_personal_web_requests_have_distinct_history_and_no_external_reply_route",
   "workspace_actors::test_manual_job_holds_first_dispatch_until_owner_approval",
@@ -404,6 +423,12 @@ tests = [
 [H3]
 name = "Agent turn accounting across browser, MCP, Webhook, retries and expiry"
 tests = [
+  "mcp_ask_for_help::test_only_one_tool_and_no_cross_grant_or_browser_access",
+  "mcp_ask_for_help::test_chinese_brief_does_not_require_spaces_or_a_rewritten_order",
+  "mcp_ask_for_help::test_concurrent_accept_retries_make_one_order_and_one_reservation",
+  "mcp_ask_for_help::test_credit_offer_requires_turn_billing_at_quote_and_commit",
+  "mcp_ask_for_help::test_recheck_notification_consent_and_reject_ambiguous_or_invalid_writes",
+  "mcp_ask_for_help::test_identical_briefs_three_live_channels_and_direct_replies",
   "mcp_request_scope::test_only_advertise_server_managed_write_handles",
   "mcp_request_scope::test_identical_briefs_are_new_orders_but_contact_retries_are_not",
   "mcp_request_scope::test_schema_refresh_cannot_reorder_a_selection_or_import_an_old_receipt",

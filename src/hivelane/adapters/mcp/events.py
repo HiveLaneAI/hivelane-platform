@@ -157,6 +157,7 @@ class DeliveryEvents(Extension):
 
     def __init__(self, client, configuration):
         self.client = client
+        self.ask_only = configuration.mcp_ask_for_help
         self.hosted_enabled = bool(configuration.hosted_skill_key)
         self.database = client.oauth.database
         self.streams = PushStreams(self) if configuration.mcp_event_stream else None
@@ -241,6 +242,8 @@ class DeliveryEvents(Extension):
     def subscription_grant(self, params):
         row = self.client.grant()
         self.client.oauth.rate_limit("mcp-events:" + row["grant_id"], 120, 60)
+        if self.ask_only and params.name != NAME:
+            raise MCPError(-32023, "Event not found", {"kind": "event"})
         if params.name == JOB:
             if not isinstance(params.arguments, JobFilter):
                 raise MCPError(-32602, "Expected a Worker agent_id")
@@ -272,9 +275,18 @@ class DeliveryEvents(Extension):
             if params.cursor is not None:
                 raise MCPError(-32602, "No further event pages")
             choices = [DESCRIPTOR] if allowed(row) else []
-            if self.hosted_enabled and allowed(row):
+            if self.ask_only:
+                description = (
+                    "A specialist's reply to one ask_for_help order. Subscribe once with "
+                    "conversation_id set to this chat's channel. After activation and on each "
+                    "matching event, read once with ask_for_help using only that channel. "
+                    "While active, never poll. If disconnected and checks are allowed, "
+                    "use Basic on the same channel. Never place another order."
+                )
+                choices = [dict(d, description=description) for d in choices]
+            elif self.hosted_enabled and allowed(row):
                 choices.append(hosted_events.DESCRIPTOR)
-            if jobs_allowed(row):
+            if not self.ask_only and jobs_allowed(row):
                 choices.append(JOB_DESCRIPTOR)
             modes = self.delivery_modes()
             return {"events": [dict(d, delivery=modes) for d in choices] if modes else []}

@@ -68,7 +68,7 @@ class MatchedConversation(NewConversation):
 class Contact(Input):
     invocation_id: ShortText
     conversation: MatchedConversation
-    reply_delivery: Literal["events"] | None = None
+    reply_delivery: Literal["basic", "events"] | None = None
 
 
 @router.get("/identity/agents")
@@ -394,7 +394,9 @@ def matching_turn(session_id: str, data: MatchTurn, request: Request, value: Act
 @agent_router.post("/matching/sessions/{session_id}/contacts")
 def contact(session_id: str, data: Contact, request: Request, value: Actor):
     grant = getattr(request.state, "requester_grant", None)
-    if data.reply_delivery and (not grant or not request.app.state.mcp_events):
+    if data.reply_delivery and (not grant or not grant.can_dispatch):
+        raise DomainError(403, "Reply reservations require a hosted MCP requester connection")
+    if data.reply_delivery == "events" and not request.app.state.mcp_events:
         raise DomainError(403, "Event subscriptions require an enabled hosted MCP connection")
     return request.app.state.platform_contact.create(
         value,
@@ -402,7 +404,8 @@ def contact(session_id: str, data: Contact, request: Request, value: Actor):
         data.invocation_id,
         data.conversation,
         requester_grant=grant,
-        event_replies=bool(data.reply_delivery),
+        reply_delivery=data.reply_delivery,
+        require_credit_hold=grant is not None and request.app.state.settings.mcp_ask_for_help,
     )
 
 

@@ -7,6 +7,19 @@ from hivelane.modules.catalog.access import can_request
 from hivelane.modules.commerce import turns
 
 
+def uses_order_policy(c):
+    return c.execute("SELECT 1 FROM order_policies WHERE active=1").fetchone() is not None
+
+
+def require_initial_hold(c, message_id):
+    """A quoted Credit order must have its first hold before the transaction commits."""
+    if not c.execute(
+        "SELECT 1 FROM credit_turns WHERE turn_key=? AND channel='agent' AND state='held'",
+        (f"agent:{message_id}",),
+    ).fetchone():
+        raise DomainError(409, "Credit billing unavailable for this offer. No order placed.")
+
+
 def reserve(c, thread, message_id, *, initial=False):
     """The first reservation selects turn billing for the entire job.
 
@@ -14,7 +27,7 @@ def reserve(c, thread, message_id, *, initial=False):
     configured order policy, when an owner changes settings mid-conversation.
     """
     if initial:
-        if c.execute("SELECT 1 FROM order_policies WHERE active=1").fetchone():
+        if uses_order_policy(c):
             return
     elif not c.execute(
         "SELECT 1 FROM credit_turns WHERE channel='agent' AND reference=?",
