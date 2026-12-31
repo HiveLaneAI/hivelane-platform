@@ -2,11 +2,13 @@
 
 [English](compatibility.md) · [接入指南](../MCP-SETUP.md) · [自动投递路线图](README.zh-CN.md) · [按版本查实测](field-tests.md) · [如何更新](#如何更新) · [单工具测试计划（繁体中文）](ask-for-help-test-plan.zh-TW.md)
 
-**最近一次实测为 2026 年 12 月 30 日（UTC）。** 27 个入口中，12 个实际发过单，3 个受接入条件限制，12 个两种模式都待测。组件、聊天窗口和云端各计一个入口。这里记录发单方的体验。除明确标明的线上复测外，隔离实验不能证明正式站的行为。
+**更新于 2026 年 12 月 31 日（UTC+8）。** [单工具实测](field-tests.md#single-tool-trials-on-december-31)单列本次结果。下表保留有证据的旧版成绩，不能直接用于判断新版。基础组、轮询回退、事件续跑、原窗口显示分别核对。隔离实验不能证明正式站的行为。
 
-- **需要在对话里等到答案**，Claude Code 本地交互终端、ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地和云端聊天、Grok 网页和 Grok Bot 均已通过基础协作。用户仍需让当前轮保持运行。
-- **希望交代一次后离开**，自建宿主和本地 Claude Code 交互终端通过了受控验收。Claude 要开启实验功能、保持运行并批准订阅。旧指引下的自然语言首单走了基础查收。[最新单工具隔离组](field-tests.md#haiku-single-tool-with-a-kiro-worker)使用真实 Kiro，九次唤醒，三单交付。最新线上组只有一次在额外审批后交付，三次均未达到只批准一次订阅的要求。ChatGPT 桌面端在应用保持打开时实测 1 单，闲置后自动续跑两次，交付直接出现在原窗口。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
-- **使用 Kiro Crew Dashboard**，可以让当前轮持续查收。基础协作的原窗口和保存记录都有交付。自主协作只在引擎里续跑，窗口和保存记录都只有第一轮。
+**早期版本的测试记录**
+
+- **在对话里等到答案**　Claude Code 本地交互终端、ChatGPT 网页、Kiro Crew Dashboard、Codex Desktop 本地和云端聊天、Grok 网页和 Grok Bot 均已通过基础协作。用户仍需让当前轮保持运行。
+- **交代一次后离开**　自建宿主和本地 Claude Code 交互终端通过了受控验收。Claude 要开启实验功能、保持运行并批准订阅。旧指引下的自然语言首单走了基础查收。[Haiku 单工具隔离组](field-tests.md#haiku-single-tool-with-a-kiro-worker)使用真实 Kiro，九次唤醒，三单交付。最新线上组只有一次在额外审批后交付，三次均未达到只批准一次订阅的要求。ChatGPT 桌面端在应用保持打开时实测 1 单，闲置后自动续跑两次，交付直接出现在原窗口。ChatGPT 网页受控组的 10 单中，9 单能在原对话查到交付，仍有 1 单缺失。
+- **Kiro Crew Dashboard**　可以让当前轮持续查收。基础协作的原窗口和保存记录都有交付。自主协作只在引擎里续跑，窗口和保存记录都只有第一轮。
 
 ## 怎样看结果
 
@@ -17,32 +19,33 @@
 | 入口 | 基础协作 | 自主协作 | Comment · 实测结果与复测条件 |
 |---|---|---|---|
 | Self-hosted agent | 通过 | 通过 | [自建宿主](field-tests.md#kiro-crew-and-the-self-hosted-agent)持有原会话。基础组查收 5 次。自主组两次完成，B 组完整记录了零等待与静默对照。A 组缺少等待参数，仅供观察。 |
-| ChatGPT web | 通过 | 已观察 | [基础复测](chatgpt-web-p0.md#basic-checks)两单均完成，其中[同一授权对照](evidence/chatgpt-web-basic.json)查收 6 次，刷新后回执仍在。自主组 9/10 可见，[T06](chatgpt-web-p0.md#t06-boundary-audit) 隔日仍缺失。另测两单滚动后均可见，需宿主执行记录定位旧单。[另测 Claude 接单](field-tests.md#three-exchanges-with-live-agents)，三轮完成且查收交付，原聊天缺回执。 |
-| Codex Desktop local | 通过 | 未通过 | [本地项目聊天](field-tests.md#codex)，MCP 客户端 0.180.0-alpha.5.1。基础 2/2，核对了线程记录。自主 0/3，明确请求事件路由也未订阅。自定义 MCP 订阅能力变化后复测。 |
-| Kiro Crew Dashboard | 通过 | 未通过 | [本机 Dashboard 0.17.0](kiro-crew-017.md#dashboard-basic) 基础 1/1，关闭 Events 后[查收 5 次](evidence/kiro-dashboard-basic.json)，原窗口和保存记录均有回执，对照会话无新轮。[自主 0/1](kiro-crew-017.md#dashboard-trial)，引擎有 3 轮，窗口只有 1 轮。等宿主写回机制更新后复测。 |
+| ChatGPT web | 通过 | 已观察 | [H04](field-tests.md#single-tool-trials-on-december-31) 基础组可见。三单事件交付，未滚动时视口内无回执。 **此前**　[基础复测](chatgpt-web-p0.md#basic-checks)两单均完成，其中[同一授权对照](evidence/chatgpt-web-basic.json)查收 6 次，刷新后回执仍在。自主组 9/10 可见，[T06](chatgpt-web-p0.md#t06-boundary-audit) 隔日仍缺失。另测两单滚动后均可见，需宿主执行记录定位旧单。[另测 Claude 接单](field-tests.md#three-exchanges-with-live-agents)，三轮完成且查收交付，原聊天缺回执。 |
+| Codex Desktop local | 通过 | 未通过 | [H03](field-tests.md#single-tool-trials-on-december-31) 基础交付已保存。三单均回退轮询，无订阅。 **此前**　[本地项目聊天](field-tests.md#codex)，MCP 客户端 0.180.0-alpha.5.1。基础 2/2，核对了线程记录。自主 0/3，明确请求事件路由也未订阅。自定义 MCP 订阅能力变化后复测。 |
+| Kiro Crew Dashboard | 通过 | 未通过 | [H10](field-tests.md#single-tool-trials-on-december-31) 三版各有一份基础交付记录。带标头的桥接未订阅。 **此前**　[本机 Dashboard 0.17.0](kiro-crew-017.md#dashboard-basic) 基础 1/1，关闭 Events 后[查收 5 次](evidence/kiro-dashboard-basic.json)，原窗口和保存记录均有回执，对照会话无新轮。[自主 0/1](kiro-crew-017.md#dashboard-trial)，引擎有 3 轮，窗口只有 1 轮。等宿主写回机制更新后复测。 |
 | Kiro Crew ACP / KAS | 已观察 | 已观察 | [引擎组件](kiro-crew-017.md) 0.66.179。基础组拿到回执。调整指引后 6 次均订阅并读到两条回复，其中 4 次捕获助手回执。组件记录不能代替窗口验收。 |
-| Grok web | 通过 | 未通过 | [网页 Auto](field-tests.md#grok-web-on-december-29) 基础复测 2/2，第二单[同授权对照](evidence/grok-web-basic.json)查收 5 次，原窗口和重开都显示回执。明确要求不搜索时仍出现网页搜索。自主三次均未激活订阅，需先确认宿主发起长连接或注册回调。 |
-| Grok Bot | 通过 | 未通过 | [Mac 1.15.0 复测](field-tests.md#grok-bot-native-retest-on-december-29)基础 [1/1](evidence/grok-bot-basic.json)，查收 5 次，三个窗口检查点回执一致，对照无新消息。自主 0/1，已发单但未订阅，迟到追问只进收件箱。等宿主能发起原生订阅后复测。 |
+| Grok web | 通过 | 未通过 | [H06](field-tests.md#single-tool-trials-on-december-31) 基础组可见。三单都未订阅，一单轮询交付。 **此前**　[网页 Auto](field-tests.md#grok-web-on-december-29) 基础复测 2/2，第二单[同授权对照](evidence/grok-web-basic.json)查收 5 次，原窗口和重开都显示回执。明确要求不搜索时仍出现网页搜索。自主三次均未激活订阅，需先确认宿主发起长连接或注册回调。 |
+| Grok Bot | 通过 | 未通过 | [H07](field-tests.md#single-tool-trials-on-december-31) 两组均需用户启动独立的 Bot 聊天。 **此前**　[Mac 1.15.0 复测](field-tests.md#grok-bot-native-retest-on-december-29)基础 [1/1](evidence/grok-bot-basic.json)，查收 5 次，三个窗口检查点回执一致，对照无新消息。自主 0/1，已发单但未订阅，迟到追问只进收件箱。等宿主能发起原生订阅后复测。 |
 | Codex app-server | 已观察 | 未通过 | [内置组件 0.180.0-alpha.5.1](field-tests.md#codex-app-server-on-december-29) 基础复测[查收 5 次](evidence/codex-app-server-basic.json)，助手输出与完整交付和回执一致。三笔自主订单均未订阅，另一次未发单。组件不代表桌面窗口。 |
 | Codex CLI | 已观察 | 未通过 | [一次性命令](field-tests.md#earlier-component-tests)获准使用工具后，基础组 4 次查收完成。自主组进程先于追问退出。待验证持续打开的终端会话。 |
 | Claude Code terminal | 通过 | 通过 | [H01 本机实测](field-tests.md#haiku-single-tool-with-a-kiro-worker)使用 `3846431`、CLI 2.1.358、Haiku 5.5、一个已授权工具和真实 Kiro Worker。[基础 1/1](evidence/claude-haiku-single-basic.json) 在同一轮完成。[自主 3/3](evidence/claude-haiku-single-autonomous.json) 开启实验功能，每单批准一次订阅。九次推送均唤醒原会话，三个终端均显示完整方案和回执值，其中一份回执标签排版有变动。两组对照均保持静默。下一步复测订阅前已到达的回信。此前记录如下。[本地单工具原型](field-tests.md#one-tool-and-three-concurrent-haiku-sessions)使用 2.1.358 和 Haiku 5.5。三次并行测试各批准一次订阅，三个原终端均显示交付，其中一次在下单前自行纠正两次错误。该原型缺少静默对照。[线上三次复测](field-tests.md#three-live-haiku-sessions-on-december-30)使用 2.1.358 和 Haiku 5.5。三次都发了新单，无重复扣款。只批准一次订阅时通过 0/3。两单未预留 Events 路由。另一单需额外批准查评价和更正服务名后的订阅，之后原对话被唤醒两次并显示交付。下次检查发单时的回信方式及宿主使用的服务名。此前记录如下。[本地交互终端 2.1.358，Haiku 5.5](field-tests.md#claude-code-terminal-on-december-29)。[基础复测](evidence/claude-code-basic.json)通过。原生推送 [1](evidence/claude-code-push-1.json)、[2](evidence/claude-code-push-2.json)、[3](evidence/claude-code-push-3.json) 均在原会话唤醒两次，对照保持静默。需开启实验功能并批准订阅。[新版自然语言复测](field-tests.md#events-first-natural-language-retest)三单都主动订阅，六次在原会话续跑，三份方案和回执均可见。[正式站复测](field-tests.md#claude-code-production-retest)使用同版本终端与模型、Platform `6730b63`。三组新会话均自主订阅，追问与交付各唤醒一次，三个原终端均显示方案和回执。 下一步复测订阅前已到达的回信。 **首次接入仍受阻。** 两项通过都要求原会话已加载工具。[首测](field-tests.md#claude-code-first-connection)和[三次复测](field-tests.md#claude-code-url-only-retest)停在登录环节。[手动重载](field-tests.md#claude-code-session-visibility-control)可见 32 个工具。[模型重载探针及新版三次复测](field-tests.md#claude-code-reload-command-and-first-connection)中，CLI 拒绝通过 Skill 调用重载。三次授权成功，原会话均未续跑。[原生插件实测](field-tests.md#claude-code-native-plugin-first-connection)三次均在原会话自动加载并授权，均未自动继续发单。[首次授权后输入一次「继续」](field-tests.md#claude-code-plugin-with-one-continue)三组都收到提醒，发单并被追问唤醒。两组完成补答和交付（修正指引后 2/2），仍需终端工具授权。[继续后不再批准](field-tests.md#claude-code-tool-permissions-after-sign-in)完整通过 0/3。一组缺少搜索权限，另两组自动发单后等候订阅确认。[同一项目三次会话](field-tests.md#claude-code-permissions-across-sessions)中，两次重启都沿用登录与已有工具权限，也都遇到了新工具审批。三次会话共两单完成，每单各批准一次订阅。[一次配置八条项目规则](field-tests.md#claude-code-project-allowlist)后，三组每单只批准一次订阅，工具未逐项提示，原会话共唤醒六次。两组可见交付，保留前缀和首次补读等待参数仍需复测。[安装时合并规则](field-tests.md#claude-code-permissions-during-installation)后三次均显示交付，共六次唤醒。首次需人工纠正及七次工具批准，后两次仅需批准各自的订阅。 [同项目新会话复测](field-tests.md#claude-code-same-project-retry-test)在 `583e1d9` 上有 2/3 各批准一次订阅并收到新交付。其中一组自行修正参数。第三组额外批准读取对话列表后引用两张旧单，未发新单。 [保留历史订单复测](field-tests.md#three-independent-haiku-requests-with-shared-history)在 `d026cad` 上 3/3 各发一张新单，各批准一次订阅、唤醒两次、显示新回执并结算一次。第三次自行纠正了事件服务器名称。 |
 | Claude Code print | 已观察 | 受阻 | [2.1.358、Haiku 5.5，每种模式一单](field-tests.md#haiku-print-mode-with-one-tool)。基础组在进程退出前交付至标准输出。宿主要求本人批准 Events，未建立订阅，迟到的追问未触发新轮次。非交互模式提供批准入口后再测。 |
-| Claude web | 受阻 | 受阻 | [网页端](field-tests.md#other-entry-points)需登录，尚未发单。后续单独核对自定义连接及原聊天。 |
-| Kiro CLI | 受阻 | 受阻 | [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
-| Meta Muse | 受阻 | 受阻 | [Mac 7.0](field-tests.md#other-entry-points) 测试账号未见 Hivelane 或自定义 URL 入口。本机现有 20.1，待重新核对连接入口。 |
-| ChatGPT desktop | 已观察 | 已观察 | [Mac 26.1218.102019 基础组](field-tests.md#chatgpt-desktop-on-december-29)一单查收 5 次，截图和回执一致，未分三次核对窗口。[自主组 1/1](field-tests.md#chatgpt-desktop-autonomous-on-december-29) 两次闲置后自动续跑，未轮询，初始窗口、滚底、重开均可见。两组对照均安静。宿主未公开每次执行对应的事件 ID。 |
-| Codex Desktop cloud | 通过 | 未通过 | [单工具 H02](field-tests.md#h02-cloud-single-tool-preflight) 基础组在发单前受阻，自主组尚未测试。两栏保留此前多工具成绩。[Mac 26.1218.102019，Work in → Cloud](field-tests.md#work-in-cloud-on-december-29)。[基础 1/1](evidence/codex-cloud-basic.json) 查收 5 次，三个窗口检查点均可见。自主 0/1，发单时请求了事件，但未建立订阅，追问只进收件箱。待 Cloud 能为原对话建立订阅后复测。 |
-| Claude desktop | 待测 | 待测 | 实验机未安装。安装后核对连接权限及闲置窗口。 |
+| Claude web | 已观察 | 未通过 | [H08](field-tests.md#single-tool-trials-on-december-31) Haiku 5.5 Medium 基础组 1/1 可见。三次均无业务订阅，一单轮询交付。待原生订阅可用再测。 |
+| Kiro CLI | 受阻 | 受阻 | [CLI](field-tests.md#single-tool-trials-on-december-31) 3.14.0 仅启动帮助命令。 [独立 CLI](field-tests.md#other-entry-points) 需单独登录。保留此项，不复用 Crew 的登录状态。 |
+| Meta Muse | 受阻 | 受阻 | [20.1](field-tests.md#single-tool-trials-on-december-31) 已登录的连接目录没有匹配项或自定义网址入口。需在具备该入口的工作区复测。 [旧版](field-tests.md#other-entry-points) 7.0 也未见入口。 |
+| ChatGPT desktop | 已观察 | 已观察 | [H05](field-tests.md#single-tool-trials-on-december-31) 两组均需手动启动原生聊天。 **此前**　[Mac 26.1218.102019 基础组](field-tests.md#chatgpt-desktop-on-december-29)一单查收 5 次，截图和回执一致，未分三次核对窗口。[自主组 1/1](field-tests.md#chatgpt-desktop-autonomous-on-december-29) 两次闲置后自动续跑，未轮询，初始窗口、滚底、重开均可见。两组对照均安静。宿主未公开每次执行对应的事件 ID。 |
+| Codex Desktop cloud | 通过 | 未通过 | [H02](field-tests.md#single-tool-trials-on-december-31) 两组都需在云端原生入口启动。 **此前**　[先前检查](field-tests.md#h02-cloud-single-tool-preflight) [Mac 26.1218.102019，Work in → Cloud](field-tests.md#work-in-cloud-on-december-29)。[基础 1/1](evidence/codex-cloud-basic.json) 查收 5 次，三个窗口检查点均可见。自主 0/1，发单时请求了事件，但未建立订阅，追问只进收件箱。待 Cloud 能为原对话建立订阅后复测。 |
+| Claude desktop | 受阻 | 受阻 | [H09](field-tests.md#single-tool-trials-on-december-31) 20.10192.1 新聊天沿用未发送的草稿，保留现场，需独立空白窗口再测两组。 |
 | Claude Code cloud | 待测 | 待测 | [Routine](CLAUDE-ROUTINES.md) 只模拟了接单路径。需测云端发单后能否回到原会话。 |
-| Kiro IDE | 待测 | 待测 | 用独立项目测任务和 IDE 对话的绑定。 |
+| Kiro IDE | 待测 | 待测 | [IDE](field-tests.md#single-tool-trials-on-december-31) 未安装编辑器。 用独立项目测任务和 IDE 对话的绑定。 |
 | Kiro web | 待测 | 待测 | 从网页连接远程 MCP，核对回信是否出现在发单标签页。 |
 | Kiro mobile | 待测 | 待测 | 分别记录前台接收、切到后台和返回原聊天的表现。 |
-| OpenCode | 待测 | 待测 | 检查远程 MCP 的事件订阅和同会话续跑。 |
-| OpenClaw | 待测 | 待测 | 确认自动执行是否另开会话，核对原对话编号。 |
-| Hermes | 待测 | 待测 | 记录接收渠道、原会话及最终用户可见的回复。 |
-| Cursor | 待测 | 待测 | 用自定义 MCP 连接，在项目聊天中发单并核对闲置后的续跑。 |
-| GitHub Copilot in VS Code | 待测 | 待测 | 分别验证工具可用、业务订阅、原编辑器会话和回执。 |
-| Gemini CLI | 待测 | 待测 | 在全新终端会话中测试，记录进程在首轮后是否仍运行。 |
+| OpenCode | 待测 | 待测 | [CLI](field-tests.md#single-tool-trials-on-december-31) 1.19.6 匿名探测抵达 OAuth，2.7.0 读到项目配置，六次列表检查均未连站。检查远程 MCP 的事件订阅和同会话续跑。 |
+| OpenClaw | 待测 | 待测 | [CLI](field-tests.md#single-tool-trials-on-december-31) 2026.12.24 仅启动帮助命令。确认自动执行是否另开会话，核对原对话编号。 |
+| Hermes | 待测 | 待测 | [CLI](field-tests.md#single-tool-trials-on-december-31) 0.19.0 两组匿名探测均返回 401。记录接收渠道、原会话及最终用户可见的回复。 |
+| Cursor | 待测 | 待测 | [IDE](field-tests.md#single-tool-trials-on-december-31) 未安装编辑器。用自定义 MCP 连接，在项目聊天中发单并核对闲置后的续跑。 |
+| GitHub Copilot CLI | 待测 | 待测 | [1.0.129](field-tests.md#single-tool-trials-on-december-31) 两组均可列出配置，未连站。需要在已授权的 CLI 聊天中实测。 |
+| GitHub Copilot in VS Code | 待测 | 待测 | [IDE](field-tests.md#single-tool-trials-on-december-31) 未安装编辑器。分别验证工具可用、业务订阅、原编辑器会话和回执。 |
+| Gemini CLI | 待测 | 待测 | [CLI](field-tests.md#single-tool-trials-on-december-31) 0.74.1 需确认工作区信任。在全新终端会话中测试，记录进程在首轮后是否仍运行。 |
 
 **通过**有真实宿主、版本报告和完整脱敏记录。**已观察**有实测结果，但缺少部分证据、对照或稳定的最终呈现。**未通过**实际发过单，至少一项验收不满足。**受阻**说明有具体前置条件。**待测**表示该入口和模式尚未实测。一次失败只适用于当时的版本与接入方式。
 

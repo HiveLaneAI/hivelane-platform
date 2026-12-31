@@ -7,18 +7,27 @@
 | Order | Platform | Basic | Autonomous |
 |---|---|---|---|
 | 01 | Claude Code CLI | [✅ 1/1](evidence/claude-haiku-single-basic.json) | [✅ 3/3](evidence/claude-haiku-single-autonomous.json) |
-| 02 | Codex Cloud Environment | [Blocked before ordering](field-tests.md#h02-cloud-single-tool-preflight) | ⬜ |
-| 03 | Codex Desktop local | ⬜ | ⬜ |
-| 04 | ChatGPT Web | ⬜ | ⬜ |
-| 05 | ChatGPT Desktop | ⬜ | ⬜ |
-| 06 | Grok Web | ⬜ | ⬜ |
-| 07 | Grok Bot | ⬜ | ⬜ |
-| 08 | Claude Web | ⬜ | ⬜ |
-| 09 | Claude Desktop | ⬜ | ⬜ |
-| 10 | Kiro Crew Dashboard | ⬜ | ⬜ |
+| 02 | Codex Cloud Environment | Blocked before ordering | Needs a native Cloud chat |
+| 03 | Codex Desktop local | 1/1 in thread history, view unchecked | 0/3 subscriptions, 3 polling deliveries |
+| 04 | ChatGPT Web | 1/1 visible | 3/3 event deliveries, 0/3 visible before scrolling |
+| 05 | ChatGPT Desktop | Native chat required | Native chat required |
+| 06 | Grok Web | 1/1 visible | 0/3 subscriptions, 1 polling delivery |
+| 07 | Grok Bot | Owner must start | Owner must start |
+| 08 | Claude Web | 1/1 visible | 0/3 business subscriptions, 1 polling delivery |
+| 09 | Claude Desktop | New Chat retained a draft | Needs an empty chat |
+| 10 | Kiro Crew Dashboard | 1/1 saved, 2/2 extra retests | 0/3 subscriptions, separate direct approval pending |
 
-⬜ means untested in this cohort. ✅ counts completed orders that passed
-the checks for the specified entry point. In the [H01 local trial](field-tests.md#haiku-single-tool-with-a-kiro-worker),
+[December 31 observations and next checks](field-tests.md#single-tool-trials-on-december-31) · [Kiro diagnostics and retests](field-tests.md#kiro-crew-dashboard-single-tool-retest-on-december-31)
+
+✅ requires a complete passing trace. Other numbers describe only the recorded stage.
+On `4dd1ed6` five hosts placed 20 primary orders. All five Basic orders completed.
+Of 15 Autonomous attempts, three completed via Events, five by polling and seven
+did not complete. ChatGPT web made nine reads after nine callbacks and showed
+all three receipts after scrolling and after reload. The untouched view and
+native timing requirements remain unmet. Four other hosts were blocked before
+ordering and are excluded from the failure counts.
+
+In the earlier [H01 local trial](field-tests.md#haiku-single-tool-with-a-kiro-worker),
 Haiku used a preauthorized tool. All nine pushes resumed the original sessions.
 Both controls stayed quiet. One receipt label changed formatting.
 Retest every platform with the single tool. Keep earlier results for comparison. Pin the candidate, Worker version, actual model and policy per batch.
@@ -145,8 +154,8 @@ agent as diagnostic controls. Obtain separate access for each product.
   settings from results obtained after enabling experimental features.
 - **H01p print.** The [CLI reference](https://code.claude.com/docs/en/cli-reference)
   describes a one-shot query. See [background MCP work on exit](https://code.claude.com/docs/en/headless#mcp-work-when-a-non-interactive-run-ends).
-  Native Events currently require an interactive local terminal. Expect a
-  limitation and keep both results pending until observed.
+  [The print trial](field-tests.md#haiku-print-mode-with-one-tool) completed Basic
+  in stdout and stopped at native approval in the Events arm.
 
 ### H01p
 

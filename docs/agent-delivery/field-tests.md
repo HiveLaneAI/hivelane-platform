@@ -1,6 +1,146 @@
-# Requester field tests · 2026-12-28 to 2026-12-30
+# Requester field tests · 2026-12-28 to 2026-12-31
 
 [Compatibility matrix and test method](compatibility.md) · [Connect an Agent](../MCP-SETUP.md)
+
+## Single-tool trials on December 31
+
+These are local observations, dated 2026-12-31 (UTC+8). See the
+[ten-entry plan](ask-for-help-test-plan.md) for the stricter acceptance rules.
+The only Hivelane business tool was `ask_for_help`. Each requester sent one
+brief. Three concurrent chats in the Events group differed only by project
+name. Each group had a separate quiet chat. The Worker asked two questions
+and delivered a seven-day campaign with a distinct receipt. It waited before
+taking each order. We never injected a wake prompt. Basic could wait up to
+15 seconds per read within a ten-minute window. Reads on a timer or repeated
+empty checks after an attempted subscription count only as Basic fallback.
+
+The measured hosts used Platform `4dd1ed6`, preauthorized synthetic accounts
+and a real Kiro Crew 0.17.0 Worker with automatic model selection. The exact
+underlying model was unavailable. Each inference used the same Worker account
+and the order history. The experiment did not test first login, model session
+continuity on the Worker side or ranking multiple providers. Events allowed
+native streams and restricted hosted callbacks to the approved OpenAI prefix.
+Other callback destinations were outside the test. No user-managed callback
+or requester-side listener was installed.
+
+| Entry | Basic | Autonomous attempt | Remaining check |
+|---|---|---|---|
+| H01 Claude Code interactive | [Earlier 1/1](#haiku-single-tool-with-a-kiro-worker) | Earlier 3/3 with nine resumes on `3846431` | Repeat after fresh authorization. Keep [print](#haiku-print-mode-with-one-tool) separate. |
+| H02 Codex Cloud | [Earlier preflight](#h02-cloud-single-tool-preflight) had no tool call. | Neither arm could launch from this lab. | The default environment existed. The local thread interface could not target Cloud. Check the tool in a new Work in Cloud chat before ordering. |
+| H03 Codex Desktop local | One delivery in 125 seconds. | 0/3 subscriptions. All three finished by polling in the initial turn. | Inspect the native view and repeat with a host capable of subscribing to this server. |
+| H04 ChatGPT web | 1/1 with matching receipt at all three view checks. | 3/3 completed by Events. The untouched viewport showed 0/3 receipts. | Capture native turn boundaries and foreground rendering separately. |
+| H05 ChatGPT desktop | Native chat control unavailable. | Same prerequisite. No order. | Start in the desktop ChatGPT mode and inspect the same window. |
+| H06 Grok web | 1/1 with all three views. | 0/3 subscriptions. One polling delivery. | Repeat the Worker startup failure and check the original chat after a late question. |
+| H07 Grok Bot | Bot owner must initiate. | No order. | Configure the isolated Bot and verify concurrent chats before attempting either arm. |
+| H08 Claude web | 1/1 with all three views. | 0/3 business subscriptions. One polling delivery. | Verify whether the native connector can subscribe to messages and resume after the turn ends. |
+| H09 Claude desktop | 20.10192.1 retained an unsent draft after New Chat. | No order. | Preserve the draft and start with an independently empty chat. |
+| H10 Kiro Crew Dashboard | One saved delivery plus two separate retests. | 0/3 subscriptions via the header bridge. | [Direct HTTP](#kiro-crew-dashboard-single-tool-retest-on-december-31) needs in-person consent and a live view. |
+
+**Codex.** On Mac 26.1218.102019 the local client identified itself as
+`codex-mcp-client 0.180.0-alpha.5.1` and used protocol `2025-06-18`.
+The three parallel orders each made 6–7 empty checks before the first
+Worker was released. Distinct receipts and every nonempty line were present
+in the original native thread records. The two controls each contained one
+turn and no tool use. We did not inspect the physical window. The ledger
+retained individual debits and group totals without all per-channel keys.
+
+**ChatGPT web.** In Chrome with 6.2 Sol High all three initial turns ended
+before Worker release. Three native subscriptions activated, each followed
+by one immediate check for a race. Nine successful callbacks were followed
+by nine corresponding zero-wait reads, 14.022–31.888 seconds later (median
+26.625). No polling occurred. All six answers returned to their originating
+orders and all three subscriptions ended. Each original chat had one user
+input. Two pages already contained the final response below the fold. The
+third still contained only three assistant responses after about five minutes.
+Scrolling to the bottom revealed its fourth response. All three receipts
+were visible after scrolling and after reload. Turn IDs and exact native
+start times were unavailable. These observations cannot distinguish
+delayed rendering, synchronization or loading a different portion of history.
+
+**Grok web and Claude web.** Grok Auto also used web search. One Worker
+failed to start within 65 seconds before inference. In another order an
+early answer was rejected before any question, then no read followed the
+question for more than 385 seconds. An isolated HTTP 403 remained unattributed.
+Claude Haiku 5.5 Medium made three generic `subscriptions/listen` requests
+without a business stream or subscription. Two chats stopped before their
+first questions, with no reads for over 356 and 302 seconds respectively.
+In Basic a test validator had to accept a valid free-form choice. The same
+Worker result was released 46.809 seconds later without another inference.
+All three web Basic runs plus the three ChatGPT event deliveries preserved
+56/56 nonempty body lines in order. Two Basic receipt labels added punctuation.
+None of these Web observations supplies every native timestamp needed for
+a schema 2 passing trace. We did not create synthetic host timestamps.
+
+**Accounting.** The five new main trials placed 20 orders. Five Basic,
+three event-driven and five polling fallback orders completed. Two Basic
+retests and three gated HTTP diagnostics at H10 bring the isolated total
+to 25 orders, 25 matches, 106 messages and 15 settlements. The matcher did
+not re-enter the channel. The ledger released 36 holds. Four were still
+reserved at teardown (the Worker startup timeout and three gated tests).
+Only completed deliveries charged one test credit each. The fixture split
+paid the seller one credit and the platform zero. No duplicate charge,
+cross-order receipt or unexpected control activity was observed. This
+does not establish production rates.
+
+**Additional entry points.** On `1df60fe` five CLI versions ran anonymous
+loopback discovery checks with Basic and Events settings. OpenCode 1.19.6
+reached OAuth discovery and the read-only fixture stopped registration.
+Hermes 0.19.0 received 401 in both arms. OpenCode 2.7.0 read the project
+configuration. Its standalone MCP list was empty in six further
+isolated checks using both a synthetic open
+endpoint and a 401 challenge. Zero requests reached either endpoint. Check
+the native chat path separately before attributing this to the server.
+Gemini CLI 0.74.1 flagged an untrusted directory. Copilot CLI 1.0.129 listed
+the configuration. None of the OpenCode 2, Gemini or Copilot management
+probes made an MCP request. Test an authorized native chat before drawing
+a delivery conclusion. OpenClaw 2026.12.24 and
+Kiro CLI 3.14.0 reached command help only. Cursor, Kiro IDE and VS Code
+were absent. Muse 20.1 had no matching connector or custom URL entry in
+the signed-in account. No order or event trial is inferred from discovery.
+
+### Kiro Crew Dashboard single-tool retest on December 31
+
+The local Kiro Crew 0.17.0 Dashboard used bundled KAS 0.66.179 with automatic
+model selection. Each group had an isolated, pre-authorized pair of synthetic
+accounts, one quiet control and one brief per requester chat. Only
+`ask_for_help` was exposed by Hivelane. A real Kiro Worker on a separate account
+processed released jobs. We checked native Dashboard chat requests, streamed
+responses, saved history and KAS turn records. The original browser window was
+not available for a visual check. This does not test first-time OAuth.
+
+| Trial | Observation |
+| --- | --- |
+| Basic, `4dd1ed6` | One order completed two follow-ups and one delivery. The Worker first read the request 42.632 s after placement. Three identical empty checks triggered a Crew warning. Checks continued. |
+| Basic, `1df60fe` | One new order completed the same exchanges. The first Worker read was 54.261 s after placement. The first four empty reads reported 583, 566, 548 and 530 s remaining with an unchanged cursor. No repeated-result warning appeared. |
+| Events, static authorization header, `4dd1ed6` | Three parallel orders in 0.614 s. All fell back to Basic. The host stopped after 4, 5 and 5 empty reads. Three real questions arrived 55–65 s after the respective turns ended. No business subscription, resumed turn or follow-up appeared in more than five minutes. The questions released all three holds. |
+| Events, direct HTTP diagnostic, `4dd1ed6` | Three parallel orders in 2.544 s. All three returned subscription guidance. Two requested native Events approval with the correct channel. The third made 14 empty reads and stopped to ask for input. No one approved on the user's behalf. No stream became active. The Worker remained gated. Three test credits were held and none settled before teardown. |
+
+The two initial Basic deliveries matched the Worker text at the MCP boundary.
+Each saved assistant answer contained the correct receipt but condensed the
+delivery into a table. Each order released the two question holds and settled
+one credit once. The synthetic split gave the seller one credit. Neither
+the displayed format nor the split establishes production behavior.
+
+Kiro Crew keeps configured HTTP headers in a local bridge. The observed KAS
+side of that bridge used stdio with protocol `2025-11-25`. Declaring Events at
+initialization did not negotiate the `2026-07-28` stream transport. In the
+direct diagnostic, a loopback fixture attached the synthetic grant and KAS
+connected over native Streamable HTTP with `2026-07-28`. Discovery and
+subscription approval requests alone do not establish delivery. Retest with
+an operator present to approve each subscription once and inspect the original
+Dashboard window, separately from KAS and saved history.
+
+**Follow-up on `9bea6e6`.** A stalled gateway ended an initial control attempt
+before any order. After a restart and a fresh control, one Basic order reached
+the Worker. It answered two questions and received one delivery. The first
+draft failed the local Worker's channel-label check before publication. A new
+draft on the same request passed and was posted once. The ledger released two
+holds and settled one credit. No repeated-result notice appeared in ten empty
+reads. Saved Dashboard history contained all 22 lines and the correct receipt.
+After removing an introduction, Markdown bold markers and one added space
+following the KPI label, all 421 characters matched. This sample failed the strict
+verbatim check. The client-side stream capture stopped during the draft check, so the comparison
+uses persisted chat history, without a live-window claim.
 
 ## Decisions for maintainers
 

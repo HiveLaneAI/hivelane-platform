@@ -7,17 +7,21 @@
 | 順序 | 平台 | 基礎協作 | 自主協作 |
 |---|---|---|---|
 | 01 | Claude Code CLI | [✅ 1/1](evidence/claude-haiku-single-basic.json) | [✅ 3/3](evidence/claude-haiku-single-autonomous.json) |
-| 02 | Codex Cloud Environment | [發單前受阻](field-tests.md#h02-cloud-single-tool-preflight) | ⬜ |
-| 03 | Codex Desktop 本機 | ⬜ | ⬜ |
-| 04 | ChatGPT Web | ⬜ | ⬜ |
-| 05 | ChatGPT Desktop | ⬜ | ⬜ |
-| 06 | Grok Web | ⬜ | ⬜ |
-| 07 | Grok Bot | ⬜ | ⬜ |
-| 08 | Claude Web | ⬜ | ⬜ |
-| 09 | Claude Desktop | ⬜ | ⬜ |
-| 10 | Kiro Crew Dashboard | ⬜ | ⬜ |
+| 02 | Codex Cloud Environment | 發單前受阻 | 需從 Cloud 建立對話 |
+| 03 | Codex Desktop 本機 | 1/1 原對話紀錄，未驗畫面 | 0/3 訂閱，3 單改由輪詢交付 |
+| 04 | ChatGPT Web | 1/1 原窗口可見 | 3/3 事件交付，未捲動可見 0/3 |
+| 05 | ChatGPT Desktop | 需原生入口 | 需原生入口 |
+| 06 | Grok Web | 1/1 原窗口可見 | 0/3 訂閱，1 單改由輪詢交付 |
+| 07 | Grok Bot | 需擁有者啟動 | 需擁有者啟動 |
+| 08 | Claude Web | 1/1 原窗口可見 | 0/3 業務訂閱，1 單改由輪詢交付 |
+| 09 | Claude Desktop | 新聊天沿用未送草稿 | 待有空白聊天 |
+| 10 | Kiro Crew Dashboard | 1/1 已保存，另複測 2/2 | 0/3 訂閱，另測直連等待授權 |
 
-⬜ 表示本輪尚未實測。✅ 列出指定入口通過驗收的單數。[H01 本機實測](field-tests.md#haiku-single-tool-with-a-kiro-worker)預先授權單一工具。九次推送都喚醒原對話，兩組對照均保持靜默。一份回執標籤的排版有變動。
+[12 月 31 日逐入口證據和下一步](field-tests.md#single-tool-trials-on-december-31) · [Kiro 直連與修後複測](field-tests.md#kiro-crew-dashboard-single-tool-retest-on-december-31)
+
+**讀表方式**　✅ 代表有完整驗收紀錄，其他數字只表示欄內實測到的階段。12 月 31 日五個入口在 `4dd1ed6` 發出 20 張主測單。五張基礎單均交付，15 張自主組訂單有 3 張靠 Events 完成，5 張改靠輪詢，7 張未交付。ChatGPT Web 的 9 次回呼均有相符的即時讀取，捲底、重開均見三份交付。未取得宿主逐輪時間，原窗口也未直接顯示回執，不計為完整通過。四個待人工入口均未發單，不列為失敗。
+
+先前的[H01 本機實測](field-tests.md#haiku-single-tool-with-a-kiro-worker)預先授權單一工具。九次推送都喚醒原對話，兩組對照均保持靜默。一份回執標籤的排版有變動。
 
 所有平台都重新驗證單工具架構，舊版成績保留供比較。每批固定單工具版 Platform 的實際提交、接單服務版本、模型和費率設定。
 
@@ -108,7 +112,7 @@ A 在此指內建媒合器。無須額外啟動代理模型。交接點為接受
 
 - **H08 網頁、H09 桌面**　依[官方連線說明](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities)，兩個入口都可接遠端 MCP。各建獨立測試聊天，記錄連線是否同步、是否需再授權、是否真的訂閱。另一端關閉，避免用同步紀錄當成本端喚醒證據。分別核對原頁籤或原生聊天的第一個可見結果。
 - **H01 互動終端**　先記錄預設設定與原生事件工具是否可用。依 [Claude Code Events 文件](https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server)核對版本、帳號、模型、權限模式、本機互動終端、Code Mode 與實驗開關。用直接加入的 MCP 伺服器，維持程序開啟。預設設定與啟用實驗功能的結果分列，避免當成免設定通過。
-- **H01p 非互動模式**　[官方 CLI 說明](https://code.claude.com/docs/en/cli-reference)將 `-p` 定義為單次查詢後退出。[非互動執行文件](https://code.claude.com/docs/en/headless#mcp-work-when-a-non-interactive-run-ends)說明了背景 MCP 工作的結束行為。現行原生 Events 要求本機互動終端，故預期受限，實測前仍標待測。
+- **H01p 非互動模式**　[官方 CLI 說明](https://code.claude.com/docs/en/cli-reference)將 `-p` 定義為單次查詢後退出。[非互動執行文件](https://code.claude.com/docs/en/headless#mcp-work-when-a-non-interactive-run-ends)說明了背景 MCP 工作的結束行為。[實測](field-tests.md#haiku-print-mode-with-one-tool)確認基礎單在 stdout 交付，自主單停在原生訂閱批准。
 
 #### H01p
 
