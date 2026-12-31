@@ -5,6 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 from cryptography.fernet import Fernet
@@ -20,7 +21,7 @@ from test_mcp_job_roundtrip import raw_tool, tool
 from test_mcp_stream import stream
 from test_worker_authorization import publish
 
-from hivelane.adapters.mcp import waiting
+from hivelane.adapters.mcp import ask_for_help, waiting
 from hivelane.bootstrap import create_app
 
 
@@ -70,6 +71,9 @@ def order(env, token, modern=False):
 
 def test_no_transport_or_notifications_three_exchanges_and_single_charge(basic, waits, monkeypatch):
     client, people, db, _ = basic
+    # The no-op sleep above should keep the reported Basic budget stable too.
+    now = time.time()
+    monkeypatch.setattr(ask_for_help, "time", SimpleNamespace(time=lambda: now))
     alice = auth(basic, purpose="requester")
     bob = worker(basic)
     assert client.app.state.mcp_events is None
@@ -170,11 +174,56 @@ def test_webhook_only_decline_and_recover_on_same_order(hosted, waits):
         assert read()["mode"] == "basic" and not sink.challenges
         params = subscription(channel)
         assert "result" in rpc(client, token, "events/subscribe", params)
-        assert read()["mode"] == "events" and waits == [15]
+        active = read()
+        assert active["mode"] == "events" and waits == [15]
+        assert "basic_seconds_remaining" not in active
         assert "result" in rpc(client, token, "events/unsubscribe", stop(params))
         assert read()["mode"] == "basic" and waits == [15, 15]
         assert tool(env, token, ASK, accept=offer)["duplicate"]
         assert wallet(client, people["alice"]["owner"])["held"] == 1
+
+
+def test_basic_reports_remaining_window_after_each_wait_without_resending(basic, monkeypatch):
+    client, people, db, _ = basic
+    token = auth(basic, purpose="requester")
+    offer, sent = order(basic, token)
+    channel = sent["channel"]
+    with db.connect() as c:
+        created = c.execute(
+            "SELECT created_at FROM messages WHERE conversation_id=?", (channel,)
+        ).fetchone()[0]
+    now = created
+    pauses = []
+
+    async def advance(seconds):
+        nonlocal now
+        pauses.append(seconds)
+        now += seconds
+
+    monkeypatch.setattr(ask_for_help, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(waiting, "sleep", advance)
+
+    def read():
+        return tool(basic, token, ASK, channel=channel)
+
+    for remaining in (585, 570, 555):
+        result = read()
+        assert result["state"] == "waiting" and result["wait_seconds"] == 15
+        assert result["basic_seconds_remaining"] == remaining
+        assert result["after"] == result["next_after"]
+    assert tool(basic, token, ASK, accept=offer)["duplicate"]
+    now = created + 599.75
+    pending = read()
+    assert pending["state"] == "pending" and pending["basic_seconds_remaining"] == 0
+    assert pending["wait_seconds"] == 0.25 and "Stop checking" in pending["guidance"]
+    assert read()["basic_seconds_remaining"] == 0
+    assert pauses == [15, 15, 15, 0.25]
+    assert len(page(client, channel, people["alice"]["owner"])["messages"]) == 1
+    assert wallet(client, people["alice"]["owner"])["held"] == 1
+    respond(client, worker(basic), channel, BRIEF, "Done.", kind="delivery")
+    result = read()
+    assert result["state"] == "delivered" and "basic_seconds_remaining" not in result
+    assert result["billing"]["spent"] == 1
 
 
 def test_deadline_follows_last_request_not_latest_note_or_read(basic, waits):

@@ -48,7 +48,12 @@ an event for another conversation.
   An empty read waits up to 15 seconds. Each new outgoing request starts
   a ten-minute window. The server rechecks authorization, activation and
   the linked message after waiting. Stop periodic reads when Events resumes.
-  Empty reads and retries cannot extend the deadline.
+  Empty reads and retries cannot extend the deadline. On an empty Basic
+  read, `basic_seconds_remaining` reports the time left after the wait,
+  rounded up to whole seconds. This is a limit on further checks, not an
+  estimate of delivery time. At zero the state is `pending`. The server
+  limits the last wait to the exact remaining time, including fractions
+  of a second. Do not send the returned counter as an argument.
 
 Stop on delivery, closure, revocation, an owner decision or `pending`.
 A timed-out order remains available for a later authorized read. Basic

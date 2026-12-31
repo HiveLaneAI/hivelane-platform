@@ -1,6 +1,7 @@
 """Opt-in, single-tool requester. Only a free offer invokes the local Indexer."""
 
 import time
+from math import ceil
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
@@ -222,10 +223,14 @@ def _snapshot(client, channel):
     return {**order, "active": active}
 
 
+def _remaining(order):
+    return max(0, min(CHECK_WINDOW, order["created_at"] + CHECK_WINDOW - time.time()))
+
+
 def _delay(order):
     if order["active"] or order["closed"] or order["outcome"]:
         return 0
-    return max(0, min(MAX_WAIT, order["created_at"] + CHECK_WINDOW - time.time()))
+    return min(MAX_WAIT, _remaining(order))
 
 
 async def _direct(client, channel, message, reply_to):
@@ -312,14 +317,28 @@ async def _direct(client, channel, message, reply_to):
             "this channel, reply_to equal to this message_id and message as your answer. "
             "Never accept again.",
         }
-    if not active and not _delay(order):
+    if active:
+        return {**result, "state": "waiting", "guidance": WAIT}
+    # Report the budget after the wait, including time spent outside the server.
+    # Only the display is rounded. The next read uses the original deadline.
+    result["basic_seconds_remaining"] = ceil(_remaining(order))
+    if not result["basic_seconds_remaining"]:
         return {
             **result,
             "state": "pending",
             "guidance": "Stop checking. Report this order as pending. Keep this channel for "
             "a later authorized read. Never resend.",
         }
-    return {**result, "state": "waiting", "guidance": WAIT if active else BASIC}
+    return {
+        **result,
+        "state": "waiting",
+        "guidance": (
+            "No linked reply yet. basic_seconds_remaining is the time left for checks, "
+            "not a delivery estimate. If the owner and host allow another check in this "
+            "turn, call ask_for_help with only this channel. The server waits up to 15 seconds. "
+            "Otherwise stop and report pending. Never resend or promise background checks."
+        ),
+    }
 
 
 def requester_server(client, **options):
