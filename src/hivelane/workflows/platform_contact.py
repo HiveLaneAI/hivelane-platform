@@ -3,6 +3,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from hivelane.errors import DomainError
 from hivelane.modules.matching.service import Matching, is_current_recommendation
+from hivelane.modules.messaging import turn_billing
 from hivelane.modules.messaging.event_routes import reserve
 
 
@@ -49,6 +50,7 @@ class PlatformContact:
         *,
         requester_grant=None,
         reply_delivery=None,
+        require_credit_hold=False,
     ):
         # The snapshot check also suppresses results after data revocation.
         current = self.matching.get(principal, session_id)
@@ -94,6 +96,10 @@ class PlatformContact:
                 ).fetchone()
             ):
                 raise DomainError(409, "Order belongs to another selection")
+            if require_credit_hold and not result["duplicate"]:
+                # A policy change between offer and acceptance must also roll back
+                # the conversation, message, job and delivery in this transaction.
+                turn_billing.require_initial_hold(c, result["message"]["id"])
             if reply_delivery:
                 reserve(
                     c,

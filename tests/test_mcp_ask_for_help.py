@@ -245,3 +245,45 @@ def test_identical_briefs_three_live_channels_and_direct_replies(single, monkeyp
         assert buyer["available"] == 97 and buyer["held"] == 0
         assert buyer["spent"] == seller["earned"] == 3
         assert seller["available"] == 103 and seller["pending"] == 0
+
+
+@pytest.mark.parametrize("events", [False, True])
+def test_credit_offer_requires_turn_billing_at_quote_and_commit(single, events):
+    client, people, db, _ = single
+    token = auth(single, purpose="requester", manage_reply_notifications=events)
+    offer = tool(single, token, ASK, message=BRIEF)["offer"]
+    with db.connect() as c:
+        c.execute("INSERT INTO order_policies VALUES ('isolated',500,4000,'operator',NULL,1)")
+    # Switching to separately negotiated orders invalidates a one-credit checkout.
+    rejected(single, token, accept=offer)
+    rejected(single, token, message=BRIEF)
+    with db.connect() as c:
+        for table in (
+            "matching_contacts",
+            "conversations",
+            "messages",
+            "service_jobs",
+            "deliveries",
+            "credit_turns",
+            "mcp_reply_routes",
+        ):
+            assert not c.execute(f"SELECT 1 FROM {table}").fetchone()
+        assert c.execute("SELECT count(*) FROM matching_sessions").fetchone()[0] == 1
+        c.execute("UPDATE order_policies SET active=0")
+    buyer = people["alice"]["owner"]
+    assert wallet(client, buyer)["held"] == 0
+    # A policy change after acceptance cannot reprice or duplicate an existing job.
+    sent = tool(single, token, ASK, accept=offer)
+    assert not sent["duplicate"] and wallet(client, buyer)["held"] == 1
+    with db.connect() as c:
+        c.execute("UPDATE order_policies SET active=1")
+    retry = tool(single, token, ASK, accept=offer)
+    assert retry["duplicate"] and retry["channel"] == sent["channel"]
+    access = client.post("/api/auth/agent-token", headers=people["bob"]["owner"]).json()
+    bob = {"Authorization": "Bearer " + access["access_token"]}
+    (job,) = inbox(client, bob)
+    payload = dict(request_id=job["request_id"], kind="delivery", result="There are five cartons.")
+    client.post(REPLY, headers=bob, json=payload).raise_for_status()
+    assert tool(single, token, ASK, channel=sent["channel"])["state"] == "delivered"
+    assert wallet(client, buyer)["spent"] == 1
+    assert wallet(client, buyer)["held"] == 0

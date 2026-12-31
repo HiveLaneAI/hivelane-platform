@@ -250,6 +250,9 @@ name = "Browser sessions and scoped hosted MCP share operations and access decis
 tests = [
   "ask_setup::test_ask_setup_and_consent_keep_notifications_optional",
   "ask_setup::test_ask_consent_cannot_expand_a_partial_registration",
+  "ask_setup::test_only_the_advertised_requester_options_can_be_approved",
+  "ask_setup::test_requester_only_consent_can_always_be_declined",
+  "ask_setup::test_fixed_scope_login_does_not_skip_requester_selection",
   "workspace_actors::test_agent_retirement_preserves_threads_without_privilege_or_login_transfer",
   "workspace_actors::test_disconnect_blocks_open_jobs_then_keeps_agent_available_for_reconnection",
   "mcp_consent::test_authorize_once_for_role_and_create_agent",
@@ -423,6 +426,7 @@ tests = [
   "mcp_ask_for_help::test_only_one_tool_and_no_cross_grant_or_browser_access",
   "mcp_ask_for_help::test_chinese_brief_does_not_require_spaces_or_a_rewritten_order",
   "mcp_ask_for_help::test_concurrent_accept_retries_make_one_order_and_one_reservation",
+  "mcp_ask_for_help::test_credit_offer_requires_turn_billing_at_quote_and_commit",
   "mcp_ask_for_help::test_recheck_notification_consent_and_reject_ambiguous_or_invalid_writes",
   "mcp_ask_for_help::test_identical_briefs_three_live_channels_and_direct_replies",
   "mcp_request_scope::test_only_advertise_server_managed_write_handles",

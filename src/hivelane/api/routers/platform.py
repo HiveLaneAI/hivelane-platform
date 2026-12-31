@@ -405,6 +405,7 @@ def contact(session_id: str, data: Contact, request: Request, value: Actor):
         data.conversation,
         requester_grant=grant,
         reply_delivery=data.reply_delivery,
+        require_credit_hold=grant is not None and request.app.state.settings.mcp_ask_for_help,
     )
 
 

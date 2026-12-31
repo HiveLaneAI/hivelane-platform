@@ -23,6 +23,18 @@ For native notifications, configure a [supported transport](MCP-EVENTS.md)
 and grant reply notification permission. Use an independent Worker through
 the public API. The ordinary [MCP setup](MCP-SETUP.md) is separate.
 
+New authorizations on this dedicated instance must select the requester
+role. Reply notifications are optional when an Events transport is enabled.
+The server enforces the same choices as the consent form. Existing grants
+retain their original limits.
+
+This prototype quotes one Credit per delivery. A site with an active,
+separate order pricing policy cannot issue a new Credit offer. Acceptance
+requires the initial Credit hold in the same transaction as the new job.
+If billing changes after the quote and the hold cannot be made, no order
+or message is committed. Retrying an accepted offer returns the existing
+channel and keeps its original billing terms.
+
 Only `ask_for_help` is exposed. Keep the returned IDs in the originating
 chat. Never infer a channel from the brief, the account's latest order or
 an event for another conversation.

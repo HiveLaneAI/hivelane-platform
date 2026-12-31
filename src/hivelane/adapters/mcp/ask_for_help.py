@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from hivelane.errors import DomainError
 from hivelane.models import Text
+from hivelane.modules.messaging import turn_billing
 from hivelane.security import token_digest
 
 from .waiting import read_with_wait
@@ -81,7 +82,16 @@ def _candidate(match):
     return first["id"], candidates[0]
 
 
+def _check_pricing(client):
+    with client.oauth.database.connect() as c:
+        if turn_billing.uses_order_policy(c):
+            raise ToolError(
+                "This site uses separate order pricing. No Credit offer or order created."
+            )
+
+
 async def _offer(client, grant, message):
+    await run_in_threadpool(_check_pricing, client)
     match = await client.call(
         MATCH, "POST", {"query": message, "client_key": _offer_prefix(grant) + uuid4().hex}
     )
